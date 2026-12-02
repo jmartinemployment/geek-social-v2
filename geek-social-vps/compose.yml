@@ -1,0 +1,32 @@
+# Geek-Social-v2 on the Hostinger VPS, beside Geek-Crawler-Rag. Run from this folder on the VPS: `docker compose up -d --build`.
+# Settings come from ./.env on the VPS (DEPLOY.md lists them); .env is never committed.
+#
+# Today: the media server. With transcription and slicing (Step 4, next): `words` (faster-whisper, created stopped,
+# profiles: ["on-demand"]) and `docker-socket-proxy`, through which media starts and stops words.
+
+name: geek-social
+
+services:
+  media:
+    build: ./media
+    image: geek-social-media:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "8090"
+      MEDIA_ROOT: /srv/geek-social-media
+    volumes:
+      - /srv/geek-social-media:/srv/geek-social-media
+    # Uploads stream to disk in small chunks; nothing holds a file in memory.
+    mem_limit: 256m
+    cpus: "0.5"
+    # No published port: Caddy, on the RAG library's network, is the only way in (media.geekatyourspot.com).
+    networks:
+      rag:
+        aliases:
+          - geek-social-media
+
+networks:
+  rag:
+    name: geek-crawler-rag_default
+    external: true

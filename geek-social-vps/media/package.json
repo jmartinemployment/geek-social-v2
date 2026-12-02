@@ -1,0 +1,13 @@
+{
+  "name": "geek-social-media",
+  "private": true,
+  "type": "module",
+  "description": "Geek-Social-v2's media server on the VPS: uploads, the daily sweep, and later transcription and slicing.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\""
+  }
+}

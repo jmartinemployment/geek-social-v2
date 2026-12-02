@@ -1,0 +1,3 @@
+# Not part of the website: the VPS services and the desktop uploader have their own builds.
+geek-social-vps/
+electron/

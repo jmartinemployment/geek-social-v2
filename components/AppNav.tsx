@@ -8,6 +8,7 @@ export const APP_SECTIONS = [
   { href: "/repurpose", label: "Runs", matches: (path: string) => path === "/repurpose" || /^\/repurpose\/(?!new)/.test(path) },
   { href: "/repurpose/new", label: "New run", matches: (path: string) => path.startsWith("/repurpose/new") },
   { href: "/planner", label: "Planner", matches: (path: string) => path.startsWith("/planner") },
+  { href: "/uploads", label: "Uploads", matches: (path: string) => path.startsWith("/uploads") },
   { href: "/ctas", label: "CTA library", matches: (path: string) => path.startsWith("/ctas") },
 ] as const;
 

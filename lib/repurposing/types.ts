@@ -155,3 +155,22 @@ export interface ArticleView {
 export type StartRequest =
   | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string; ragPageId: string | null }
   | { sourceType: "text"; sourceTitle: string | null; sourceText: string };
+
+/** One of the workspace's files on the media server: an upload (source) or a clip cut from one (derived). */
+export interface MediaItem {
+  mediaId: string;
+  kind: "source" | "derived";
+  contentType: string;
+  bytes: number;
+  name: string;
+  createdAt: string;
+  /** When the sweep deletes an upload nothing uses; null for a clip, which is kept while something uses it. */
+  deletesAt: string | null;
+}
+
+/** GET api/repurposing/media: the files and how much of the quota they take. */
+export interface MediaView {
+  media: MediaItem[];
+  usedBytes: number;
+  quotaBytes: number;
+}

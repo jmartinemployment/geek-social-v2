@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Not part of the website: the VPS services and the desktop uploader are linted and tested on their own.
+    "geek-social-vps/**",
+    "electron/**",
   ]),
 ]);
 

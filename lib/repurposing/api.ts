@@ -7,6 +7,7 @@ import type {
   CtaInput,
   HeldPost,
   HeldPostDraft,
+  MediaView,
   RagPage,
   RagProject,
   StartRequest,
@@ -59,6 +60,10 @@ export function repurposingApi(send: Send) {
       if (!response.ok) await readAnswer(response);
       return response;
     },
+
+    media: async () => readAnswer<MediaView>(await send(`${base}/media`)),
+    /** Refused (409) while a run that has not finished, or a post that has not been published, uses the file. */
+    deleteMedia: async (mediaId: string) => readAccepted(await send(`${base}/media/${id(mediaId)}`, { method: "DELETE" })),
 
     ragProjects: async () => (await readAnswer<{ projects: RagProject[] }>(await send(`${base}/rag-projects`))).projects,
     ragPages: async (projectId: string) =>
