@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Other companies' screens, for layout reference only; never committed (docs/design-references/README.md). The repo is public.
+/docs/design-references/

@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Geek-Social-v2
 
-## Getting Started
+Turns one source into a long-form article, a LinkedIn post, a LinkedIn carousel and a video script. GeekAPI's agents write
+each piece and its judge (code) checks every limit, quote and link before the drafts reach the planner. This repo is the web
+app; the agents, the worker and the store are in GeekBackend (`GeekAPI/Services/Repurposing`, schema `geek_repurposing`).
 
-First, run the development server:
+The browser never calls GeekAPI and never holds a token. This app's server signs in with GeekOAuth (public client
+`geek-social-v2`, PKCE), keeps the tokens in encrypted HttpOnly cookies, calls GeekAPI as the signed-in person, and relays
+GeekAPI's hub (`/hubs/repurpose`) to the browser as Server-Sent Events (`/api/live`).
+
+## Settings
+
+Every one is required; the server will not start or build without them, and names each one that is wrong.
+
+| Variable | What it is |
+|---|---|
+| `OAUTH_ISSUER_URL` | GeekOAuth's issuer, e.g. `https://auth.geekatyourspot.com` |
+| `OAUTH_CLIENT_ID` | `geek-social-v2` |
+| `OAUTH_REDIRECT_URI` | This app's callback: `https://geek-social-v2.geekatyourspot.com/api/auth/callback`, or `http://localhost:3008/api/auth/callback` locally |
+| `SESSION_SECRET` | At least 32 characters; encrypts the session and sign-in cookies. Changing it signs everyone out |
+| `GEEK_API_URL` | GeekAPI's origin, e.g. `https://api.geekatyourspot.com`. Read on the server only |
+
+http is accepted only for localhost. GeekOAuth registers `localhost:3008` for this client, so the dev server runs there.
+
+## Commands
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run dev        # http://localhost:3008
+npm run build      # next build, then checks /api/live ships with SignalR's Node transports
+npm run typecheck  # route types, then tsc
+npm run lint
+npm test           # node's test runner: sign-in against a stand-in GeekOAuth, the proxy, sessions, live updates, source rules
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`test/source-rules.test.ts` holds the standing rules: no polling, no browser storage, no form that posts the page back, no
+Markdown, one `dangerouslySetInnerHTML` (the article GeekAPI rendered), and no server module reachable from browser code.
