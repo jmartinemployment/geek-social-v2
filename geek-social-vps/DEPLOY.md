@@ -39,8 +39,14 @@ GeekAPI refuses to start with these half set, so stage all of them, then deploy.
 
 ## 3. VPS
 
+The media folder, and the work-mode lock's folder, which the RAG indexer shares (group 10001, "workmode"). `/run` is emptied at boot,
+so systemd makes the lock folder again each time.
+
 ```
 mkdir -p /srv/geek-social-media && chown 1000:1000 /srv/geek-social-media && chmod 700 /srv/geek-social-media
+groupadd -g 10001 workmode
+printf 'd /run/vps-workmode 2770 root 10001 -\nf /run/vps-workmode/mode.lock 0660 root 10001 -\n' > /etc/tmpfiles.d/vps-workmode.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/vps-workmode.conf
 git clone https://github.com/jmartinemployment/geek-social-v2 /opt/geek-social-v2
 cd /opt/geek-social-v2/geek-social-vps
 umask 077 && nano .env
@@ -57,10 +63,17 @@ GEEK_API_KEY=<key B>
 
 ```
 docker compose up -d --build
-docker compose logs media    # "The media server is listening."
+docker compose --profile on-demand create --build words    # built and created, not started: the media server starts it
+docker compose logs media                                    # "The media server is listening."
 ```
 
-Later updates: `git pull && docker compose up -d --build`.
+Later updates: `git pull && docker compose up -d --build`, and the `create --build words` line again when `words/` changed.
+
+Memory: words is capped at 4 GB and runs only while the media server holds the work-mode lock, so never beside an index job (the
+RAG api's 7 GB cap is for indexing; it idles near 1 GB).
+
+The RAG indexer takes the same lock once Geek-Crawler-Rag's `workmode` change is deployed (its own push, when no index is running).
+Until then the media server holds the lock alone and nothing stops the two overlapping: deploy that first.
 
 ## 4. Caddy (Step 4e)
 

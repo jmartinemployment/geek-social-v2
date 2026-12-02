@@ -2,24 +2,30 @@
 // - POST /upload: a file, with the upload token GeekAPI signed for it (upload.js);
 // - GET /internal/media/{tenantId}: the tenant's files and the bytes they take against its quota;
 // - DELETE /internal/media/{tenantId}/{mediaId}: one file and its sidecar;
+// - POST /internal/transcriptions: queue a transcription of one upload for one run's step (jobs.js);
 // - GET /health.
 // The internal routes are GeekAPI's alone (X-API-Key: GEEK_SOCIAL_MEDIA_API_KEY). Caddy is in front, with TLS and a 10 GB body limit.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { statfs } from 'node:fs/promises';
+import { stat, statfs } from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readConfig } from './config.js';
 import { createGeekApi } from './geekapi-client.js';
+import { createJobs, KINDS, readJobRequest } from './jobs.js';
 import { log as defaultLog } from './log.js';
 import { bytesInUse, deleteMedia, scanTenant } from './store.js';
 import { deletesAt, sweep } from './sweep.js';
 import { isUuid } from './token.js';
 import { createUploadHandler } from './upload.js';
+import { createWords } from './words.js';
+import { createWorkMode } from './workmode.js';
 
 const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
 const FIRST_SWEEP_AFTER_MS = 10 * 60 * 1000;
+// The queue on disk is looked at again this often, so a pass that stopped on a fault does not leave its jobs until the next upload.
+const QUEUE_LOOK_EVERY_MS = 5 * 60 * 1000;
 
 function send(res, status, body) {
   if (status === 204) {
@@ -40,11 +46,28 @@ function keyMatches(presented, expected) {
   return timingSafeEqual(a, b);
 }
 
+/** A JSON body of at most `limit` bytes, or null when it is not one. Internal routes carry small bodies only. */
+async function readJson(req, limit = 64 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) return null;
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The server, not yet listening. deps: root, publicKey, apiKey, minFreeBytes, statfs, nowSeconds, geekapi ({ report }), log, inFlight.
+ * The server, not yet listening. deps: root, publicKey, apiKey, minFreeBytes, statfs, nowSeconds, geekapi ({ report }), log, inFlight,
+ * jobs ({ enqueue }).
  */
 export function createMediaServer(deps) {
-  const { root, apiKey, log, inFlight } = deps;
+  const { root, apiKey, log, inFlight, jobs } = deps;
   const handleUpload = createUploadHandler({ ...deps, report: (report) => deps.geekapi.report(report) });
 
   async function list(res, tenantId) {
@@ -70,6 +93,17 @@ export function createMediaServer(deps) {
     return send(res, 204);
   }
 
+  /** Queues a transcription of one of the tenant's uploads. 404 when the tenant has no such upload; the same job twice is one job. */
+  async function transcribe(req, res) {
+    const { job, problem } = readJobRequest(KINDS.transcription, await readJson(req));
+    if (problem) return send(res, 400, { error: problem, code: 'invalid_request' });
+    const source = (await scanTenant(root, job.tenantId)).files.find((file) => file.mediaId === job.mediaId);
+    if (!source || source.kind !== 'source') return send(res, 404, { error: 'The tenant has no upload with that id.', code: 'not_found' });
+    const queued = await jobs.enqueue(job);
+    log.info(queued ? 'A transcription was queued.' : 'A transcription already queued was asked for again.', { workflowId: job.workflowId });
+    return send(res, 202, { queued: true });
+  }
+
   async function route(req, res) {
     const url = new URL(req.url, 'http://media.invalid');
     const segments = url.pathname.split('/').filter(Boolean);
@@ -87,6 +121,7 @@ export function createMediaServer(deps) {
         if (!isUuid(segments[2])) return send(res, 400, { error: 'That is not a tenant id.', code: 'invalid_request' });
         return list(res, segments[2]);
       }
+      if (segments[1] === 'transcriptions' && segments.length === 2 && req.method === 'POST') return transcribe(req, res);
       if (segments[1] === 'media' && segments.length === 4 && req.method === 'DELETE') {
         if (!isUuid(segments[2]) || !isUuid(segments[3])) return send(res, 400, { error: 'That is not a tenant and file id.', code: 'invalid_request' });
         return remove(res, segments[2], segments[3]);
@@ -125,6 +160,10 @@ export function createMediaServer(deps) {
 
 async function main() {
   const config = readConfig(process.env);
+  // Never run heavy work unlocked: without the shared folder there is no lock to share with the RAG indexer.
+  if (!(await stat(config.workModeDir).then((info) => info.isDirectory(), () => false))) {
+    throw new Error(`WORKMODE_DIR (${config.workModeDir}) is not a folder; the work-mode lock lives there.`);
+  }
   const log = defaultLog;
   const inFlight = new Map();
   const geekapi = createGeekApi({
@@ -133,7 +172,11 @@ async function main() {
     outboxDir: path.join(config.root, '.outbox'),
     log,
   });
+  const workMode = createWorkMode({ dir: config.workModeDir, log });
+  const words = createWords({ proxyUrl: config.dockerProxyUrl, container: config.wordsContainer, wordsUrl: config.wordsUrl, log });
+  const jobs = createJobs({ root: config.root, workMode, words, report: (report) => geekapi.report(report), log });
   const deps = {
+    jobs,
     root: config.root,
     publicKey: config.publicKey,
     apiKey: config.apiKey,
@@ -147,6 +190,9 @@ async function main() {
 
   const server = createMediaServer(deps);
   geekapi.start();
+  // Jobs queued before a restart run again from their start.
+  void jobs.kick();
+  setInterval(() => void jobs.kick(), QUEUE_LOOK_EVERY_MS).unref();
 
   let sweeping = null;
   const runSweep = () => {

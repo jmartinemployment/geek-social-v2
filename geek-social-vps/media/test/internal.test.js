@@ -98,3 +98,42 @@ describe('the internal routes', () => {
     assert.ok(server.log.lines.some((line) => line.level === 'error' && /says 10 bytes/.test(line.error)));
   });
 });
+
+describe('POST /internal/transcriptions', () => {
+  let server;
+  before(async () => {
+    server = await startServer();
+  });
+  after(() => server.close());
+
+  const post = (body, key = API_KEY) =>
+    fetch(new URL('/internal/transcriptions', server.base), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'X-API-Key': key } : {}) },
+      body: JSON.stringify(body),
+    });
+
+  it('queues a transcription of one of the tenant\'s uploads', async () => {
+    const tenantId = randomUUID();
+    const mediaId = await stored(server.root, tenantId);
+    const ids = { tenantId, mediaId, workflowId: randomUUID(), stepLogId: randomUUID() };
+
+    const answer = await post(ids);
+
+    assert.equal(answer.status, 202);
+    assert.deepEqual(server.jobs.queued.at(-1), { kind: 'transcription', ...ids });
+  });
+
+  it('refuses an upload the tenant does not have, a clip, a bad request, and any key but GeekAPI\'s', async () => {
+    const tenantId = randomUUID();
+    const clip = await stored(server.root, tenantId, { kind: 'derived' });
+    const ids = { tenantId, workflowId: randomUUID(), stepLogId: randomUUID() };
+    const before = server.jobs.queued.length;
+
+    assert.equal((await post({ ...ids, mediaId: randomUUID() })).status, 404);
+    assert.equal((await post({ ...ids, mediaId: clip })).status, 404);
+    assert.equal((await post({ ...ids, mediaId: 'x' })).status, 400);
+    assert.equal((await post({ ...ids, mediaId: clip }, 'other')).status, 401);
+    assert.equal(server.jobs.queued.length, before);
+  });
+});

@@ -1,6 +1,9 @@
 # Geek-Social-v2's media server. Node only: no dependencies to install, nothing to build.
 FROM node:24-alpine
 
+# flock(1): the work-mode lock shared with the RAG indexer is held by a flock child process (workmode.js).
+RUN apk add --no-cache flock
+
 WORKDIR /app
 COPY package.json ./
 COPY *.js ./

@@ -5,7 +5,8 @@ import { publicKeyFromBase64 } from './token.js';
 /** Never let an upload leave less than this free on the disk: 15 GB. */
 export const DEFAULT_MIN_FREE_BYTES = 15_000_000_000;
 
-function address(name, text) {
+/** An address. `internal` allows plain http, for a container on the VPS's own Docker network that nothing outside can reach. */
+function address(name, text, { internal = false } = {}) {
   let url;
   try {
     url = new URL(text);
@@ -13,6 +14,10 @@ function address(name, text) {
     throw new Error(`${name} is not an address.`);
   }
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
+  if (internal) {
+    if (url.protocol !== 'http:' || url.search || url.hash || url.username) throw new Error(`${name} is not an http address on the Docker network.`);
+    return url.href;
+  }
   if (!(url.protocol === 'https:' || (url.protocol === 'http:' && loopback)) || url.search || url.hash || url.username) {
     throw new Error(`${name} is not an https address (http only to a loopback address), with no query, fragment or user.`);
   }
@@ -39,7 +44,14 @@ export function readConfig(env) {
   const minFreeBytes = Number(env.MIN_FREE_BYTES ?? DEFAULT_MIN_FREE_BYTES);
   if (!Number.isSafeInteger(minFreeBytes) || minFreeBytes < 0) throw new Error('MIN_FREE_BYTES is not a number of bytes.');
 
+  const workModeDir = env.WORKMODE_DIR?.trim() || '/var/run/vps-workmode';
+  const wordsContainer = env.WORDS_CONTAINER?.trim() || 'geek-social-words';
+
   return {
+    workModeDir,
+    wordsContainer,
+    dockerProxyUrl: address('DOCKER_PROXY_URL', env.DOCKER_PROXY_URL?.trim() || 'http://docker-socket-proxy:2375', { internal: true }),
+    wordsUrl: address('WORDS_URL', env.WORDS_URL?.trim() || 'http://geek-social-words:8091', { internal: true }),
     port,
     root: env.MEDIA_ROOT?.trim() || '/srv/geek-social-media',
     publicKey: publicKeyFromBase64(publicKey),

@@ -1,8 +1,7 @@
-# Geek-Social-v2 on the Hostinger VPS, beside Geek-Crawler-Rag. Run from this folder on the VPS: `docker compose up -d --build`.
+# Geek-Social-v2 on the Hostinger VPS, beside Geek-Crawler-Rag. Run from this folder on the VPS (DEPLOY.md):
+#   docker compose up -d --build
+#   docker compose --profile on-demand create --build words     (once, and after words changes: created, never started here)
 # Settings come from ./.env on the VPS (DEPLOY.md lists them); .env is never committed.
-#
-# Today: the media server. With transcription and slicing (Step 4, next): `words` (faster-whisper, created stopped,
-# profiles: ["on-demand"]) and `docker-socket-proxy`, through which media starts and stops words.
 
 name: geek-social
 
@@ -15,8 +14,16 @@ services:
     environment:
       PORT: "8090"
       MEDIA_ROOT: /srv/geek-social-media
+      WORKMODE_DIR: /var/run/vps-workmode
+      DOCKER_PROXY_URL: http://docker-socket-proxy:2375
+      WORDS_URL: http://geek-social-words:8091
+      WORDS_CONTAINER: geek-social-words
     volumes:
       - /srv/geek-social-media:/srv/geek-social-media
+      # The work-mode lock shared with the RAG indexer (folder 2770 root:10001 on the host; 10001 is the "workmode" group).
+      - /var/run/vps-workmode:/var/run/vps-workmode
+    group_add:
+      - "10001"
     # Uploads stream to disk in small chunks; nothing holds a file in memory.
     mem_limit: 256m
     cpus: "0.5"
@@ -25,8 +32,48 @@ services:
       rag:
         aliases:
           - geek-social-media
+      social: {}
+
+  # Speech to text. Created stopped; the media server starts it when it has a transcription to do, and stops it when its queue is
+  # empty, always holding the work-mode lock, so it never runs beside an index job.
+  words:
+    build: ./words
+    image: geek-social-words:local
+    container_name: geek-social-words
+    profiles: ["on-demand"]
+    restart: "no"
+    environment:
+      MEDIA_ROOT: /srv/geek-social-media
+      WHISPER_MODEL: small
+      WHISPER_THREADS: "3"
+    volumes:
+      - /srv/geek-social-media:/srv/geek-social-media:ro
+    mem_limit: 4096m
+    cpus: "3"
+    networks:
+      social: {}
+
+  # The media server's only way to Docker: read containers and events, start and stop one. No other call gets through.
+  docker-socket-proxy:
+    image: tecnativa/docker-socket-proxy:v0.5.0
+    restart: unless-stopped
+    environment:
+      CONTAINERS: "1"
+      EVENTS: "1"
+      ALLOW_START: "1"
+      ALLOW_STOP: "1"
+      POST: "0"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 32m
+    cpus: "0.1"
+    networks:
+      social: {}
 
 networks:
   rag:
     name: geek-crawler-rag_default
     external: true
+  # Media, words and the socket proxy only. Internal: neither words nor the proxy can reach anything outside it.
+  social:
+    internal: true

@@ -57,8 +57,21 @@ export function fakeGeekApi({ referenced = new Set(), failing = false } = {}) {
   };
 }
 
+/** The job queue as the server sees it: every job it was asked to queue. */
+export function fakeJobs() {
+  const queued = [];
+  return {
+    queued,
+    async enqueue(job) {
+      const known = queued.some((q) => q.workflowId === job.workflowId && q.stepLogId === job.stepLogId);
+      if (!known) queued.push(job);
+      return !known;
+    },
+  };
+}
+
 /** A running server on a free port, over a temporary root; close() stops it. */
-export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBytes = 15_000, geekapi = fakeGeekApi(), now = NOW } = {}) {
+export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBytes = 15_000, geekapi = fakeGeekApi(), now = NOW, jobs = fakeJobs() } = {}) {
   root ??= await tempRoot();
   const log = memoryLog();
   const inFlight = new Map();
@@ -72,6 +85,7 @@ export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBy
     geekapi,
     log,
     inFlight,
+    jobs,
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -80,6 +94,7 @@ export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBy
     log,
     inFlight,
     geekapi,
+    jobs,
     base,
     close: () => new Promise((resolve) => server.close(resolve)),
   };
