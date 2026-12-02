@@ -24,9 +24,10 @@ services:
       - /var/run/vps-workmode:/var/run/vps-workmode
     group_add:
       - "10001"
-    # Uploads stream to disk in small chunks; nothing holds a file in memory.
-    mem_limit: 256m
-    cpus: "0.5"
+    # Uploads stream to disk in small chunks; nothing holds a file in memory. The headroom is FFmpeg's, cutting one vertical clip at a
+    # time on one thread, and only while the media server holds the work-mode lock.
+    mem_limit: 768m
+    cpus: "1.0"
     # No published port: Caddy, on the RAG library's network, is the only way in (media.geekatyourspot.com).
     networks:
       rag:

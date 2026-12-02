@@ -25,6 +25,13 @@ export const briefSchema = z.object({
     quotableMoments: z.array(z.object({ quote: z.string(), startMs: optional(z.number()), endMs: optional(z.number()) })),
   }),
   page: optional(z.object({ pageId: z.string(), title: z.string(), text: z.string() })),
+  transcript: optional(
+    z.object({
+      segments: z.array(z.object({ startMs: z.number(), endMs: z.number(), text: z.string() })),
+      language: optional(z.string()),
+      mediaDurationMs: optional(z.number()),
+    }),
+  ),
 });
 export type StoredBrief = z.infer<typeof briefSchema>;
 
@@ -43,6 +50,11 @@ export const videoSchema = z.object({
       hook: z.string(),
       beats: z.array(z.object({ spoken: z.string(), bRoll: z.string() })),
       close: z.string(),
+    }),
+  ),
+  shorts: optional(
+    z.object({
+      cuts: z.array(z.object({ firstSegment: z.number(), lastSegment: z.number(), title: z.string(), caption: z.string() })),
     }),
   ),
 });

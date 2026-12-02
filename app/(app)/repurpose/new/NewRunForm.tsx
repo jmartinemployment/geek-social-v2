@@ -1,30 +1,35 @@
 "use client";
 
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { startRun } from "@/app/(app)/repurpose/new/actions";
 import { ErrorNote, Notice, buttonClass, fieldClass, labelClass } from "@/components/ui";
 import type { Outcome } from "@/lib/api-error";
-import type { RagPage, RagProject } from "@/lib/repurposing/types";
+import { bytesWords } from "@/lib/bytes";
+import type { MediaView, RagPage, RagProject } from "@/lib/repurposing/types";
 import { pageTypeWords } from "@/lib/words";
 
-type Source = "rag_project" | "text";
+type Source = "rag_project" | "text" | "video";
 
 /**
  * The new run's form. An indexed project (offered only to the workspace that may use the RAG library) writes from the
  * project's crawled site, its partners and its competitors, either from one of its published long-form pages or as a new
- * article. Text writes from what is pasted. Changing the project reads its pages on the server.
+ * article. Text writes from what is pasted. A video writes from its transcript and cuts Shorts from it. Changing the
+ * project reads its pages on the server.
  */
 export function NewRunForm({
   ragAccess,
   projects,
   projectId,
   pages,
+  media,
 }: {
   ragAccess: boolean;
   projects: Outcome<RagProject[]> | null;
   projectId: string | null;
   pages: Outcome<RagPage[]> | null;
+  media: Outcome<MediaView>;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -48,11 +53,17 @@ export function NewRunForm({
             <input type="radio" name="source" value="text" checked={source === "text"} onChange={() => setSource("text")} />
             Text
           </label>
+          <label className="flex items-center gap-2">
+            <input type="radio" name="source" value="video" checked={source === "video"} onChange={() => setSource("video")} />
+            A video
+          </label>
         </div>
       </fieldset>
 
       {source === "rag_project" ? (
         <ProjectFields projects={projects} projectId={projectId} pages={pages} onProject={chooseProject} />
+      ) : source === "video" ? (
+        <VideoFields media={media} />
       ) : (
         <div className="space-y-4">
           <div className="space-y-1">
@@ -76,6 +87,54 @@ export function NewRunForm({
         {pending ? "Starting…" : "Start the run"}
       </button>
     </form>
+  );
+}
+
+function VideoFields({ media }: { media: Outcome<MediaView> }) {
+  if (!media.ok) {
+    if (media.error.code === "not_configured") {
+      return <Notice tone="info">The media server is not set up yet. Video runs open once it is.</Notice>;
+    }
+    return <ErrorNote message={`Your uploads could not be read: ${media.error.message}`} />;
+  }
+  const videos = media.value.media.filter((item) => item.kind === "source");
+  if (videos.length === 0) {
+    return (
+      <Notice tone="info">
+        You have no uploaded videos. Upload one on the <Link href="/uploads" className="font-semibold underline">Uploads</Link> page, then
+        start the run from it.
+      </Notice>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1">
+        <label htmlFor="sourceMediaId" className={labelClass}>
+          Video
+        </label>
+        <select id="sourceMediaId" name="sourceMediaId" required defaultValue="" className={fieldClass}>
+          <option value="" disabled>
+            Choose a video
+          </option>
+          {videos.map((video) => (
+            <option key={video.mediaId} value={video.mediaId}>
+              {video.name} ({bytesWords(video.bytes)})
+            </option>
+          ))}
+        </select>
+        <p className="text-xs text-muted-foreground">
+          The video is transcribed first; every quote and figure in the pieces must come from what is said in it, and its Shorts are cut
+          from it.
+        </p>
+      </div>
+      <div className="space-y-1">
+        <label htmlFor="videoTitle" className={labelClass}>
+          Title <span className="font-normal text-muted-foreground">(optional; the file&apos;s name when left empty)</span>
+        </label>
+        <input id="videoTitle" name="videoTitle" maxLength={255} className={fieldClass} />
+      </div>
+    </div>
   );
 }
 

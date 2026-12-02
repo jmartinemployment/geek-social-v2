@@ -54,6 +54,7 @@ export const agentWords = lookup(
     carousel_agent: "Carousel",
     script_agent: "Script",
     shorts_agent: "Shorts",
+    media_server: "Media server",
     channel_qa_agent: "QA instructions",
     channel_qa_judge: "Judge",
   },

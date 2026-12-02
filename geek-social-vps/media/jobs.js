@@ -1,5 +1,6 @@
-// The media server's heavy work, one job at a time, in arrival order, under the work-mode lock. The queue is files on disk
-// ({root}/.queue), so a restart picks it back up; a job that was running when the server stopped runs again from its start.
+// The media server's heavy work, one job at a time, in arrival order, under the work-mode lock: a video's transcription, and the
+// cutting of a run's Shorts. The queue is files on disk ({root}/.queue), so a restart picks it back up; a job that was running when
+// the server stopped runs again from its start.
 //
 // For each job GeekAPI hears, through the outbox: waiting_for_vps (the RAG library is indexing, so the lock is not free), started,
 // then completed with the result or failed with the reason. When the queue is empty, words is stopped and the lock released.
@@ -7,10 +8,11 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { readCuts } from './slice.js';
 import { mediaPath, scanTenant } from './store.js';
 import { isUuid } from './token.js';
 
-export const KINDS = { transcription: 'transcription' };
+export const KINDS = { transcription: 'transcription', slice: 'slice' };
 
 const jobFile = (kind, workflowId, stepLogId) => `-${kind}-${workflowId}-${stepLogId}.json`;
 
@@ -20,13 +22,16 @@ export function readJobRequest(kind, body) {
   for (const field of ['tenantId', 'workflowId', 'stepLogId', 'mediaId']) {
     if (!isUuid(body[field])) return { problem: `${field} is not an id.` };
   }
-  return { job: { kind, tenantId: body.tenantId, workflowId: body.workflowId, stepLogId: body.stepLogId, mediaId: body.mediaId } };
+  const job = { kind, tenantId: body.tenantId, workflowId: body.workflowId, stepLogId: body.stepLogId, mediaId: body.mediaId };
+  if (kind !== KINDS.slice) return { job };
+  const { cuts, problem } = readCuts(body.cuts);
+  return problem ? { problem } : { job: { ...job, cuts } };
 }
 
 /**
- * deps: root, workMode, words, report (the outbox), log, nowMs.
+ * deps: root, workMode, words, slicer, report (the outbox), log, nowMs.
  */
-export function createJobs({ root, workMode, words, report, log, nowMs = () => Date.now() }) {
+export function createJobs({ root, workMode, words, slicer, report, log, nowMs = () => Date.now() }) {
   const queueDir = path.join(root, '.queue');
   let running = null;
   let again = false;
@@ -40,7 +45,12 @@ export function createJobs({ root, workMode, words, report, log, nowMs = () => D
     await report({ type: job.kind, tenantId: job.tenantId, workflowId: job.workflowId, stepLogId: job.stepLogId, state, ...extra });
   }
 
-  async function perform(job) {
+  async function perform(job, signal) {
+    if (job.kind === KINDS.slice) {
+      const started = nowMs();
+      const derivedMediaIds = await slicer.slice(job, signal);
+      return { derivedMediaIds, durationMs: nowMs() - started };
+    }
     if (job.kind !== KINDS.transcription) throw new Error(`The media server has no job called ${job.kind}.`);
     const source = (await scanTenant(root, job.tenantId)).files.find((file) => file.mediaId === job.mediaId);
     if (!source || source.kind !== 'source') throw new Error('The upload to transcribe is no longer on the media server.');
@@ -65,9 +75,12 @@ export function createJobs({ root, workMode, words, report, log, nowMs = () => D
     });
 
     let lost = false;
-    // One rejection for the whole pass, handled here, so a lock lost between jobs never surfaces as an unhandled rejection.
+    let current = null;
+    // One rejection for the whole pass, handled here, so a lock lost between jobs never surfaces as an unhandled rejection. A lost
+    // lock also stops the job in hand (an FFmpeg cut is killed), so nothing heavy runs on without it.
     const whenLost = lock.lost.then((reason) => {
       lost = true;
+      current?.abort(reason);
       throw reason;
     });
     whenLost.catch(() => {});
@@ -79,8 +92,9 @@ export function createJobs({ root, workMode, words, report, log, nowMs = () => D
         const file = path.join(queueDir, name);
         const job = JSON.parse(await readFile(file, 'utf8'));
         await tell(job, 'started');
+        current = new AbortController();
         try {
-          const result = await Promise.race([perform(job), whenLost]);
+          const result = await Promise.race([perform(job, current.signal), whenLost]);
           await tell(job, 'completed', result);
           log.info('A job finished.', { kind: job.kind, workflowId: job.workflowId, durationMs: result.durationMs });
         } catch (error) {

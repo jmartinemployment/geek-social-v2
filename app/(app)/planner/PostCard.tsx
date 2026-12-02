@@ -15,7 +15,8 @@ const EXCERPT = 360;
 
 /**
  * One draft on the planner. An article and a script are copied out, never published from here (LinkedIn has no API for
- * writing an article, and a script is recorded first). A carousel downloads as its PDF. Scheduling arrives with publishing.
+ * writing an article, and a script is recorded first). A carousel downloads as its PDF. A Short shows its title and its
+ * caption, which copies out; its clip is on the media server and goes out with it when publishing arrives, as scheduling does.
  */
 export function PostCard({ post }: { post: HeldPost }) {
   const toast = useToast();

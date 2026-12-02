@@ -2,7 +2,8 @@
 FROM node:24-alpine
 
 # flock(1): the work-mode lock shared with the RAG indexer is held by a flock child process (workmode.js).
-RUN apk add --no-cache flock
+# FFmpeg: the Shorts are cut from the uploads here (slice.js).
+RUN apk add --no-cache flock ffmpeg
 
 WORKDIR /app
 COPY package.json ./

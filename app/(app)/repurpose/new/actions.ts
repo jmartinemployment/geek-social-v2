@@ -6,7 +6,8 @@ import type { StartRequest } from "@/lib/repurposing/types";
 
 /**
  * Starts a run from the form and opens it. Only the shape is checked here; GeekAPI checks everything else (the project is
- * the person's, the page is one of its long-form pages, the workspace may use the RAG library) and its refusal is shown.
+ * the person's, the page is one of its long-form pages, the workspace may use the RAG library, the video is one of the
+ * workspace's uploads) and its refusal is shown.
  */
 export async function startRun(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {
   const source = String(form.get("source") ?? "");
@@ -18,6 +19,11 @@ export async function startRun(_previous: ActionResult | null, form: FormData): 
     if (!ragProjectId) return { ok: false, error: "Choose a project." };
     if (!ragAngle) return { ok: false, error: "Say what angle the pieces should take." };
     request = { sourceType: "rag_project", ragProjectId, ragAngle, ragPageId: startFrom === "new" ? null : startFrom };
+  } else if (source === "video") {
+    const sourceMediaId = String(form.get("sourceMediaId") ?? "").trim();
+    const sourceTitle = String(form.get("videoTitle") ?? "").trim();
+    if (!sourceMediaId) return { ok: false, error: "Choose a video." };
+    request = { sourceType: "video", sourceMediaId, sourceTitle: sourceTitle || null };
   } else if (source === "text") {
     const sourceText = String(form.get("sourceText") ?? "").trim();
     const sourceTitle = String(form.get("sourceTitle") ?? "").trim();

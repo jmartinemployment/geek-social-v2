@@ -22,7 +22,7 @@ const jetbrainsMono = localFont({
 
 export const metadata: Metadata = {
   title: { default: "Geek-Social-v2", template: "%s | Geek-Social-v2" },
-  description: "Turn one source into an article, a LinkedIn post, a carousel and a video script, checked before they reach your planner.",
+  description: "Turn one source into an article, a LinkedIn post, a carousel and a video script or Shorts, checked before they reach your planner.",
   icons: {
     icon: { url: "/favicon.gif", type: "image/gif" },
     apple: "/icon.png",

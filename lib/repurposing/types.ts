@@ -154,7 +154,8 @@ export interface ArticleView {
 /** POST api/repurposing/workflows. */
 export type StartRequest =
   | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string; ragPageId: string | null }
-  | { sourceType: "text"; sourceTitle: string | null; sourceText: string };
+  | { sourceType: "text"; sourceTitle: string | null; sourceText: string }
+  | { sourceType: "video"; sourceMediaId: string; sourceTitle: string | null };
 
 /** One of the workspace's files on the media server: an upload (source) or a clip cut from one (derived). */
 export interface MediaItem {

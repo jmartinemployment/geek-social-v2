@@ -137,3 +137,32 @@ describe('POST /internal/transcriptions', () => {
     assert.equal(server.jobs.queued.length, before);
   });
 });
+
+describe('POST /internal/slices', () => {
+  let server;
+  before(async () => {
+    server = await startServer();
+  });
+  after(() => server.close());
+
+  const post = (body) =>
+    fetch(new URL('/internal/slices', server.base), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': API_KEY },
+      body: JSON.stringify(body),
+    });
+
+  it('queues the cutting of one of the tenant\'s uploads, and refuses cuts that are not cuts or an upload it does not have', async () => {
+    const tenantId = randomUUID();
+    const mediaId = await stored(server.root, tenantId);
+    const ids = { tenantId, mediaId, workflowId: randomUUID(), stepLogId: randomUUID() };
+    const cuts = [{ startMs: 0, endMs: 7500 }];
+
+    assert.equal((await post({ ...ids, cuts })).status, 202);
+    assert.deepEqual(server.jobs.queued.at(-1), { kind: 'slice', ...ids, cuts });
+
+    assert.equal((await post({ ...ids, cuts: [] })).status, 400);
+    assert.equal((await post({ ...ids, mediaId: randomUUID(), cuts })).status, 404);
+    assert.equal(server.jobs.queued.length, 1);
+  });
+});

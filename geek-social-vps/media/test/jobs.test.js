@@ -190,11 +190,58 @@ describe('the job queue', () => {
   });
 });
 
+describe('a slice job', () => {
+  it('cuts the clips under the lock and reports them completed in order', async () => {
+    const root = await tempRoot();
+    const reports = [];
+    const asked = [];
+    const slicer = { slice: async (job) => { asked.push(job.cuts); return ['a', 'b']; } };
+    const lock = lockFake();
+    const jobs = createJobs({ root, workMode: lock, words: wordsFake(), slicer, report: async (r) => reports.push(r), log: memoryLog() });
+    const queued = { ...job(randomUUID(), randomUUID()), kind: 'slice', cuts: [{ startMs: 0, endMs: 5 }, { startMs: 5, endMs: 9 }] };
+
+    await jobs.enqueue(queued);
+    await jobs.kick();
+
+    assert.deepEqual(asked, [queued.cuts]);
+    assert.deepEqual(reports.map((r) => [r.type, r.state]), [['slice', 'started'], ['slice', 'completed']]);
+    assert.deepEqual(reports[1].derivedMediaIds, ['a', 'b']);
+    assert.deepEqual(lock.events, ['acquired', 'released']);
+  });
+
+  it('stops the cut in hand when the lock is lost', async () => {
+    const root = await tempRoot();
+    const reports = [];
+    let stopped;
+    const slicer = {
+      slice: (_job, signal) => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => {
+          stopped = true;
+          reject(signal.reason);
+        });
+      }),
+    };
+    const lock = lockFake();
+    const jobs = createJobs({ root, workMode: lock, words: wordsFake(), slicer, report: async (r) => reports.push(r), log: memoryLog() });
+    await jobs.enqueue({ ...job(randomUUID(), randomUUID()), kind: 'slice', cuts: [{ startMs: 0, endMs: 5 }] });
+
+    const pass = jobs.kick();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    lock.lose(new WorkModeLost('The work-mode lock was lost while the media server held it.'));
+    await pass;
+
+    assert.equal(stopped, true);
+    assert.deepEqual(reports.map((r) => r.state), ['started', 'failed']);
+  });
+});
+
 describe('a job request', () => {
   it('names a tenant, a run, its step log and the upload, each by id', () => {
     const ids = { tenantId: randomUUID(), workflowId: randomUUID(), stepLogId: randomUUID(), mediaId: randomUUID() };
     assert.deepEqual(readJobRequest('transcription', ids).job, { kind: 'transcription', ...ids });
     assert.match(readJobRequest('transcription', { ...ids, mediaId: '../x' }).problem, /mediaId/);
     assert.match(readJobRequest('transcription', null).problem, /required/);
+    assert.deepEqual(readJobRequest('slice', { ...ids, cuts: [{ startMs: 0, endMs: 9 }] }).job.cuts, [{ startMs: 0, endMs: 9 }]);
+    assert.match(readJobRequest('slice', { ...ids, cuts: [] }).problem, /cuts/);
   });
 });

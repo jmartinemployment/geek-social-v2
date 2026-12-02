@@ -3,6 +3,7 @@
 // - GET /internal/media/{tenantId}: the tenant's files and the bytes they take against its quota;
 // - DELETE /internal/media/{tenantId}/{mediaId}: one file and its sidecar;
 // - POST /internal/transcriptions: queue a transcription of one upload for one run's step (jobs.js);
+// - POST /internal/slices: queue the cutting of a run's Shorts from one upload (jobs.js, slice.js);
 // - GET /health.
 // The internal routes are GeekAPI's alone (X-API-Key: GEEK_SOCIAL_MEDIA_API_KEY). Caddy is in front, with TLS and a 10 GB body limit.
 
@@ -15,6 +16,7 @@ import { readConfig } from './config.js';
 import { createGeekApi } from './geekapi-client.js';
 import { createJobs, KINDS, readJobRequest } from './jobs.js';
 import { log as defaultLog } from './log.js';
+import { createSlicer } from './slice.js';
 import { bytesInUse, deleteMedia, scanTenant } from './store.js';
 import { deletesAt, sweep } from './sweep.js';
 import { isUuid } from './token.js';
@@ -94,13 +96,14 @@ export function createMediaServer(deps) {
   }
 
   /** Queues a transcription of one of the tenant's uploads. 404 when the tenant has no such upload; the same job twice is one job. */
-  async function transcribe(req, res) {
-    const { job, problem } = readJobRequest(KINDS.transcription, await readJson(req));
+  /** A job on one of the tenant's uploads: queued once, answered at once; its result goes to GeekAPI through the outbox. */
+  async function queue(req, res, kind) {
+    const { job, problem } = readJobRequest(kind, await readJson(req));
     if (problem) return send(res, 400, { error: problem, code: 'invalid_request' });
     const source = (await scanTenant(root, job.tenantId)).files.find((file) => file.mediaId === job.mediaId);
     if (!source || source.kind !== 'source') return send(res, 404, { error: 'The tenant has no upload with that id.', code: 'not_found' });
     const queued = await jobs.enqueue(job);
-    log.info(queued ? 'A transcription was queued.' : 'A transcription already queued was asked for again.', { workflowId: job.workflowId });
+    log.info(queued ? 'A job was queued.' : 'A job already queued was asked for again.', { kind, workflowId: job.workflowId });
     return send(res, 202, { queued: true });
   }
 
@@ -121,7 +124,8 @@ export function createMediaServer(deps) {
         if (!isUuid(segments[2])) return send(res, 400, { error: 'That is not a tenant id.', code: 'invalid_request' });
         return list(res, segments[2]);
       }
-      if (segments[1] === 'transcriptions' && segments.length === 2 && req.method === 'POST') return transcribe(req, res);
+      if (segments[1] === 'transcriptions' && segments.length === 2 && req.method === 'POST') return queue(req, res, KINDS.transcription);
+      if (segments[1] === 'slices' && segments.length === 2 && req.method === 'POST') return queue(req, res, KINDS.slice);
       if (segments[1] === 'media' && segments.length === 4 && req.method === 'DELETE') {
         if (!isUuid(segments[2]) || !isUuid(segments[3])) return send(res, 400, { error: 'That is not a tenant and file id.', code: 'invalid_request' });
         return remove(res, segments[2], segments[3]);
@@ -174,7 +178,8 @@ async function main() {
   });
   const workMode = createWorkMode({ dir: config.workModeDir, log });
   const words = createWords({ proxyUrl: config.dockerProxyUrl, container: config.wordsContainer, wordsUrl: config.wordsUrl, log });
-  const jobs = createJobs({ root: config.root, workMode, words, report: (report) => geekapi.report(report), log });
+  const slicer = createSlicer({ root: config.root, minFreeBytes: config.minFreeBytes, statfs, log });
+  const jobs = createJobs({ root: config.root, workMode, words, slicer, report: (report) => geekapi.report(report), log });
   const deps = {
     jobs,
     root: config.root,

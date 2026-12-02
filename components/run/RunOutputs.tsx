@@ -15,6 +15,7 @@ import {
   type Violation,
 } from "@/lib/repurposing/outputs";
 import type { ArticleView, Workflow } from "@/lib/repurposing/types";
+import { clockWords } from "@/lib/clock";
 import { agentWords } from "@/lib/words";
 
 /** A script's spoken length at 2.5 words a second, the rate the judge holds it to. */
@@ -31,7 +32,7 @@ function spokenSeconds(text: string): number {
 export function RunOutputs({ workflow, article }: { workflow: Workflow; article: Outcome<ArticleView> | null }) {
   const brief = readStored(briefSchema, workflow.contentBrief, "The brief");
   const editorial = readStored(editorialSchema, workflow.editorialOutputs, "The written pieces");
-  const video = readStored(videoSchema, workflow.videoOutputs, "The script");
+  const video = readStored(videoSchema, workflow.videoOutputs, "The video pieces");
   const qa = readStored(qaReportSchema, workflow.qaReport, "The QA report");
 
   return (
@@ -40,6 +41,7 @@ export function RunOutputs({ workflow, article }: { workflow: Workflow; article:
       <ArticlePanel workflow={workflow} article={article} />
       <PiecesPanel editorial={editorial} />
       <ScriptPanel video={video} />
+      <ShortsPanel video={video} brief={brief} clips={workflow.derivedMediaIds} />
       <QaPanel read={qa} />
       {workflow.status === "completed" ? (
         <Notice tone="good">
@@ -106,6 +108,11 @@ function BriefPanel({ read }: { read: Read<StoredBrief | null> }) {
                 {brief.quotableMoments.map((moment, i) => (
                   <li key={i}>
                     <q>{moment.quote}</q>
+                    {moment.startMs != null && moment.endMs != null ? (
+                      <span className="ml-2 font-mono text-xs text-muted-foreground">
+                        {clockWords(moment.startMs)} to {clockWords(moment.endMs)}
+                      </span>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -219,6 +226,42 @@ function ScriptPanel({ video }: { video: Read<StoredVideo | null> }) {
           {script.close}
         </p>
       </div>
+    </Panel>
+  );
+}
+
+/**
+ * A video run's Shorts: each one's title and caption, and where in the video it runs, read off the transcript the run kept
+ * with its brief. Once the media server has cut them, each has its clip; until then the Shorts are only chosen.
+ */
+function ShortsPanel({ video, brief, clips }: { video: Read<StoredVideo | null>; brief: Read<StoredBrief | null>; clips: string[] }) {
+  if (!video.ok) return null;
+  const shorts = video.value?.shorts;
+  if (!shorts) return null;
+  const segments = brief.ok ? (brief.value?.transcript?.segments ?? null) : null;
+  const cut = clips.length === shorts.cuts.length;
+  return (
+    <Panel title={counted(shorts.cuts.length, "Short")}>
+      <p className="mb-3 text-xs text-muted-foreground">
+        {cut ? "Cut from the video, one clip each." : "Chosen from the transcript; the media server cuts them next."}
+      </p>
+      <ol className="space-y-3 text-sm">
+        {shorts.cuts.map((short, i) => {
+          const first = segments?.[short.firstSegment];
+          const last = segments?.[short.lastSegment];
+          return (
+            <li key={i} className="rounded-md bg-muted px-3 py-2">
+              <p className="font-semibold">{short.title}</p>
+              <p className="mt-1">{short.caption}</p>
+              <p className="mt-1 font-mono text-xs text-muted-foreground">
+                {first && last
+                  ? `${clockWords(first.startMs)} to ${clockWords(last.endMs)}, ${Math.round((last.endMs - first.startMs) / 1000)} s`
+                  : `Segments ${short.firstSegment} to ${short.lastSegment}, which the transcript does not have`}
+              </p>
+            </li>
+          );
+        })}
+      </ol>
     </Panel>
   );
 }

@@ -16,8 +16,9 @@ export default function Home() {
           One source. <span className="text-[#c83803]">Every channel.</span>
         </h1>
         <p className="mt-4 max-w-2xl text-lg text-brand-frost-aqua">
-          Geek-Social-v2 turns a page or a piece of writing into a long-form article, a LinkedIn post, a LinkedIn carousel and a
-          video script. Agents write each piece; code checks every limit, quote and link before a draft reaches your planner.
+          Geek-Social-v2 turns a page, a piece of writing or a video into a long-form article, a LinkedIn post, a LinkedIn carousel
+          and a video script, or Shorts cut from your video. Agents write each piece; code checks every limit, quote and link before a
+          draft reaches your planner.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link href="/api/auth/login" className={buttonClass.primary}>

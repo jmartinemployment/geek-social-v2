@@ -28,6 +28,7 @@ async function NewRunBody({ searchParams }: { searchParams: PageProps<"/repurpos
   const projects = ragAccess ? await outcome(() => renderApi.ragProjects()) : null;
   const projectId = asked && projects?.ok && projects.value.some((project) => project.id === asked) ? asked : null;
   const pages = projectId ? await outcome(() => renderApi.ragPages(projectId)) : null;
+  const media = await outcome(() => renderApi.media());
 
-  return <NewRunForm ragAccess={ragAccess} projects={projects} projectId={projectId} pages={pages} />;
+  return <NewRunForm ragAccess={ragAccess} projects={projects} projectId={projectId} pages={pages} media={media} />;
 }

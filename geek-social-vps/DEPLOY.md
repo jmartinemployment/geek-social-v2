@@ -72,8 +72,15 @@ Later updates: `git pull && docker compose up -d --build`, and the `create --bui
 Memory: words is capped at 4 GB and runs only while the media server holds the work-mode lock, so never beside an index job (the
 RAG api's 7 GB cap is for indexing; it idles near 1 GB).
 
-The RAG indexer takes the same lock once Geek-Crawler-Rag's `workmode` change is deployed (its own push, when no index is running).
-Until then the media server holds the lock alone and nothing stops the two overlapping: deploy that first.
+The RAG indexer takes the same lock once Geek-Crawler-Rag's `workmode` change is deployed. Until then the media server holds the lock
+alone and nothing stops the two overlapping: deploy that first, in this order, when no index is running.
+
+1. The lock folder above exists (`ls -ld /run/vps-workmode` shows `drwxrws--- root 10001`).
+2. On the VPS, `/docker/geek-crawler-rag/docker-compose.yml` (the file the deploy runs, not the repo's `deploy/hostinger-compose.yml`)
+   gets the same three changes as the repo's file: `WORKMODE_DIR: /var/run/vps-workmode` in the api's environment, the bind mount of
+   `/var/run/vps-workmode` with `create_host_path: false`, and `group_add: ["10001"]`.
+3. Then the push to Geek-Crawler-Rag's `main`, which deploys at once. An image without the folder refuses to start, and the query API
+   goes down with it, so steps 1 and 2 come first.
 
 ## 4. Caddy (Step 4e)
 
