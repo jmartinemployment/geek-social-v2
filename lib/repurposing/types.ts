@@ -159,7 +159,7 @@ export interface AccountPlatformView {
   problem: string | null;
 }
 
-/** GET api/repurposing/accounts. */
+/** GET api/publishing/accounts. */
 export interface AccountsView {
   accounts: SocialAccount[];
   platforms: AccountPlatformView[];
@@ -183,7 +183,7 @@ export interface ConnectOutcome {
   notices: string[];
 }
 
-/** GET api/repurposing/accounts/choices/{id}: a held choice, its accounts' names and ids, and when it lapses. */
+/** GET api/publishing/accounts/choices/{id}: a held choice, its accounts' names and ids, and when it lapses. */
 export interface ConnectChoiceOffer {
   choiceId: string;
   platform: string;
@@ -191,7 +191,7 @@ export interface ConnectChoiceOffer {
   accounts: ConnectChoice[];
 }
 
-/** DELETE api/repurposing/accounts/{id}. */
+/** DELETE api/publishing/accounts/{id}. */
 export interface DisconnectOutcome {
   accountId: string;
   platform: string;

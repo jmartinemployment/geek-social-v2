@@ -1,10 +1,9 @@
 import "server-only";
 import { HttpTransportType, HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
-import { apiConfig } from "@/lib/env";
 import { errorText } from "@/lib/errors";
 
 /**
- * The server's own SignalR connection to GeekAPI's /hubs/repurpose, opened with the signed-in person's access token so the
+ * The server's own SignalR connection to one of GeekAPI's hubs, opened with the signed-in person's access token so the
  * token never reaches the browser. The transport is WebSockets: the hub pushes, and nothing here polls. In Node the SignalR
  * client sends the token in an Authorization header on the upgrade request, so it is not in the URL.
  */
@@ -57,7 +56,7 @@ export interface BridgeHandlers {
   onGiveUp: (reason: string) => void;
 }
 
-export function createHubBridge(accessToken: () => string, handlers: BridgeHandlers, hubUrl: string = apiConfig.hubUrl): HubConnection {
+export function createHubBridge(accessToken: () => string, handlers: BridgeHandlers, hubUrl: string): HubConnection {
   return new HubConnectionBuilder()
     .withUrl(hubUrl, {
       transport: HttpTransportType.WebSockets,

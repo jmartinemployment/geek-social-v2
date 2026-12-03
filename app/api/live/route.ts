@@ -1,13 +1,17 @@
+import { HubConnectionState } from "@microsoft/signalr";
 import { NextRequest } from "next/server";
+import { apiConfig } from "@/lib/env";
 import { errorText } from "@/lib/errors";
-import { HUB_MESSAGES, RECONNECT_MS, RENEW_LEAD_MS, formatEvent, formatRetry } from "@/lib/live-protocol";
+import { HUBS, HUB_NAMES, RECONNECT_MS, RENEW_LEAD_MS, formatEvent, formatRetry } from "@/lib/live-protocol";
 import { createHubBridge, retryDecision } from "@/lib/server/hub-bridge";
 import { readSession } from "@/lib/session";
 
 /**
- * Live updates for the browser, without a token in the browser. This route holds the SignalR connection to GeekAPI on the
- * server, with the person's access token from the encrypted session cookie, and forwards each hub message down a
- * Server-Sent Events stream. The browser opens an EventSource, which sends its HttpOnly cookie and receives events.
+ * Live updates for the browser, without a token in the browser. This route holds a SignalR connection to each of GeekAPI's
+ * hubs on the server (a run's progress and media on /hubs/repurpose, posts on /hubs/publishing), with the person's access
+ * token from the encrypted session cookie, and forwards each hub message down one Server-Sent Events stream. The browser
+ * opens an EventSource, which sends its HttpOnly cookie and receives events. The stream says `live` only while every hub
+ * is connected, so a screen never reads a half-connected stream as whole.
  *
  * A stream cannot store a renewed refresh token (its response headers are already sent), so it runs on the one access token
  * it started with and ends before that token lapses. RENEW_LEAD_MS before the end it says `renew`, and the browser opens the
@@ -58,10 +62,18 @@ export async function GET(request: NextRequest) {
       const send = (event: string, data: unknown) => {
         if (!closed) controller.enqueue(encoder.encode(formatEvent(event, data)));
       };
-      const hub = createHubBridge(() => accessToken, {
-        onAttemptFailed: (reason) => send("reconnecting", { reason }),
-        onGiveUp: (reason) => void finish({ event: "off", data: { reason } }),
-      });
+      const hubs = HUB_NAMES.map((name) => ({
+        name,
+        connection: createHubBridge(
+          () => accessToken,
+          {
+            onAttemptFailed: (reason) => send("reconnecting", { reason }),
+            onGiveUp: (reason) => void finish({ event: "off", data: { reason } }),
+          },
+          apiConfig.hubUrls[name],
+        ),
+      }));
+      const allConnected = () => hubs.every(({ connection }) => connection.state === HubConnectionState.Connected);
 
       // One-shot timers, not polls: the handover notice, then the end of this stream before its token lapses.
       const renewAt = setTimeout(() => send("renew", {}), Math.max(0, lifetimeMs - RENEW_LEAD_MS));
@@ -74,11 +86,15 @@ export async function GET(request: NextRequest) {
         clearTimeout(renewAt);
         clearTimeout(deadline);
         if (!cancelled) controller.close();
-        try {
-          await hub.stop();
-        } catch (err) {
-          console.error("The live bridge's hub connection did not stop cleanly:", errorText(err));
-        }
+        await Promise.all(
+          hubs.map(async ({ name, connection }) => {
+            try {
+              await connection.stop();
+            } catch (err) {
+              console.error(`The live bridge's ${name} hub connection did not stop cleanly:`, errorText(err));
+            }
+          }),
+        );
       };
 
       controller.enqueue(encoder.encode(formatRetry(RECONNECT_MS)));
@@ -87,17 +103,21 @@ export async function GET(request: NextRequest) {
         void finish();
       });
 
-      for (const name of HUB_MESSAGES) hub.on(name, (body: unknown) => send(name, body));
-      hub.onreconnecting((err) => send("reconnecting", { reason: err ? errorText(err) : null }));
-      hub.onreconnected(() => send("live", {}));
-      hub.onclose((err) => {
-        // Reached after the retry policy gave up on something it can retry, or the hub closed cleanly. The browser reopens
-        // the stream and the new one tries again.
-        void finish({ event: "reconnecting", data: { reason: err ? errorText(err) : "The live connection closed." } });
-      });
+      for (const { name, connection } of hubs) {
+        for (const message of HUBS[name]) connection.on(message, (body: unknown) => send(message, body));
+        connection.onreconnecting((err) => send("reconnecting", { reason: err ? errorText(err) : null }));
+        connection.onreconnected(() => {
+          if (allConnected()) send("live", {});
+        });
+        connection.onclose((err) => {
+          // Reached after the retry policy gave up on something it can retry, or the hub closed cleanly (as GeekAPI does when
+          // the token expires). The browser reopens the stream and the new one tries again.
+          void finish({ event: "reconnecting", data: { reason: err ? errorText(err) : `The ${name} hub's live connection closed.` } });
+        });
+      }
 
       try {
-        await hub.start();
+        await Promise.all(hubs.map(({ connection }) => connection.start()));
         send("live", {});
       } catch (err) {
         const decision = retryDecision(0, err instanceof Error ? err : new Error(errorText(err)));

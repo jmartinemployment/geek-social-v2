@@ -1,7 +1,7 @@
 /**
  * What passes between the server's live bridge (`/api/live`) and the browser's stream. The server holds the SignalR
- * connection to GeekAPI's /hubs/repurpose with the person's token; the browser only opens an EventSource, which carries its
- * HttpOnly session cookie and no token.
+ * connections to GeekAPI's hubs with the person's token; the browser only opens an EventSource, which carries its HttpOnly
+ * session cookie and no token.
  */
 
 export const LIVE_STREAM_PATH = "/api/live";
@@ -12,8 +12,18 @@ export const LIVE_STREAM_PATH = "/api/live";
  */
 export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
 
-/** The hub's messages (RepurposeProgressNotifier), forwarded unchanged. Each carries ids and states only. */
-export const HUB_MESSAGES = ["WorkflowProgressUpdated", "MediaStored", "HeldPostUpdated"] as const;
+/**
+ * Each hub's messages, forwarded unchanged; each carries ids and states only. /hubs/repurpose sends a run's progress and the
+ * media the server stored (RepurposeProgressNotifier); /hubs/publishing sends every change to a post (PublishingNotifier).
+ */
+export const HUBS = {
+  repurpose: ["WorkflowProgressUpdated", "MediaStored"],
+  publishing: ["PostUpdated", "PostRemoved"],
+} as const;
+export type HubName = keyof typeof HUBS;
+export const HUB_NAMES = Object.keys(HUBS) as HubName[];
+
+export const HUB_MESSAGES = [...HUBS.repurpose, ...HUBS.publishing] as const;
 export type HubMessageName = (typeof HUB_MESSAGES)[number];
 
 export interface WorkflowProgressMessage {
@@ -22,9 +32,12 @@ export interface WorkflowProgressMessage {
   currentStep: string;
   stepLogSeq: number | null;
 }
-export interface HeldPostMessage {
-  heldPostId: string;
+export interface PostUpdatedMessage {
+  postId: string;
   status: string;
+}
+export interface PostRemovedMessage {
+  postId: string;
 }
 export interface MediaStoredMessage {
   mediaId: string;

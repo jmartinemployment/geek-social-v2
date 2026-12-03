@@ -33,6 +33,8 @@ export function repurposingApi(send: Send) {
   });
   const id = (value: string) => encodeURIComponent(value);
   const base = "/api/repurposing";
+  /** Connected accounts are Publishing's, in GeekAPI. */
+  const accountsBase = "/api/publishing/accounts";
 
   return {
     tenant: async () => readAnswer<TenantView>(await send(`${base}/tenant`)),
@@ -64,16 +66,16 @@ export function repurposingApi(send: Send) {
     unscheduleHeldPost: async (heldPostId: string) =>
       readAnswer<HeldPost>(await send(`${base}/held-posts/${id(heldPostId)}/unschedule`, { method: "POST" })),
 
-    accounts: async () => readAnswer<AccountsView>(await send(`${base}/accounts`)),
+    accounts: async () => readAnswer<AccountsView>(await send(accountsBase)),
     startConnect: async (platform: string) =>
-      readAnswer<{ authorizationUrl: string }>(await send(`${base}/accounts/${id(platform)}/connect/start`, { method: "POST" })),
+      readAnswer<{ authorizationUrl: string }>(await send(`${accountsBase}/${id(platform)}/connect/start`, { method: "POST" })),
     completeConnect: async (platform: string, code: string, state: string) =>
-      readAnswer<ConnectOutcome>(await send(`${base}/accounts/${id(platform)}/connect/complete`, json({ code, state }))),
-    connectChoice: async (choiceId: string) => readAnswer<ConnectChoiceOffer>(await send(`${base}/accounts/choices/${id(choiceId)}`)),
+      readAnswer<ConnectOutcome>(await send(`${accountsBase}/${id(platform)}/connect/complete`, json({ code, state }))),
+    connectChoice: async (choiceId: string) => readAnswer<ConnectChoiceOffer>(await send(`${accountsBase}/choices/${id(choiceId)}`)),
     chooseAccounts: async (platform: string, choiceId: string, platformAccountIds: string[]) =>
-      readAnswer<ConnectOutcome>(await send(`${base}/accounts/${id(platform)}/connect/choose`, json({ choiceId, platformAccountIds }))),
+      readAnswer<ConnectOutcome>(await send(`${accountsBase}/${id(platform)}/connect/choose`, json({ choiceId, platformAccountIds }))),
     disconnectAccount: async (accountId: string) =>
-      readAnswer<DisconnectOutcome>(await send(`${base}/accounts/${id(accountId)}`, { method: "DELETE" })),
+      readAnswer<DisconnectOutcome>(await send(`${accountsBase}/${id(accountId)}`, { method: "DELETE" })),
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (heldPostId: string) => {
       const response = await send(`${base}/held-posts/${id(heldPostId)}/carousel.pdf`);

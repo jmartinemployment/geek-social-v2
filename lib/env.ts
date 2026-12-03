@@ -90,5 +90,9 @@ export const oauthConfig = {
 
 export const apiConfig = {
   baseUrl: env.GEEK_API_URL,
-  hubUrl: `${env.GEEK_API_URL}/hubs/repurpose`,
+  /** GeekAPI's hubs the live bridge holds: a run's progress and stored media, and Publishing's posts. */
+  hubUrls: {
+    repurpose: `${env.GEEK_API_URL}/hubs/repurpose`,
+    publishing: `${env.GEEK_API_URL}/hubs/publishing`,
+  },
 } as const;

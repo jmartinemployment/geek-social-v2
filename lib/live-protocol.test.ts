@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { HUB_MESSAGES, formatEvent, readReason } from "@/lib/live-protocol";
 
 test("the hub's messages are the ones GeekAPI's RepurposeProgressNotifier sends", () => {
-  assert.deepEqual([...HUB_MESSAGES], ["WorkflowProgressUpdated", "MediaStored", "HeldPostUpdated"]);
+  assert.deepEqual([...HUB_MESSAGES], ["WorkflowProgressUpdated", "MediaStored", "PostUpdated", "PostRemoved"]);
 });
 
 test("an event is one data line, whatever its text holds", () => {

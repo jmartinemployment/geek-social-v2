@@ -37,8 +37,8 @@ test("a planned handover overlaps the two streams: nothing is missed, nothing is
   const second = FakeEventSource.instances[1];
 
   // Until the new stream is live, the old one carries the messages; the new one's copies are not passed on twice.
-  first.send("HeldPostUpdated", { heldPostId: "a", status: "draft" });
-  second.send("HeldPostUpdated", { heldPostId: "a", status: "draft" });
+  first.send("PostUpdated", { postId: "a", status: "draft" });
+  second.send("PostUpdated", { postId: "a", status: "draft" });
   second.send("live");
   assert.ok(first.closed, "the old stream is closed once the new one is live");
 
@@ -48,7 +48,7 @@ test("a planned handover overlaps the two streams: nothing is missed, nothing is
 
   assert.deepEqual(heard, [
     "live+resync",
-    'HeldPostUpdated:{"heldPostId":"a","status":"draft"}',
+    'PostUpdated:{"postId":"a","status":"draft"}',
     "live",
     'WorkflowProgressUpdated:{"workflowId":"w"}',
   ]);
@@ -101,8 +101,8 @@ test("a message that cannot be read stops live updates rather than passing on no
   open(handlers);
   const [stream] = FakeEventSource.instances;
   stream.send("live");
-  stream.send("HeldPostUpdated", "{not json");
-  assert.equal(heard.at(-1), "off:The live stream sent a HeldPostUpdated message that could not be read, so live updates were stopped.");
+  stream.send("PostUpdated", "{not json");
+  assert.equal(heard.at(-1), "off:The live stream sent a PostUpdated message that could not be read, so live updates were stopped.");
 });
 
 test("closing stops every stream, a successor included", () => {

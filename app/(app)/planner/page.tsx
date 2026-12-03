@@ -39,7 +39,7 @@ async function Board() {
 
   return (
     <>
-      <LiveRefresh events={["HeldPostUpdated"]} />
+      <LiveRefresh events={["PostUpdated", "PostRemoved"]} />
       {!accounts.ok && accounts.error.code !== "not_configured" ? <ReadFailed what="Your accounts" error={accounts.error} /> : null}
       {posts.value.length === 0 ? <Notice tone="info">No drafts yet. A run&apos;s drafts appear here when it completes.</Notice> : null}
       {unknown.length > 0 ? (
