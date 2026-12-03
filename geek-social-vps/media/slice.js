@@ -44,10 +44,15 @@ export function ffmpegArgs(source, startMs, endMs, output) {
 
 export const ffmpegCommand = (args) => ({ command: 'ffmpeg', args });
 
-/** A clip's name: the upload's, with which Short it is, within the 255 characters a name may have. */
+/**
+ * A clip's name: the upload's, with which Short it is, before its extension, so the name still ends in what it is (".mp4": a clip
+ * is always an mp4, whatever the upload was), within the 255 characters a name may have.
+ */
 export function clipName(sourceName, index) {
-  const suffix = ` (clip ${index + 1})`;
-  return `${sourceName.slice(0, 255 - suffix.length)}${suffix}`;
+  const dot = sourceName.lastIndexOf('.');
+  const stem = dot > 0 ? sourceName.slice(0, dot) : sourceName;
+  const suffix = ` (clip ${index + 1}).mp4`;
+  return `${stem.slice(0, 255 - suffix.length)}${suffix}`;
 }
 
 /**

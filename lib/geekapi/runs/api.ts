@@ -10,6 +10,7 @@ import type {
   CtaInput,
   DraftEdit,
   MediaView,
+  UnsavedMediaView,
   RagPage,
   RagProject,
   StartRequest,
@@ -60,10 +61,18 @@ export function runsApi(send: Send) {
     deleteCta: async (ctaId: string) => readAccepted(await send(`${base}/ctas/${id(ctaId)}`, { method: "DELETE" })),
 
     media: async () => readAnswer<MediaView>(await send(`${base}/media`)),
-    /** An upload ticket for one video, as GeekAPI answers it; the caller reads it with readTicket before using any of it. */
+    /** An upload ticket for one file, as GeekAPI answers it; the caller reads it with readTicket before using any of it. */
     uploadTicket: async (request: TicketRequest) => readAnswer<unknown>(await send(`${base}/media/upload-tokens`, json(request))),
-    /** Refused (409) while an unfinished run, a draft not yet published, or a post not yet sent uses the file. */
+    /**
+     * Refused (409) while an unfinished run, a draft not yet published, or a post not yet sent uses the file, and while the file is
+     * not yet in the Media Library.
+     */
     deleteMedia: async (mediaId: string) => readAccepted(await send(`${base}/media/${id(mediaId)}`, { method: "DELETE" })),
+    /** Every stored file not yet in the Media Library, with the address the app fetches it from. */
+    unsavedMedia: async () => readAnswer<UnsavedMediaView>(await send(`${base}/media/unsaved`)),
+    /** The app saved the file into the Media Library under `libraryName`. The same name again is accepted; another is refused (409). */
+    markMediaSaved: async (mediaId: string, libraryName: string) =>
+      readAccepted(await send(`${base}/media/${id(mediaId)}/saved`, json({ libraryName }))),
 
     ragProjects: async () => (await readAnswer<{ projects: RagProject[] }>(await send(`${base}/rag-projects`))).projects,
     ragPages: async (projectId: string) =>

@@ -8,8 +8,11 @@ import { Badge, ErrorNote, buttonClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 
-/** One file: what it is, how big and when it arrived; kept until the person deletes it, after a second click. */
-export function MediaRow({ item }: { item: MediaItem }) {
+/**
+ * One staged file: what it is, how big, when it arrived, and whether it is in the Media Library yet. Staging keeps it until it is
+ * in the library and nothing waiting needs it; the person may delete it sooner, after a second click, once it is in the library.
+ */
+export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: boolean }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
@@ -35,7 +38,9 @@ export function MediaRow({ item }: { item: MediaItem }) {
             {bytesWords(item.bytes)} · arrived <Time value={item.createdAt} />
           </p>
           <p className="text-sm text-muted-foreground">
-            Kept until you delete it.
+            {inLibrary
+              ? "In your Media Library. Kept here until nothing waiting needs it."
+              : "Not in your Media Library yet. The Geek-Social-v2 app saves it there, and it cannot be deleted here until it has."}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">

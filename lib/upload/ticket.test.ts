@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { MEDIA_UPLOAD, readTicket, ticketRequestShape } from "@/lib/upload/ticket";
+import { MEDIA_UPLOAD, kindOf, libraryNameShape, readTicket, ticketRequestShape } from "@/lib/upload/ticket";
 
 const ANSWER = {
   mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f",
@@ -26,17 +26,43 @@ test("an answer that is not a ticket, names another address or covers fewer byte
   assert.deepEqual(readTicket(ANSWER, 1001), { ok: false, error: "GeekAPI's upload ticket does not cover the whole file, so nothing was sent." });
 });
 
-test("a ticket is asked for only a video the media server takes, named, and of a size an upload may be", () => {
-  assert.equal(ticketRequestShape.safeParse({ fileName: "talk.mp4", contentType: "video/mp4", bytes: 1000 }).success, true);
+test("a ticket is asked for only a file the media server takes, named, and of a size an upload of its kind may be", () => {
+  for (const right of [
+    { fileName: "talk.mp4", contentType: "video/mp4", bytes: 10_000_000_000 },
+    { fileName: "ad.png", contentType: "image/png", bytes: 50_000_000 },
+    { fileName: "ad.jpg", contentType: "image/jpeg", bytes: 1000 },
+    { fileName: "carousel.pdf", contentType: "application/pdf", bytes: 100_000_000 },
+    { fileName: "talk.mov", contentType: "video/quicktime", bytes: 1000, libraryName: "video/2026/talk.mov" },
+  ]) {
+    assert.equal(ticketRequestShape.safeParse(right).success, true, JSON.stringify(right));
+  }
   for (const wrong of [
     { fileName: "", contentType: "video/mp4", bytes: 1000 },
     { fileName: "x".repeat(256), contentType: "video/mp4", bytes: 1000 },
     { fileName: "talk.avi", contentType: "video/x-msvideo", bytes: 1000 },
+    { fileName: "logo.svg", contentType: "image/svg+xml", bytes: 1000 },
     { fileName: "talk.mp4", contentType: "video/mp4", bytes: 0 },
     { fileName: "talk.mp4", contentType: "video/mp4", bytes: 10_000_000_001 },
+    { fileName: "ad.png", contentType: "image/png", bytes: 50_000_001 },
+    { fileName: "carousel.pdf", contentType: "application/pdf", bytes: 100_000_001 },
     { fileName: "talk.mp4", contentType: "video/mp4", bytes: 1.5 },
     { fileName: "talk.mp4", contentType: "video/mp4", bytes: 1000, path: "/Users/someone/talk.mp4" },
   ]) {
     assert.equal(ticketRequestShape.safeParse(wrong).success, false, JSON.stringify(wrong).slice(0, 100));
   }
+});
+
+test("a name in the Media Library is a path below its location, and nothing that could leave it", () => {
+  for (const right of ["video/talk.mp4", "Ads/spring/ad (2).png", "Documents/carousel.pdf", "Images/x.webp"]) {
+    assert.equal(libraryNameShape.safeParse(right).success, true, right);
+  }
+  for (const wrong of ["", "/video/talk.mp4", "C:/video/talk.mp4", "video\\talk.mp4", "video/../talk.mp4", "./talk.mp4", "video//talk.mp4", "video/talk\u0000.mp4", "x".repeat(1025)]) {
+    assert.equal(libraryNameShape.safeParse(wrong).success, false, JSON.stringify(wrong));
+  }
+});
+
+test("each type is a kind: video, image or PDF", () => {
+  assert.equal(kindOf("video/webm"), "video");
+  assert.equal(kindOf("image/avif"), "image");
+  assert.equal(kindOf("application/pdf"), "pdf");
 });

@@ -25,10 +25,15 @@ test("no note that work was left for later", () => each(() => true, (text, name)
 test("nothing is kept in browser storage", () => each(own, (text, name) => assert.doesNotMatch(text, /localStorage|sessionStorage|indexedDB/, name)));
 test("the preload hands the website the bridge and nothing of Node", () =>
   each((path) => own(path) && path.includes(`${sep}preload${sep}`), (text, name) => assert.doesNotMatch(text, /from "node:|from "\.\.\/main|require\(/, name)));
-test("only the sending code opens a connection, and nothing fetches: the website asks GeekAPI, the app only sends the file", () =>
+test("only the media server's code opens a connection: the app sends a file to it and fetches a staged file from it, and the website asks GeekAPI", () =>
   each(own, (text, name) => {
-    if (name !== join("main", "media-upload.ts")) assert.doesNotMatch(text, /"node:https?"/, name);
+    if (name !== join("main", "media-upload.ts") && name !== join("main", "media-fetch.ts")) assert.doesNotMatch(text, /"node:https?"/, name);
     assert.doesNotMatch(text, /\bfetch\(|XMLHttpRequest|new WebSocket/, name);
+  }));
+test("nothing starts a program through a shell: the drive's identity is asked of the system's tools with execFile", () =>
+  each(own, (text, name) => {
+    assert.doesNotMatch(text, /(?<![.\w])exec\(|execSync|shell:\s*true/, name);
+    if (name !== join("main", "drive.ts") && name !== join("main", "squirrel.ts")) assert.doesNotMatch(text, /"node:child_process"/, name);
   }));
 test("the app keeps no sign-in of its own: no OAuth client, no loopback listener, no kept tokens", () =>
   each(own, (text, name) => assert.doesNotMatch(text, /openid-client|safeStorage|createServer|refresh_?token|access_?token/i, name)));

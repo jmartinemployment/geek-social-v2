@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTH_ORIGIN, DEV_WEBSITE, MEDIA_UPLOAD, WEBSITE, isMediaUpload, startOf, websiteOf } from "./settings.ts";
+import { AUTH_ORIGIN, DEV_WEBSITE, LIBRARY_SETTINGS_FILE, MEDIA_ORIGIN, MEDIA_UPLOAD, WEBSITE, isMediaFetch, isMediaUpload, startOf, websiteOf } from "./settings.ts";
 
 test("the app shows the website at its own address, and the one on this computer only while it is not packaged", () => {
   assert.equal(WEBSITE, "https://geek-social.geekatyourspot.com");
@@ -38,4 +38,36 @@ test("a file goes only to the media server's upload address, exactly", () => {
   ]) {
     assert.equal(isMediaUpload(address), false, address);
   }
+});
+
+test("a staged file is fetched only from the media server's own signed /m/{token} address", () => {
+  const token = "eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl";
+  assert.equal(MEDIA_ORIGIN, "https://media.geekatyourspot.com");
+  assert.equal(isMediaFetch(`https://media.geekatyourspot.com/m/${token}`), true);
+  for (const address of [
+    `http://media.geekatyourspot.com/m/${token}`,
+    `https://MEDIA.geekatyourspot.com/m/${token}`,
+    `https://media.geekatyourspot.com:443/m/${token}`,
+    `https://media.geekatyourspot.com:8443/m/${token}`,
+    `https://person:word@media.geekatyourspot.com/m/${token}`,
+    `https://media.geekatyourspot.com.evil.example/m/${token}`,
+    `https://evil.example/m/${token}`,
+    `https://media.geekatyourspot.com/m/${token}?download=1`,
+    `https://media.geekatyourspot.com/m/${token}#x`,
+    `https://media.geekatyourspot.com/m/${token}/more`,
+    `https://media.geekatyourspot.com/m/../upload`,
+    "https://media.geekatyourspot.com/m/not-a-token",
+    "https://media.geekatyourspot.com/upload",
+    "https://media.geekatyourspot.com/internal/push",
+    `https://media.geekatyourspot.com/m/${"a".repeat(8400)}.b.c`,
+    "file:///etc/passwd",
+    "not an address",
+    "",
+  ]) {
+    assert.equal(isMediaFetch(address), false, address.slice(0, 120));
+  }
+});
+
+test("the app's own record of the library is a file of its own name, never one in the library", () => {
+  assert.equal(LIBRARY_SETTINGS_FILE, "media-library.json");
 });

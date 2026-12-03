@@ -34,6 +34,8 @@ export default {
     osxSign: { identity, identityValidation: identity !== "-", optionsForFile: () => ({ hardenedRuntime: false, timestamp: "none" }) },
     extendInfo: {
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
+      // What macOS says when it asks the person to let the app reach the Media Library on a drive plugged into the Mac.
+      NSRemovableVolumesUsageDescription: "Geek-Social-v2 keeps your Media Library in the folder you chose on this drive.",
     },
     win32metadata: { CompanyName: "Geek @ Your Spot", ProductName: NAME, FileDescription: NAME },
   },

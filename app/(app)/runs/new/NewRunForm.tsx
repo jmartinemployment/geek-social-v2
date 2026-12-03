@@ -97,12 +97,16 @@ function VideoFields({ media }: { media: Outcome<MediaView> }) {
     }
     return <ErrorNote message={`Your uploads could not be read: ${media.error.message}`} />;
   }
-  const videos = media.value.media.filter((item) => item.kind === "source");
+  // A run is started from a person's video: staging also holds images, PDFs and the Shorts cut from videos.
+  const videos = media.value.media.filter((item) => item.kind === "source" && item.contentType.startsWith("video/"));
   if (videos.length === 0) {
     return (
       <Notice tone="info">
-        You have no uploaded videos. Upload one on the <Link href="/uploads" className="font-semibold underline">Uploads</Link> page, then
-        start the run from it.
+        You have no videos on the media server. Send one from your{" "}
+        <Link href="/library" className="font-semibold underline">
+          Media Library
+        </Link>
+        , then start the run from it.
       </Notice>
     );
   }

@@ -8,7 +8,8 @@ export const APP_SECTIONS = [
   { href: "/runs", label: "Runs", matches: (path: string) => path === "/runs" || /^\/runs\/(?!new)/.test(path) },
   { href: "/runs/new", label: "New run", matches: (path: string) => path.startsWith("/runs/new") },
   { href: "/planner", label: "Planner", matches: (path: string) => path.startsWith("/planner") },
-  { href: "/uploads", label: "Uploads", matches: (path: string) => path.startsWith("/uploads") },
+  { href: "/library", label: "Media Library", matches: (path: string) => path.startsWith("/library") },
+  { href: "/uploads", label: "Media Server", matches: (path: string) => path.startsWith("/uploads") },
   { href: "/ctas", label: "CTA library", matches: (path: string) => path.startsWith("/ctas") },
   { href: "/accounts", label: "Accounts", matches: (path: string) => path.startsWith("/accounts") },
 ] as const;

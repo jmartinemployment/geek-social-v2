@@ -14,11 +14,11 @@ export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
 
 /**
  * Each hub's messages, forwarded unchanged; each carries ids and states only. /hubs/workflow-realtime sends Content Creator's
- * run progress, the media the server stored and every change to a draft (AgentRunNotifier); /hubs/publishing sends every
- * change to a post (PublishingNotifier).
+ * run progress, the uploads the server stored, the files AI made (a run's Shorts, a carousel's PDF) and every change to a draft
+ * (AgentRunNotifier); /hubs/publishing sends every change to a post (PublishingNotifier).
  */
 export const HUBS = {
-  agentRuns: ["AgentRunUpdated", "MediaStored", "DraftUpdated", "DraftRemoved"],
+  agentRuns: ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved"],
   publishing: ["PostUpdated", "PostRemoved"],
 } as const;
 export type HubName = keyof typeof HUBS;
@@ -56,6 +56,12 @@ export interface PostRemovedMessage {
 }
 export interface MediaStoredMessage {
   mediaId: string;
+}
+/** A file AI made is stored on the media server; inside the app it is saved into the Media Library at once. */
+export interface MediaMadeMessage {
+  mediaId: string;
+  kind: "video" | "image" | "pdf";
+  origin: "ai";
 }
 
 /**

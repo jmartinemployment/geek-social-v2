@@ -2,7 +2,7 @@
   "name": "geek-social-v2",
   "productName": "Geek-Social-v2",
   "version": "0.1.0",
-  "description": "Geek-Social-v2's website in its own window, which uploads a video from this computer to the media server.",
+  "description": "Geek-Social-v2's website in its own window, which uploads media from this computer to the media server and keeps the Media Library in a folder on it.",
   "author": "Geek @ Your Spot",
   "private": true,
   "type": "module",

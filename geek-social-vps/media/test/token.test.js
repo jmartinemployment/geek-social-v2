@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { describe, it } from 'node:test';
-import { publicKeyFromBase64, TokenError, verifyUploadToken } from '../token.js';
+import { CONTENT_TYPES, publicKeyFromBase64, TokenError, verifyUploadToken } from '../token.js';
 import { keys, NOW, publicKeyBase64, signToken } from './helpers.js';
 
 const refuses = (token, now = NOW, message) =>
@@ -66,6 +66,25 @@ describe('the upload token', () => {
     refuses(signToken({ max_bytes: 10_000_000_001 }).token, NOW, /size/);
     refuses(signToken({ quota_bytes: undefined }).token, NOW, /quota/);
     refuses(signToken({ name: 'a/b.mp4' }).token, NOW, /name/);
+  });
+
+  it('takes every kind of file staging holds, and those nine only: the same list as GeekAPI\'s MediaUploadToken.ContentTypes', () => {
+    assert.deepEqual([...CONTENT_TYPES].sort(), [
+      'application/pdf',
+      'image/avif',
+      'image/gif',
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'video/mp4',
+      'video/quicktime',
+      'video/webm',
+    ]);
+    for (const contentType of CONTENT_TYPES) {
+      assert.equal(verifyUploadToken(signToken({ content_type: contentType, name: 'ad.png' }).token, keys.publicKey, NOW).contentType, contentType);
+    }
+    refuses(signToken({ content_type: 'image/svg+xml' }).token, NOW, /kind of file/);
+    refuses(signToken({ content_type: 'text/plain' }).token, NOW, /kind of file/);
   });
 
   it('is refused when it is not a token at all', () => {

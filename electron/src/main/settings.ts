@@ -12,6 +12,12 @@ export const AUTH_ORIGIN = "https://auth.geekatyourspot.com";
 /** The one address a file is ever sent to. GeekAPI names it in each upload ticket, and a ticket that names another is refused. */
 export const MEDIA_UPLOAD = "https://media.geekatyourspot.com/upload";
 
+/** The media server's origin: the one place a staged file is ever fetched from, to be saved into the Media Library. */
+export const MEDIA_ORIGIN = new URL(MEDIA_UPLOAD).origin;
+
+/** The name of the app's own file, under its userData folder, of the library folders chosen on this computer and the files saved. */
+export const LIBRARY_SETTINGS_FILE = "media-library.json";
+
 /**
  * Where the window opens: the app behind sign-in, not the public home page. The website's marketing pages need no sign-in and no
  * app; the window is for the signed-in part, so it opens on the page a sign-in lands on (the website's `DEFAULT_RETURN_TO`), and
@@ -32,4 +38,14 @@ export function startOf(packaged: boolean): string {
 /** Whether an address is the media server's upload address, exactly. */
 export function isMediaUpload(address: string): boolean {
   return address === MEDIA_UPLOAD;
+}
+
+/**
+ * Whether an address is one of the media server's signed fetch addresses, `/m/{token}`, exactly: https, the media server's origin
+ * with no port, name or password, a path of one token shaped as a JWT, and no query or fragment.
+ */
+export function isMediaFetch(address: string): boolean {
+  if (address.length > 8400 || !URL.canParse(address)) return false;
+  const url = new URL(address);
+  return url.href === address && url.origin === MEDIA_ORIGIN && url.username === "" && url.password === "" && url.search === "" && url.hash === "" && /^\/m\/[\w-]+\.[\w-]+\.[\w-]+$/.test(url.pathname);
 }

@@ -16,13 +16,16 @@ export async function deleteMedia(mediaId: string): Promise<ActionResult> {
 }
 
 /**
- * Asks GeekAPI, as the signed-in person, for the ticket that lets the Geek-Social-v2 app send one video to the media server. The
+ * Asks GeekAPI, as the signed-in person, for the ticket that lets the Geek-Social-v2 app send one file to the media server. The
  * page hands it to the app at once. A refusal is said in GeekAPI's own words; a ticket that names another address or covers fewer
  * bytes than the file is refused here, and nothing is sent.
  */
 export async function askUploadTicket(request: unknown): Promise<TicketReading> {
   const checked = ticketRequestShape.safeParse(request);
-  if (!checked.success) return { ok: false, error: "That is not a video this site can upload: an mp4, mov or webm file of at most 10 GB, with a name." };
+  if (!checked.success) return {
+      ok: false,
+      error: "That is not a file this site can upload: a video of up to 10 GB, an image (PNG, JPEG, WebP, AVIF or GIF) of up to 50 MB, or a PDF of up to 100 MB, with a name.",
+    };
   try {
     return readTicket(await actionApi.uploadTicket(checked.data), checked.data.bytes);
   } catch (err) {

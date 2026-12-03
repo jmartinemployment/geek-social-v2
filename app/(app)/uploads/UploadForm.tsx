@@ -1,38 +1,34 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { askUploadTicket } from "@/app/(app)/uploads/actions";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass } from "@/components/ui";
-import { findApp, type ChosenFile, type GeekSocialApp, type UploadProgress } from "@/lib/browser/app-bridge";
+import type { ChosenFile, GeekSocialApp, UploadProgress } from "@/lib/browser/app-bridge";
+import { OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
 import { useServerRefresh } from "@/lib/browser/use-server-refresh";
 import { bytesWords } from "@/lib/bytes";
 
 type Stage = { kind: "idle" } | { kind: "asking" } | { kind: "uploading"; progress: UploadProgress | null };
 
-const noChanges = () => () => undefined;
-
-/** The app this page is shown in, read once the page is in the browser; the server, like an ordinary browser, has none. */
-function useApp(): GeekSocialApp | null {
-  const exposed = useSyncExternalStore(noChanges, () => (window as Window & { geekSocialApp?: unknown }).geekSocialApp, () => undefined);
-  return useMemo(() => findApp({ geekSocialApp: exposed }), [exposed]);
-}
-
 /**
- * Uploading a video. Inside the Geek-Social-v2 app: choose a file with the app's own picker, ask GeekAPI for its ticket, and hand
- * the ticket to the app, which sends the file to the media server and reports its progress. In an ordinary browser there is no
- * upload, and the page says where it is done.
+ * Sending a file to the media server. Inside the Geek-Social-v2 app: choose a file with the app's own picker, ask GeekAPI for its
+ * ticket, and hand the ticket to the app, which sends the file and reports its progress. A file sent from outside the Media Library
+ * is saved into it once it is stored, so nothing exists only here. In an ordinary browser there is no upload, and the page says
+ * where it is done.
  */
 export function UploadForm() {
-  const app = useApp();
-  if (!app) {
+  const host = useHost();
+  if (host.kind === "old-app") return <Notice tone="info">{OLD_APP_WORDS}</Notice>;
+  if (host.kind === "browser") {
     return (
       <p className="text-sm text-muted-foreground">
-        Videos are uploaded in the Geek-Social-v2 app, which shows this site in its own window. This list shows what is stored.
+        Files are sent to the media server from the Geek-Social-v2 app, which shows this site in its own window. This list shows what is
+        staged.
       </p>
     );
   }
-  return <InApp app={app} />;
+  return <InApp app={host.app} />;
 }
 
 function InApp({ app }: { app: GeekSocialApp }) {
@@ -53,7 +49,7 @@ function InApp({ app }: { app: GeekSocialApp }) {
     setError(null);
     setNote(null);
     try {
-      const answer = await app.chooseVideo();
+      const answer = await app.chooseMedia();
       if (answer.kind === "chosen") setChosen(answer.file);
       else if (answer.kind === "refused") setError(answer.why);
     } catch (err) {
@@ -112,20 +108,20 @@ function InApp({ app }: { app: GeekSocialApp }) {
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" className={buttonClass.secondary} onClick={() => void choose()} disabled={busy}>
-          Choose video
+          Choose a file
         </button>
         {chosen ? (
           <span className="text-sm">
             <span className="break-all font-semibold">{chosen.name}</span> · {bytesWords(chosen.bytes)}
           </span>
         ) : (
-          <span className="text-sm text-muted-foreground">An mp4, mov or webm file of up to 10 GB.</span>
+          <span className="text-sm text-muted-foreground">A video of up to 10 GB, an image of up to 50 MB, or a PDF of up to 100 MB.</span>
         )}
       </div>
       {chosen ? (
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={buttonClass.primary} onClick={() => void upload()} disabled={busy}>
-            {busy ? "Uploading…" : "Upload"}
+            {busy ? "Sending…" : "Send to the media server"}
           </button>
           {busy ? (
             <button type="button" className={buttonClass.secondary} onClick={() => void cancel()}>

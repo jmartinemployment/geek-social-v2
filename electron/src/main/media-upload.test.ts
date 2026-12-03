@@ -22,18 +22,21 @@ interface Seen {
  */
 async function media(t: TestContext, behave: (request: IncomingMessage, response: ServerResponse, seen: Seen) => unknown) {
   const seen: Seen = { requests: [], kept: Buffer.alloc(0) };
+  let handled: () => void = () => undefined;
+  /** Settles once the server has finished with the request: everything the client sent before it stopped has been taken. */
+  const done = new Promise<void>((settle) => (handled = settle));
   const server = createServer(() => assert.fail("a request came without Expect: 100-continue"));
   server.on("checkContinue", (request: IncomingMessage, response: ServerResponse) => {
     const { headers } = request;
     seen.requests.push({ method: request.method, url: request.url, type: headers["content-type"], length: headers["content-length"], expect: headers.expect, authorization: headers.authorization });
-    void behave(request, response, seen);
+    void Promise.resolve(behave(request, response, seen)).finally(handled);
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   t.after(() => {
     server.closeAllConnections();
     server.close();
   });
-  return { seen, open: opener((server.address() as AddressInfo).port) };
+  return { seen, done, open: opener((server.address() as AddressInfo).port) };
 }
 
 const opener =
@@ -69,6 +72,10 @@ const accept = async (request: IncomingMessage, response: ServerResponse, seen: 
 interface Connection {
   head: string;
   body: () => Buffer;
+  /** Settles once `bytes` of body have arrived: heard from the socket, never checked on a timer. */
+  bodyReaches: (bytes: number) => Promise<void>;
+  /** Settles once the socket has closed, so every byte the client sent before it stopped is counted. */
+  closed: Promise<void>;
   write: (text: string) => void;
   end: () => void;
 }
@@ -83,15 +90,27 @@ async function raw(t: TestContext, onHead: (connection: Connection) => unknown) 
     sockets.push(socket);
     let buffer = Buffer.alloc(0);
     let headEnd = -1;
+    const waiting: { bytes: number; reached: () => void }[] = [];
+    const body = () => buffer.subarray(headEnd + 4);
+    const closed = new Promise<void>((settle) => socket.on("close", () => settle()));
     socket.on("error", () => undefined);
     socket.on("data", (chunk: Buffer) => {
       buffer = Buffer.concat([buffer, chunk]);
-      if (headEnd >= 0) return;
+      if (headEnd >= 0) {
+        for (const wait of waiting.filter((one) => body().length >= one.bytes)) {
+          waiting.splice(waiting.indexOf(wait), 1);
+          wait.reached();
+        }
+        return;
+      }
       headEnd = buffer.indexOf("\r\n\r\n");
       if (headEnd < 0) return;
       void onHead({
         head: buffer.subarray(0, headEnd).toString("latin1"),
-        body: () => buffer.subarray(headEnd + 4),
+        body,
+        bodyReaches: (bytes) =>
+          body().length >= bytes ? Promise.resolve() : new Promise<void>((reached) => waiting.push({ bytes, reached })),
+        closed,
         write: (text) => socket.write(text),
         end: () => socket.end(),
       });
@@ -107,7 +126,6 @@ async function raw(t: TestContext, onHead: (connection: Connection) => unknown) 
 
 const answerText = (status: number, reason: string, body: string) =>
   `HTTP/1.1 ${status} ${reason}\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\nConnection: close\r\n\r\n${body}`;
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 function* pieces(upTo = BYTES.length, failAt = Infinity) {
   for (let at = 0; at < upTo; at += 65_536) {
@@ -161,36 +179,50 @@ for (const [status, reason, codeName, sentence] of [
   [507, "Insufficient Storage", "disk_full", "The media server is short of disk space; nothing was stored. Try again later."],
 ] as const) {
   test(`a ${status} before the go-ahead sends no byte of the file and says the server's sentence`, async (t) => {
-    const after: number[] = [];
-    const open = await raw(t, async (connection) => {
-      connection.write(answerText(status, reason, JSON.stringify({ error: sentence, code: codeName })));
-      // Anything the client sends after a refusal would arrive here.
-      await pause(150);
-      after.push(connection.body().length);
-      connection.end();
+    let connection: Connection | null = null;
+    const open = await raw(t, (heard) => {
+      connection = heard;
+      heard.write(answerText(status, reason, JSON.stringify({ error: sentence, code: codeName })));
+      heard.end();
     });
     const read = () => assert.fail("the file was read");
     const result = await sendFile(order(open, { source: source({ read }) }).order);
     assert.deepEqual(result, { kind: "failed", why: `The media server refused it (HTTP ${status}): ${sentence}` });
-    await pause(200);
-    assert.deepEqual(after, [0]);
+    // Anything the client sent after the refusal arrived before its socket closed.
+    const refused = connection as Connection | null;
+    assert.ok(refused);
+    await refused.closed;
+    assert.equal(refused.body().length, 0);
   });
 }
 
-test("nothing is sent before the go-ahead, however long it takes to come", async (t) => {
-  const before: number[] = [];
+test("nothing is read or sent before the go-ahead: the file is opened only once the server says to go ahead", async (t) => {
+  const happened: string[] = [];
+  let saidWaiting: () => void = () => undefined;
+  const waiting = new Promise<void>((settle) => (saidWaiting = settle));
   const open = await raw(t, async (connection) => {
     assert.match(connection.head, /^POST \/upload HTTP\/1\.1\r\n/);
     assert.match(connection.head, /\r\nexpect: 100-continue/i);
-    await pause(300);
-    before.push(connection.body().length);
+    await waiting;
+    happened.push(`go ahead after ${connection.body().length} bytes`);
     connection.write("HTTP/1.1 100 Continue\r\n\r\n");
-    while (connection.body().length < BYTES.length) await pause(10);
+    await connection.bodyReaches(BYTES.length);
     connection.write(answerText(201, "Created", JSON.stringify({ mediaId: MEDIA_ID, bytes: connection.body().length })));
     connection.end();
   });
-  assert.deepEqual(await sendFile(order(open).order), { kind: "stored", mediaId: MEDIA_ID, bytes: BYTES.length });
-  assert.deepEqual(before, [0]);
+  const sending = order(open, {
+    source: source({
+      read: () => {
+        happened.push("file read");
+        return Readable.from(pieces());
+      },
+    }),
+  });
+  sending.order.progress = (now) => {
+    if (now.phase === "waiting") saidWaiting();
+  };
+  assert.deepEqual(await sendFile(sending.order), { kind: "stored", mediaId: MEDIA_ID, bytes: BYTES.length });
+  assert.deepEqual(happened, ["go ahead after 0 bytes", "file read"]);
 });
 
 test("a server that never says to go ahead is sent nothing, and that is said", async (t) => {
@@ -289,7 +321,7 @@ test("nothing is sent to an address that is not the media server's", async () =>
 });
 
 test("cancelling part way stops the upload and says the file was not stored", async (t) => {
-  const { seen, open } = await media(t, accept);
+  const { seen, done, open } = await media(t, accept);
   const sending = order(open);
   sending.order.progress = (now) => {
     if (now.phase === "sending" && now.percent >= 20) sending.controller.abort();
@@ -297,7 +329,7 @@ test("cancelling part way stops the upload and says the file was not stored", as
   const result = await sendFile(sending.order);
   assert.equal(result.kind, "cancelled");
   assert.match(result.kind === "cancelled" ? result.why : "", /^The upload was cancelled after .* of 3 MB, so the file was not stored\.$/);
-  await pause(50);
+  await done;
   assert.ok(seen.kept.length < BYTES.length);
 });
 
@@ -306,7 +338,7 @@ test("cancelling before the go-ahead sends nothing", async (t) => {
   const open = await raw(t, (connection) => void bodies.push(connection.body));
   const sending = order(open, { source: source({ read: () => assert.fail("the file was read") }) });
   sending.order.progress = (now) => {
-    if (now.phase === "waiting") setTimeout(() => sending.controller.abort(), 50);
+    if (now.phase === "waiting") sending.controller.abort();
   };
   const result = await sendFile(sending.order);
   assert.deepEqual(result, { kind: "cancelled", why: "The upload was cancelled after 0 bytes of 3 MB, so the file was not stored." });

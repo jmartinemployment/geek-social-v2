@@ -13,11 +13,13 @@ import {
   type MenuItemConstructorOptions,
   type WebContents,
 } from "electron";
-import { CHANNEL } from "../shared/desktop.ts";
-import { ChosenFiles, VIDEO_EXTENSIONS } from "./chosen-file.ts";
+import { CHANNEL, type LibraryChange, type ToldChange } from "../shared/desktop.ts";
+import { ChosenFiles, EXTENSIONS } from "./chosen-file.ts";
+import { volumeIdOf } from "./drive.ts";
 import { registerCalls } from "./ipc.ts";
+import { Library } from "./library.ts";
 import { allowPermission, allowRequest, decide, decideNewWindow } from "./navigation.ts";
-import { startOf, websiteOf } from "./settings.ts";
+import { LIBRARY_SETTINGS_FILE, startOf, websiteOf } from "./settings.ts";
 import { answerSquirrel, squirrelEventOf } from "./squirrel.ts";
 import { Uploader } from "./uploader.ts";
 
@@ -57,17 +59,30 @@ if (installerEvent) {
 function begin(): void {
   const packaged = app.isPackaged;
   const website = websiteOf(packaged);
-  const files = new ChosenFiles({ ask: askForVideo });
+  const files = new ChosenFiles({ ask: askForMedia });
   const uploader = new Uploader({
     files,
     progress: (now) => window?.webContents.send(CHANNEL.uploadProgress, now),
     awake: keptAwake,
   });
+  const library = new Library({
+    // The app's own folder, never the library: nothing but original media is written there.
+    settingsFile: join(app.getPath("userData"), LIBRARY_SETTINGS_FILE),
+    askFolder: askForLibraryFolder,
+    volumeIdOf: (folder) => volumeIdOf(folder, process.platform),
+    files,
+    tell: (watchId: string, change: LibraryChange) => window?.webContents.send(CHANNEL.libraryChange, { watchId, change } satisfies ToldChange),
+    // macOS mounts every drive in /Volumes, and says when one comes or goes. Windows has no such folder: the page checks again
+    // when the window regains focus.
+    volumes: process.platform === "darwin" ? "/Volumes" : null,
+    trouble: (message) => dialog.showErrorBox(`${NAME} cannot follow the Media Library`, message),
+    temporary: app.getPath("temp"),
+  });
 
   limitSession(packaged);
-  registerCalls((channel, handler) => ipcMain.handle(channel, handler), { website: new URL(website).origin, files, uploader });
+  registerCalls((channel, handler) => ipcMain.handle(channel, handler), { website: new URL(website).origin, files, uploader, library });
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu()));
-  openWindow(uploader, startOf(packaged));
+  openWindow(uploader, library, startOf(packaged));
 }
 
 /**
@@ -106,7 +121,7 @@ function limitSession(packaged: boolean): void {
   own.setPermissionCheckHandler((_, permission, requestingOrigin) => allowPermission(permission, requestingOrigin, packaged));
 }
 
-function openWindow(uploader: Uploader, start: string): void {
+function openWindow(uploader: Uploader, library: Library, start: string): void {
   const opened = new BrowserWindow({
     title: NAME,
     width: 1280,
@@ -122,19 +137,34 @@ function openWindow(uploader: Uploader, start: string): void {
   opened.once("ready-to-show", () => opened.show());
   opened.on("closed", () => {
     window = null;
+    library.unwatchAll();
   });
+  // The page's watches go with its renderer; a page that loads again asks anew.
+  opened.webContents.on("render-process-gone", () => library.unwatchAll());
   opened.on("close", (event) => {
-    if (!uploader.busy) return;
-    const choice = dialog.showMessageBoxSync(opened, {
-      type: "question",
-      message: "A video is being uploaded.",
-      detail: `If you close ${NAME} now, the upload stops and the file is not stored.`,
-      buttons: ["Keep uploading", "Close"],
-      defaultId: 0,
-      cancelId: 0,
-    });
-    if (choice === 0) event.preventDefault();
-    else uploader.cancel();
+    if (uploader.busy) {
+      const choice = dialog.showMessageBoxSync(opened, {
+        type: "question",
+        message: "A file is being uploaded.",
+        detail: `If you close ${NAME} now, the upload stops and the file is not stored.`,
+        buttons: ["Keep uploading", "Close"],
+        defaultId: 0,
+        cancelId: 0,
+      });
+      if (choice === 0) return event.preventDefault();
+      uploader.cancel();
+    }
+    if (library.saving) {
+      // A save stopped part way removes its hidden temporary file from the library before the window closes.
+      event.preventDefault();
+      library.cancelSaves().then(
+        () => opened.close(),
+        (err: unknown) => {
+          dialog.showErrorBox(`${NAME} could not stop saving into the Media Library`, err instanceof Error ? err.message : String(err));
+          opened.destroy();
+        },
+      );
+    }
   });
   opened.loadURL(start).catch((err: unknown) => {
     // The window stays, so the person can reload once the website can be reached.
@@ -177,18 +207,36 @@ function editingMenu(params: ContextMenuParams): Menu {
   ]);
 }
 
-async function askForVideo(): Promise<string | null> {
-  const options: Electron.OpenDialogOptions = {
-    title: "Choose a video to upload",
+async function askForMedia(): Promise<string | null> {
+  return askForPath({
+    title: "Choose a file to upload",
     buttonLabel: "Choose",
     properties: ["openFile"],
-    filters: [{ name: "Videos", extensions: [...VIDEO_EXTENSIONS] }],
-  };
+    filters: [
+      { name: "Videos, images and PDFs", extensions: [...EXTENSIONS.video, ...EXTENSIONS.image, ...EXTENSIONS.pdf] },
+      { name: "Videos", extensions: [...EXTENSIONS.video] },
+      { name: "Images", extensions: [...EXTENSIONS.image] },
+      { name: "PDFs", extensions: [...EXTENSIONS.pdf] },
+    ],
+  });
+}
+
+/** The app's own folder window: the only way a folder becomes the Media Library on this computer. */
+async function askForLibraryFolder(): Promise<string | null> {
+  return askForPath({
+    title: "Choose the Media Library's folder",
+    message: "Videos, images, documents and ads are kept in their own folders inside it.",
+    buttonLabel: "Choose",
+    properties: ["openDirectory", "createDirectory"],
+  });
+}
+
+async function askForPath(options: Electron.OpenDialogOptions): Promise<string | null> {
   const answer = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
   return answer.canceled ? null : (answer.filePaths[0] ?? null);
 }
 
-/** The computer does not go to sleep while a video is being uploaded. */
+/** The computer does not go to sleep while a file is being uploaded. */
 async function keptAwake<T>(work: () => Promise<T>): Promise<T> {
   const blocker = powerSaveBlocker.start("prevent-app-suspension");
   try {

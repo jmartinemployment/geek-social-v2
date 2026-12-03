@@ -1,0 +1,2 @@
+Filesystem   512-blocks     Used  Available Capacity  Mounted on
+/dev/disk5s2 3906619488 74630128 3831403744     2%    /Volumes/Seagate

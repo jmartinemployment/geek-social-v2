@@ -155,8 +155,28 @@ export interface MediaItem {
   contentType: string;
   bytes: number;
   name: string;
-  /** When it arrived. The media server keeps it until the person deletes it; nothing deletes media by itself. */
+  /** When it arrived. Staging keeps it until it is in the Media Library and nothing waiting needs it; nothing deletes it by a day count. */
   createdAt: string;
+}
+
+/** Where the app puts a file GeekAPI lists as unsaved: an AI-made video in video/shorts, a person's in video. */
+export type SaveFolder = "video" | "video/shorts" | "Images" | "Documents";
+
+/** One stored file not yet in the Media Library, and the signed address the app fetches it from for the next hour. */
+export interface UnsavedMedia {
+  mediaId: string;
+  kind: "video" | "image" | "pdf";
+  origin: "person" | "ai";
+  name: string;
+  contentType: string;
+  folder: SaveFolder;
+  fetchUrl: string;
+  fetchExpiresAt: string;
+}
+
+/** GET api/geek-content-creator/media/unsaved. */
+export interface UnsavedMediaView {
+  media: UnsavedMedia[];
 }
 
 /** GET api/geek-content-creator/media: the files and how much of the quota they take. */

@@ -14,7 +14,7 @@ async function stored(root, workspaceId, kind = 'derived') {
   const mediaId = randomUUID();
   await mkdir(path.join(root, workspaceId), { recursive: true });
   await writeFile(path.join(root, workspaceId, mediaId), BYTES);
-  await writeSidecar(root, { mediaId, workspaceId, kind, contentType: 'video/mp4', bytes: BYTES.length, name: 'Talk.mp4 (clip 1)', createdAt: '2026-12-02T00:00:00.000Z' });
+  await writeSidecar(root, { mediaId, workspaceId, kind, contentType: 'video/mp4', bytes: BYTES.length, name: 'Talk (clip 1).mp4', createdAt: '2026-12-02T00:00:00.000Z' });
   return mediaId;
 }
 

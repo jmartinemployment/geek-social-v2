@@ -53,7 +53,7 @@ describe('cutting the Shorts', () => {
     const scan = await scanWorkspace(root, workspaceId);
     const clips = ids.map((id) => scan.files.find((file) => file.mediaId === id));
     assert.deepEqual(clips.map((c) => c.kind), ['derived', 'derived']);
-    assert.deepEqual(clips.map((c) => c.name), ['Talk.mp4 (clip 1)', 'Talk.mp4 (clip 2)']);
+    assert.deepEqual(clips.map((c) => c.name), ['Talk (clip 1).mp4', 'Talk (clip 2).mp4']);
     assert.deepEqual(clips.map((c) => [c.startMs, c.endMs, c.sourceMediaId]), [[0, 7500, mediaId], [11000, 40000, mediaId]]);
     assert.deepEqual(scan.parts, []);
     assert.equal(runner.calls[1][runner.calls[1].indexOf('-ss') + 1], '11.000');
@@ -114,6 +114,9 @@ describe('a cut', () => {
 
   it('names its clip after the upload, within 255 characters', () => {
     assert.equal(clipName('x'.repeat(300), 2).length, 255);
-    assert.ok(clipName('x'.repeat(300), 2).endsWith(' (clip 3)'));
+    assert.ok(clipName('x'.repeat(300), 2).endsWith(' (clip 3).mp4'));
+    assert.equal(clipName('Talk – take 2.mov', 0), 'Talk – take 2 (clip 1).mp4');
+    assert.equal(clipName('no-extension', 1), 'no-extension (clip 2).mp4');
+    assert.equal(clipName('.hidden', 0), '.hidden (clip 1).mp4');
   });
 });

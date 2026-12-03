@@ -18,8 +18,21 @@ export const SKEW_SECONDS = 5;
 export const MAX_UPLOAD_BYTES = 10_000_000_000;
 export const MAX_NAME_CHARACTERS = 255;
 
-/** The kinds of file a video source may be. GeekAPI signs no other. */
-export const CONTENT_TYPES = new Set(['video/mp4', 'video/quicktime', 'video/webm']);
+/**
+ * The kinds of file staging takes: videos, images (an ad is a PNG or JPEG) and PDFs. GeekAPI signs no other; its
+ * MediaUploadToken.ContentTypes is this same list, and a test on each side holds it to these nine.
+ */
+export const CONTENT_TYPES = new Set([
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'application/pdf',
+]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
