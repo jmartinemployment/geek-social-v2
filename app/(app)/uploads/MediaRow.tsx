@@ -32,7 +32,7 @@ export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: bool
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 font-semibold">
             <span className="break-all">{item.name}</span>
-            <Badge tone="neutral">{item.kind === "source" ? "Upload" : "Clip"}</Badge>
+            <Badge tone="neutral">{label(item)}</Badge>
           </p>
           <p className="text-sm text-muted-foreground">
             {bytesWords(item.bytes)} · arrived <Time value={item.createdAt} />
@@ -63,4 +63,13 @@ export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: bool
       {error ? <ErrorNote message={error} /> : null}
     </div>
   );
+}
+
+/** What the file is: a clip cut from a video, or by its type a video, an image or a PDF (one GeekAPI drew for a carousel included). */
+function label(item: MediaItem): string {
+  if (item.kind === "derived") return "Clip";
+  if (item.contentType.startsWith("video/")) return "Video";
+  if (item.contentType.startsWith("image/")) return "Image";
+  if (item.contentType === "application/pdf") return "PDF";
+  return item.contentType;
 }
