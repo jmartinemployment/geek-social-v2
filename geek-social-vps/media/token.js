@@ -1,12 +1,17 @@
-// The upload token, checked here exactly as GeekAPI signs it (GeekAPI/Services/Repurposing/Media/MediaUploadToken.cs):
-// ES256 over P-256, issuer geek-api, audience geek-social-media, at most 15 minutes, for one file of one tenant.
-// Only GeekAPI holds the private key; this server holds the public half (GEEK_API_MEDIA_PUBLIC_KEY).
+// The tokens GeekAPI signs for this server, checked here exactly as GeekAPI signs them (GeekAPI/Services/Repurposing/Media/):
+// ES256 over P-256, issuer geek-api, for one file of one tenant.
+// - The upload token: audience geek-social-media, at most 15 minutes, for writing a new file.
+// - The fetch token: audience geek-social-media-fetch, at most an hour, for reading one file at /m/{token} (Meta fetches a Reel there).
+// The audiences differ so neither can be used as the other. Only GeekAPI holds the private key; this server holds the public half
+// (GEEK_API_MEDIA_PUBLIC_KEY).
 
 import { createPublicKey, verify } from 'node:crypto';
 
 export const ISSUER = 'geek-api';
 export const AUDIENCE = 'geek-social-media';
 export const LIFETIME_SECONDS = 15 * 60;
+export const FETCH_AUDIENCE = 'geek-social-media-fetch';
+export const FETCH_LIFETIME_SECONDS = 60 * 60;
 export const SKEW_SECONDS = 5;
 
 /** The largest file one upload may be: 10 GB, Caddy's limit on a request body in front of this server. */
@@ -60,37 +65,52 @@ function isName(value) {
 }
 
 /**
- * The file the token allows, or a TokenError naming why it allows nothing. The signature is checked before anything in the payload
- * is believed; then the issuer, the audience, the times (5 seconds of clock skew either way), and every claim's shape.
+ * The claims of a token GeekAPI signed for `audience`, living at most `lifetime` seconds, or a TokenError naming why it is not one.
+ * The signature is checked before anything in the payload is believed; then the issuer, the audience and the times (5 seconds of
+ * clock skew either way). `noun` names the token in each reason.
  */
-export function verifyUploadToken(token, publicKey, nowSeconds) {
-  if (typeof token !== 'string' || token.length === 0) throw new TokenError('No upload token was sent.');
+function verifiedClaims(token, publicKey, nowSeconds, { noun, audience: expected, lifetime }) {
+  if (typeof token !== 'string' || token.length === 0) throw new TokenError(`No ${noun} was sent.`);
   const parts = token.split('.');
-  if (parts.length !== 3) throw new TokenError('The upload token is not a signed token.');
+  if (parts.length !== 3) throw new TokenError(`The ${noun} is not a signed token.`);
   const [headerPart, payloadPart, signaturePart] = parts;
 
   const header = decodeJson(headerPart, 'header');
-  if (header.alg !== 'ES256') throw new TokenError('The upload token is not signed with ES256.');
+  if (header.alg !== 'ES256') throw new TokenError(`The ${noun} is not signed with ES256.`);
   if (!BASE64URL.test(signaturePart)) throw new TokenError("The token's signature is not base64url.");
   const signature = Buffer.from(signaturePart, 'base64url');
   if (signature.length !== 64) throw new TokenError("The token's signature is not an ES256 signature.");
 
   const signed = Buffer.from(`${headerPart}.${payloadPart}`, 'ascii');
   if (!verify('sha256', signed, { key: publicKey, dsaEncoding: 'ieee-p1363' }, signature)) {
-    throw new TokenError("The upload token's signature does not check.");
+    throw new TokenError(`The ${noun}'s signature does not check.`);
   }
 
   const claims = decodeJson(payloadPart, 'payload');
-  if (claims.iss !== ISSUER) throw new TokenError('The upload token was not issued by GeekAPI.');
+  if (claims.iss !== ISSUER) throw new TokenError(`The ${noun} was not issued by GeekAPI.`);
   const audience = Array.isArray(claims.aud) && claims.aud.length === 1 ? claims.aud[0] : claims.aud;
-  if (audience !== AUDIENCE) throw new TokenError('The upload token is not for the media server.');
+  if (audience !== expected) throw new TokenError(expected === AUDIENCE ? `The ${noun} is not for the media server.` : `The ${noun} is not for reading a file.`);
 
   const { exp, iat, nbf } = claims;
-  if (!Number.isInteger(exp) || !Number.isInteger(iat)) throw new TokenError('The upload token has no lifetime.');
-  if (nowSeconds - SKEW_SECONDS >= exp) throw new TokenError('The upload token has expired.');
-  if (iat > nowSeconds + SKEW_SECONDS) throw new TokenError('The upload token was issued in the future.');
-  if (nbf !== undefined && (!Number.isInteger(nbf) || nbf > nowSeconds + SKEW_SECONDS)) throw new TokenError('The upload token is not valid yet.');
-  if (exp - iat > LIFETIME_SECONDS + SKEW_SECONDS) throw new TokenError('The upload token lives longer than an upload token may.');
+  if (!Number.isInteger(exp) || !Number.isInteger(iat)) throw new TokenError(`The ${noun} has no lifetime.`);
+  if (nowSeconds - SKEW_SECONDS >= exp) throw new TokenError(`The ${noun} has expired.`);
+  if (iat > nowSeconds + SKEW_SECONDS) throw new TokenError(`The ${noun} was issued in the future.`);
+  if (nbf !== undefined && (!Number.isInteger(nbf) || nbf > nowSeconds + SKEW_SECONDS)) throw new TokenError(`The ${noun} is not valid yet.`);
+  if (exp - iat > lifetime + SKEW_SECONDS) throw new TokenError(`The ${noun} lives longer than ${noun === 'upload token' ? 'an' : 'a'} ${noun} may.`);
+  return claims;
+}
+
+/** The file a fetch token allows reading, or a TokenError naming why it allows nothing. */
+export function verifyFetchToken(token, publicKey, nowSeconds) {
+  const claims = verifiedClaims(token, publicKey, nowSeconds, { noun: 'fetch token', audience: FETCH_AUDIENCE, lifetime: FETCH_LIFETIME_SECONDS });
+  if (!isUuid(claims.tenant_id)) throw new TokenError('The fetch token names no tenant.');
+  if (!isUuid(claims.media_id)) throw new TokenError('The fetch token names no file.');
+  return { tenantId: claims.tenant_id, mediaId: claims.media_id, expiresAt: claims.exp };
+}
+
+/** The file the token allows, or a TokenError naming why it allows nothing; every claim's shape is checked. */
+export function verifyUploadToken(token, publicKey, nowSeconds) {
+  const claims = verifiedClaims(token, publicKey, nowSeconds, { noun: 'upload token', audience: AUDIENCE, lifetime: LIFETIME_SECONDS });
 
   if (!isUuid(claims.tenant_id)) throw new TokenError('The upload token names no tenant.');
   if (!isUuid(claims.media_id)) throw new TokenError('The upload token names no file.');
@@ -108,6 +128,6 @@ export function verifyUploadToken(token, publicKey, nowSeconds) {
     maxBytes: claims.max_bytes,
     quotaBytes: claims.quota_bytes,
     name: claims.name,
-    expiresAt: exp,
+    expiresAt: claims.exp,
   };
 }

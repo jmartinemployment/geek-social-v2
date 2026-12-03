@@ -4,6 +4,8 @@
 // - DELETE /internal/media/{tenantId}/{mediaId}: one file and its sidecar;
 // - POST /internal/transcriptions: queue a transcription of one upload for one run's step (jobs.js);
 // - POST /internal/slices: queue the cutting of a run's Shorts from one upload (jobs.js, slice.js);
+// - GET or HEAD /m/{token}: one file, for an hour, for Meta to fetch a Reel from (publish.js);
+// - POST /internal/push: send one file to a YouTube upload GeekAPI opened (publish.js);
 // - GET /health.
 // The internal routes are GeekAPI's alone (X-API-Key: GEEK_SOCIAL_MEDIA_API_KEY). Caddy is in front, with TLS and a 10 GB body limit.
 
@@ -16,6 +18,7 @@ import { readConfig } from './config.js';
 import { createGeekApi } from './geekapi-client.js';
 import { createJobs, KINDS, readJobRequest } from './jobs.js';
 import { log as defaultLog } from './log.js';
+import { createPublishRoutes } from './publish.js';
 import { createSlicer } from './slice.js';
 import { bytesInUse, deleteMedia, scanTenant } from './store.js';
 import { deletesAt, sweep } from './sweep.js';
@@ -66,11 +69,20 @@ async function readJson(req, limit = 64 * 1024) {
 
 /**
  * The server, not yet listening. deps: root, publicKey, apiKey, minFreeBytes, statfs, nowSeconds, geekapi ({ report }), log, inFlight,
- * jobs ({ enqueue }).
+ * jobs ({ enqueue }); for tests, pushRequest and isUploadUrl (publish.js).
  */
 export function createMediaServer(deps) {
   const { root, apiKey, log, inFlight, jobs } = deps;
   const handleUpload = createUploadHandler({ ...deps, report: (report) => deps.geekapi.report(report) });
+  const publish = createPublishRoutes({
+    root,
+    publicKey: deps.publicKey,
+    nowSeconds: deps.nowSeconds,
+    log,
+    send,
+    ...(deps.pushRequest ? { request: deps.pushRequest } : {}),
+    ...(deps.isUploadUrl ? { isUploadUrl: deps.isUploadUrl } : {}),
+  });
 
   async function list(res, tenantId) {
     const scan = await scanTenant(root, tenantId);
@@ -95,7 +107,6 @@ export function createMediaServer(deps) {
     return send(res, 204);
   }
 
-  /** Queues a transcription of one of the tenant's uploads. 404 when the tenant has no such upload; the same job twice is one job. */
   /** A job on one of the tenant's uploads: queued once, answered at once; its result goes to GeekAPI through the outbox. */
   async function queue(req, res, kind) {
     const { job, problem } = readJobRequest(kind, await readJson(req));
@@ -113,6 +124,11 @@ export function createMediaServer(deps) {
 
     if (url.pathname === '/health' && req.method === 'GET') return send(res, 200, { ok: true });
 
+    if (segments[0] === 'm' && segments.length === 2) {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'A file is read with GET.', code: 'invalid_request' });
+      return publish.fetchFile(req, res, segments[1]);
+    }
+
     if (url.pathname === '/upload') {
       if (req.method !== 'POST') return send(res, 405, { error: 'Uploads are POSTed.', code: 'invalid_request' });
       return handleUpload(req, res, send);
@@ -126,6 +142,7 @@ export function createMediaServer(deps) {
       }
       if (segments[1] === 'transcriptions' && segments.length === 2 && req.method === 'POST') return queue(req, res, KINDS.transcription);
       if (segments[1] === 'slices' && segments.length === 2 && req.method === 'POST') return queue(req, res, KINDS.slice);
+      if (segments[1] === 'push' && segments.length === 2 && req.method === 'POST') return publish.push(res, await readJson(req));
       if (segments[1] === 'media' && segments.length === 4 && req.method === 'DELETE') {
         if (!isUuid(segments[2]) || !isUuid(segments[3])) return send(res, 400, { error: 'That is not a tenant and file id.', code: 'invalid_request' });
         return remove(res, segments[2], segments[3]);
