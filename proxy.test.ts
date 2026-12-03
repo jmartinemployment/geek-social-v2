@@ -50,7 +50,7 @@ test("an API request with no session gets a 401 and its message, not a redirect"
 test("a session with plenty of life left passes straight through", async () => {
   const { proxy } = await import("./proxy");
   const before = idp.grants.refresh_token;
-  const res = await proxy((await requestWithSession("/repurpose", 600)).request);
+  const res = await proxy((await requestWithSession("/runs", 600)).request);
   assert.equal(res.headers.get("x-middleware-next"), "1");
   assert.equal(res.headers.getSetCookie().length, 0);
   assert.equal(idp.grants.refresh_token, before);
@@ -85,7 +85,7 @@ test("GeekOAuth being unreachable is not read as the session ending: the cookies
   idp.failRefresh(503, "upstream down");
   const errors = mock.method(console, "error", () => {});
   try {
-    const res = await proxy((await requestWithSession("/repurpose", 10)).request);
+    const res = await proxy((await requestWithSession("/runs", 10)).request);
     assert.equal(res.headers.get("x-middleware-next"), "1");
     assert.equal(res.headers.getSetCookie().length, 0);
     assert.equal(errors.mock.callCount(), 1);
@@ -110,7 +110,7 @@ test("requests that arrive together share one refresh, so a rotated token is not
   try {
     const before = idp.grants.refresh_token;
     const shared = freshToken();
-    const { request: a } = await requestWithSession("/repurpose", 10, shared);
+    const { request: a } = await requestWithSession("/runs", 10, shared);
     const { request: b } = await requestWithSession("/planner", 10, shared);
     const [first, second] = await Promise.all([proxy(a), proxy(b)]);
     assert.equal(idp.grants.refresh_token, before + 1);
@@ -128,7 +128,7 @@ test("a request that still carries the old cookie just after a renewal gets the 
   const shared = freshToken();
   const before = idp.grants.refresh_token;
 
-  const first = await proxy((await requestWithSession("/repurpose", 10, shared)).request);
+  const first = await proxy((await requestWithSession("/runs", 10, shared)).request);
   const late = await proxy((await requestWithSession("/planner", 10, shared)).request);
 
   assert.equal(idp.grants.refresh_token, before + 1, "the finished renewal is kept for the token it replaced");

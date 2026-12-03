@@ -23,15 +23,15 @@ test("nothing is logged: no token, address or file name can be", () => each(own,
 test("no em dash anywhere in the source", () => each(() => true, (text, name) => assert.doesNotMatch(text, /\u2014/, name)));
 test("no note that work was left for later", () => each(() => true, (text, name) => assert.doesNotMatch(text, /\b(TODO|FIXME|XXX)\b/, name)));
 test("nothing is kept in browser storage", () => each(own, (text, name) => assert.doesNotMatch(text, /localStorage|sessionStorage|indexedDB/, name)));
-test("the screen asks the main process and reaches nothing itself", () =>
-  each((path) => own(path) && path.includes(`${sep}screen${sep}`), (text, name) => assert.doesNotMatch(text, /fetch\(|XMLHttpRequest|WebSocket|from "electron"|from "node:|from "\.\.\/main/, name)));
-test("only the sending code opens a connection to send a file, only the sign-in listens, and only the GeekAPI call fetches", () =>
+test("the preload hands the website the bridge and nothing of Node", () =>
+  each((path) => own(path) && path.includes(`${sep}preload${sep}`), (text, name) => assert.doesNotMatch(text, /from "node:|from "\.\.\/main|require\(/, name)));
+test("only the sending code opens a connection, and nothing fetches: the website asks GeekAPI, the app only sends the file", () =>
   each(own, (text, name) => {
-    if (name !== join("main", "media-upload.ts")) assert.doesNotMatch(text, /"node:https"/, name);
-    if (name !== join("main", "media-upload.ts") && name !== join("main", "loopback.ts")) assert.doesNotMatch(text, /"node:http"/, name);
-    if (name !== join("main", "geekapi.ts")) assert.doesNotMatch(text, /\bfetch\(/, name);
+    if (name !== join("main", "media-upload.ts")) assert.doesNotMatch(text, /"node:https?"/, name);
+    assert.doesNotMatch(text, /\bfetch\(|XMLHttpRequest|new WebSocket/, name);
   }));
-test("the browser is never told to ask for the password again", () => each(() => true, (text, name) => assert.doesNotMatch(text, /prompt[=:]\s*"?login/, name)));
+test("the app keeps no sign-in of its own: no OAuth client, no loopback listener, no kept tokens", () =>
+  each(own, (text, name) => assert.doesNotMatch(text, /openid-client|safeStorage|createServer|refresh_?token|access_?token/i, name)));
 
 test("nothing is read from outside electron/: every import stays in src, and there is no alias", () => {
   each(

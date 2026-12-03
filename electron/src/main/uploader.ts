@@ -1,16 +1,14 @@
 import { createReadStream } from "node:fs";
 import { stat as statFile } from "node:fs/promises";
 import type { Readable } from "node:stream";
-import type { UploadOutcome, UploadProgress } from "../shared/desktop.ts";
+import type { UploadOutcome, UploadProgress, UploadTicket } from "../shared/desktop.ts";
 import type { ChosenFiles, FileFacts } from "./chosen-file.ts";
-import { CancelledError, GeekApiError, type TokenRequest, type UploadTicket } from "./geekapi.ts";
-import { codeOf } from "./json-file.ts";
+import { codeOf } from "./errors.ts";
 import { sendFile, type SendOrder, type SendResult } from "./media-upload.ts";
+import { ticketProblem } from "./ticket.ts";
 
 export interface UploaderOptions {
   files: Pick<ChosenFiles, "get">;
-  /** GeekAPI's upload-token call, made as the signed-in person. */
-  askForTicket: (file: TokenRequest, cancelled: AbortSignal) => Promise<UploadTicket>;
   progress: (now: UploadProgress) => void;
   /** Keeps the computer from sleeping while something is done. */
   awake: <T>(work: () => Promise<T>) => Promise<T>;
@@ -20,8 +18,10 @@ export interface UploaderOptions {
 }
 
 /**
- * The one upload. Another cannot start until it has its outcome. The ticket GeekAPI gives, its token and its address stay here:
- * the window is told how far it has got and, at the end, whether the media server stored the file.
+ * The one upload. A second start while one runs is refused, and the one running is left exactly as it was: its file, its ticket,
+ * its cancel and the computer kept awake for it. The computer is kept awake only inside a start that runs, so a refused start
+ * takes nothing. The ticket the website hands over is checked before anything is sent: it must name the media server's upload
+ * address and cover every byte of the chosen file.
  */
 export class Uploader {
   readonly #options: UploaderOptions;
@@ -35,24 +35,27 @@ export class Uploader {
     return this.#running !== null;
   }
 
-  async start(fileId: string): Promise<UploadOutcome> {
+  async start(fileId: string, ticket: UploadTicket): Promise<UploadOutcome> {
     if (this.#running) return { kind: "failed", why: "Another upload is under way. Wait for it to finish, or cancel it." };
     const running = new AbortController();
     this.#running = running;
     try {
-      return await this.#options.awake(() => this.#run(fileId, running.signal));
+      return await this.#options.awake(() => this.#run(fileId, ticket, running.signal));
     } finally {
       this.#running = null;
     }
   }
 
+  /** Stops the upload under way. With none under way, it does nothing. */
   cancel(): void {
     this.#running?.abort();
   }
 
-  async #run(fileId: string, signal: AbortSignal): Promise<UploadOutcome> {
+  async #run(fileId: string, ticket: UploadTicket, signal: AbortSignal): Promise<UploadOutcome> {
     const file = this.#options.files.get(fileId);
     if (!file) return { kind: "failed", why: "That is not the file chosen now. Choose it again." };
+    const problem = ticketProblem(ticket, file.bytes);
+    if (problem) return { kind: "failed", why: problem };
     let now: FileFacts;
     try {
       now = await (this.#options.stat ?? statFile)(file.path);
@@ -61,16 +64,6 @@ export class Uploader {
     }
     if (now.size !== file.bytes || now.mtimeMs !== file.modifiedMs) return { kind: "failed", why: "The file changed after you chose it, so it was not uploaded. Choose it again." };
     if (signal.aborted) return { kind: "cancelled", why: "The upload was cancelled before anything was sent." };
-
-    this.#options.progress({ phase: "asking" });
-    let ticket: UploadTicket;
-    try {
-      ticket = await this.#options.askForTicket({ fileName: file.name, contentType: file.type, bytes: file.bytes }, signal);
-    } catch (err) {
-      if (err instanceof CancelledError) return { kind: "cancelled", why: err.message };
-      if (err instanceof GeekApiError) return { kind: "failed", why: err.message };
-      throw err;
-    }
 
     const read = this.#options.read ?? ((path: string) => createReadStream(path));
     const result = await (this.#options.send ?? sendFile)({
@@ -81,6 +74,6 @@ export class Uploader {
       progress: this.#options.progress,
       signal,
     });
-    return result.kind === "stored" ? { kind: "uploaded", name: file.name, bytes: result.bytes } : result;
+    return result.kind === "stored" ? { kind: "uploaded", mediaId: result.mediaId, name: file.name, bytes: result.bytes } : result;
   }
 }

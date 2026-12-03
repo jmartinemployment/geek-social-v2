@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LINKS, MEDIA_UPLOAD, isListedLink, isMediaUpload, isOnIssuer } from "./settings.ts";
+import { AUTH_ORIGIN, DEV_WEBSITE, MEDIA_UPLOAD, WEBSITE, isMediaUpload, websiteOf } from "./settings.ts";
+
+test("the app shows the website at its own address, and the one on this computer only while it is not packaged", () => {
+  assert.equal(WEBSITE, "https://geek-social.geekatyourspot.com");
+  assert.equal(DEV_WEBSITE, "http://localhost:3008");
+  assert.equal(AUTH_ORIGIN, "https://auth.geekatyourspot.com");
+  assert.equal(websiteOf(true), WEBSITE);
+  assert.equal(websiteOf(false), DEV_WEBSITE);
+  for (const origin of [WEBSITE, DEV_WEBSITE, AUTH_ORIGIN]) assert.equal(new URL(origin).origin, origin, `${origin} is an origin and nothing more`);
+});
 
 test("a file goes only to the media server's upload address, exactly", () => {
   assert.equal(MEDIA_UPLOAD, "https://media.geekatyourspot.com/upload");
@@ -23,20 +32,5 @@ test("a file goes only to the media server's upload address, exactly", () => {
     "",
   ]) {
     assert.equal(isMediaUpload(address), false, address);
-  }
-});
-
-test("only the listed pages are opened, exactly", () => {
-  assert.equal(LINKS.uploads, "https://geek-social-v2.geekatyourspot.com/uploads");
-  assert.equal(isListedLink(LINKS.uploads), true);
-  for (const address of ["https://geek-social-v2.geekatyourspot.com/uploads/", "https://geek-social-v2.geekatyourspot.com/", "http://geek-social-v2.geekatyourspot.com/uploads", "https://evil.example/uploads", "javascript:alert(1)", ""]) {
-    assert.equal(isListedLink(address), false, address);
-  }
-});
-
-test("the browser is sent to sign in on GeekOAuth only", () => {
-  assert.equal(isOnIssuer("https://auth.geekatyourspot.com/connect/authorize?client_id=geek-social-v2"), true);
-  for (const address of ["http://auth.geekatyourspot.com/connect/authorize", "https://auth.geekatyourspot.com.evil.example/connect/authorize", "https://person:word@auth.geekatyourspot.com/connect/authorize", "https://evil.example/", "file:///etc/passwd", "nonsense"]) {
-    assert.equal(isOnIssuer(address), false, address);
   }
 });

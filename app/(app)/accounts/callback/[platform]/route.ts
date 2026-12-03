@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { ApiError } from "@/lib/api-error";
 import { CONNECT_WORDS, isAccountPlatform } from "@/lib/accounts";
 import { oauthConfig } from "@/lib/env";
-import { actionApi } from "@/lib/repurposing/server";
+import { actionApi } from "@/lib/geekapi/server";
 import { type ConnectResult, writeConnectResult } from "@/lib/server/connect-result";
 
 /**

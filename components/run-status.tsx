@@ -1,5 +1,5 @@
 import { Badge, type BadgeTone } from "@/components/ui";
-import { stepWords, workflowStatusWords } from "@/lib/words";
+import { stepWords, runStatusWords } from "@/lib/words";
 
 const TONE: Record<string, BadgeTone> = {
   queued: "neutral",
@@ -13,7 +13,7 @@ const TONE: Record<string, BadgeTone> = {
 export function RunStatus({ status, step }: { status: string; step: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
-      <Badge tone={TONE[status] ?? "neutral"}>{workflowStatusWords(status)}</Badge>
+      <Badge tone={TONE[status] ?? "neutral"}>{runStatusWords(status)}</Badge>
       {status === "completed" || status === "failed" ? null : <span className="text-xs text-muted-foreground">{stepWords(step)}</span>}
     </span>
   );

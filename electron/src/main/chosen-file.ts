@@ -3,7 +3,7 @@ import { stat as statFile } from "node:fs/promises";
 import { basename, extname } from "node:path";
 import type { ChooseAnswer, VideoType } from "../shared/desktop.ts";
 import { sizeWords } from "../shared/words.ts";
-import { codeOf } from "./json-file.ts";
+import { codeOf } from "./errors.ts";
 
 /** The most one upload may be, as GeekAPI and the media server both count it. */
 export const MAX_UPLOAD_BYTES = 10_000_000_000;

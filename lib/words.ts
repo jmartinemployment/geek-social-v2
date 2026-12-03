@@ -19,7 +19,7 @@ export const sourceTypeWords = lookup(
   "source",
 );
 
-export const workflowStatusWords = lookup(
+export const runStatusWords = lookup(
   {
     queued: "Queued",
     waiting_for_vps: "Waiting for the media server",
@@ -61,13 +61,13 @@ export const agentWords = lookup(
   "agent",
 );
 
-export const stepLogStatusWords = lookup(
+export const stepStatusWords = lookup(
   {
     started: "Running",
     succeeded: "Finished",
     failed: "Failed",
   },
-  "log status",
+  "step status",
 );
 
 export const toolOutcomeWords = lookup(
@@ -80,11 +80,11 @@ export const toolOutcomeWords = lookup(
   "outcome",
 );
 
-export const heldPostStatusWords = lookup(
+/** A post's state. A draft has none: it is a draft until it is scheduled, and stays one after. */
+export const postStatusWords = lookup(
   {
-    draft: "Draft",
     scheduled: "Scheduled",
-    publishing: "Publishing",
+    publishing: "Being sent",
     published: "Published",
     failed: "Failed",
   },
@@ -145,5 +145,8 @@ export function pageTypeWords(type: string | null | undefined): string {
   return PAGE_TYPES[type.toLowerCase().replace(/[^a-z]/g, "")] ?? `Unrecognised page type (${type})`;
 }
 
-/** The planner's columns, in the order a post moves through them. */
-export const HELD_POST_STATUSES = ["draft", "scheduled", "publishing", "published", "failed"] as const;
+/** A post's states, in the order it moves through them. Unscheduling deletes a post; its draft stays. */
+export const POST_STATUSES = ["scheduled", "publishing", "published", "failed"] as const;
+
+/** The states of a post under way: a draft has at most one such post for each account. */
+export const UNDER_WAY_POST_STATUSES = ["scheduled", "publishing"] as const;

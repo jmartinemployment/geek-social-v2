@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { MediaRow } from "@/app/(app)/uploads/MediaRow";
+import { UploadForm } from "@/app/(app)/uploads/UploadForm";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { Notice, PageFrame, Panel, ReadFailed, Skeleton, buttonClass } from "@/components/ui";
+import { Notice, PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
-import { outcome, renderApi, requireTenant } from "@/lib/repurposing/server";
+import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
 export const metadata: Metadata = { title: "Uploads" };
 
@@ -15,14 +16,10 @@ export default function Uploads() {
       title="Uploads"
       intro="Videos for video runs, and the clips cut from them. An upload is kept 14 days so a second run can use it; nothing is deleted while a run or a post uses it."
     >
+      <Panel title="Upload a video">
+        <UploadForm />
+      </Panel>
       <Panel title="Your files">
-        <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-          {/* The desktop uploader's own link: it opens the app when it is installed on this computer, and does nothing otherwise. */}
-          <a href="geek-social-v2-uploader://" className={buttonClass.secondary}>
-            Open uploader
-          </a>
-          Videos are uploaded with the desktop uploader, which must be installed on this computer.
-        </p>
         <Suspense fallback={<Skeleton lines={4} />}>
           <MediaList />
         </Suspense>
@@ -32,8 +29,8 @@ export default function Uploads() {
 }
 
 async function MediaList() {
-  const tenant = await requireTenant();
-  if (!tenant.ok) return <ReadFailed what="Your workspace" error={tenant.error} />;
+  const workspace = await requireWorkspace();
+  if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
   const media = await outcome(() => renderApi.media());
   if (!media.ok) {
     if (media.error.code === "not_configured") {

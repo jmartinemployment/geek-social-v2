@@ -73,8 +73,10 @@ const SERVER_ONLY = [
   "lib/api-url.ts",
   "lib/auth-failure.ts",
   "lib/route-answer.ts",
-  "lib/repurposing/api.ts",
-  "lib/repurposing/server.ts",
+  "lib/geekapi/workspace.ts",
+  "lib/geekapi/runs/api.ts",
+  "lib/geekapi/publishing/api.ts",
+  "lib/geekapi/server.ts",
   "lib/server/hub-bridge.ts",
 ];
 

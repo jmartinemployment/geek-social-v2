@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { merged, readFrom } from "@/components/run/Timeline";
-import type { StepLog } from "@/lib/repurposing/types";
+import type { AgentRunStep } from "@/lib/geekapi/runs/types";
 
-const log = (seq: number, status: string): StepLog => ({
+const log = (seq: number, status: string): AgentRunStep => ({
   id: `log-${seq}`,
   seq,
-  workflowId: "w",
-  tenantId: "t",
+  runId: "w",
+  workspaceId: "t",
   step: "parallel_generation",
   agentName: "article_agent",
   attemptNumber: 1,

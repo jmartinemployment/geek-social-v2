@@ -4,7 +4,7 @@ import { useActionState, useState, useTransition } from "react";
 import { createCta, deleteCta, updateCta } from "@/app/(app)/ctas/actions";
 import { useToast } from "@/components/Toaster";
 import { Badge, ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
-import type { Cta } from "@/lib/repurposing/types";
+import type { Cta } from "@/lib/geekapi/runs/types";
 
 function CtaFields({ cta, idPrefix }: { cta?: Cta; idPrefix: string }) {
   return (

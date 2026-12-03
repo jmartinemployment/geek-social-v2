@@ -1,0 +1,120 @@
+/**
+ * What GeekAPI's api/publishing routes answer, field for field (camelCase, as GeekAPI writes JSON): posts, connected
+ * accounts and the choices a sign-in offers.
+ */
+
+/**
+ * A post: a draft's content copied as it was when it was scheduled, sent through one connected account at its time. It is
+ * scheduled, publishing, published or failed; unscheduling deletes it and the draft stays. A draft may have several.
+ */
+export interface Post {
+  id: string;
+  workspaceId: string;
+  /** The draft it was scheduled from; null once that draft is deleted. */
+  draftId: string | null;
+  platform: string;
+  postType: string;
+  title: string | null;
+  bodyText: string;
+  mediaId: string | null;
+  carouselSlides: unknown;
+  hashtags: unknown;
+  status: string;
+  scheduledFor: string;
+  publishedAt: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The connected account it goes out through; null once that account is disconnected. */
+  accountId: string | null;
+  /** The network's id for the post once it is published. */
+  platformPostId: string | null;
+  /** When Meta was asked to prepare a Reel. */
+  preparedAt: string | null;
+  /** A YouTube Short's answers, given when it is scheduled. */
+  youTubePrivacy: string | null;
+  youTubeMadeForKids: boolean | null;
+  youTubeAlteredContent: boolean | null;
+}
+
+/** A YouTube Short's three answers, asked when it is scheduled and never assumed. */
+export interface YouTubeSettings {
+  privacy: "public" | "unlisted" | "private";
+  madeForKids: boolean;
+  alteredContent: boolean;
+}
+
+/** POST api/publishing/posts. `youTube` only, and always, for a YouTube Short. */
+export interface ScheduleRequest {
+  draftId: string;
+  accountId: string;
+  /** ISO-8601 with its offset. */
+  scheduledFor: string;
+  youTube?: YouTubeSettings;
+}
+
+/** One connected account as GeekAPI shows it: never its tokens. */
+export interface SocialAccount {
+  id: string;
+  workspaceId: string;
+  platform: string;
+  platformAccountId: string;
+  displayName: string;
+  canRenew: boolean;
+  accessExpiresAt: string | null;
+  refreshExpiresAt: string | null;
+  status: string;
+  statusReason: string | null;
+  connectedAt: string;
+  updatedAt: string;
+}
+
+/** Whether a platform can be connected now, and why not when it cannot. */
+export interface AccountPlatformView {
+  platform: string;
+  configured: boolean;
+  problem: string | null;
+}
+
+/** GET api/publishing/accounts. */
+export interface AccountsView {
+  accounts: SocialAccount[];
+  platforms: AccountPlatformView[];
+}
+
+/** An account a sign-in offered, to choose from. */
+export interface ConnectChoice {
+  platformAccountId: string;
+  displayName: string;
+}
+
+/**
+ * What finishing a sign-in or a choice answers: the accounts connected, or the accounts to choose from with the id of the offer
+ * GeekAPI holds meanwhile. The offer itself never leaves GeekAPI.
+ */
+export interface ConnectOutcome {
+  connected: SocialAccount[];
+  choices: ConnectChoice[];
+  choiceId: string | null;
+  choiceExpiresAt: string | null;
+  notices: string[];
+}
+
+/** GET api/publishing/accounts/choices/{id}: a held choice, its accounts' names and ids, and when it lapses. */
+export interface ConnectChoiceOffer {
+  choiceId: string;
+  platform: string;
+  expiresAt: string;
+  accounts: ConnectChoice[];
+}
+
+/** DELETE api/publishing/accounts/{id}. */
+export interface DisconnectOutcome {
+  accountId: string;
+  platform: string;
+  displayName: string;
+  /** The account's scheduled posts, deleted with it; their drafts stay. */
+  removedPostIds: string[];
+  accessRevoked: boolean | null;
+  accessNote: string | null;
+}

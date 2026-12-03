@@ -12,7 +12,7 @@ export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
   typeof value === "string" && (ACCOUNT_PLATFORMS as readonly string[]).includes(value);
 
 /**
- * The network a held post names for an account of this kind (SocialAccountPlatforms.Network): both LinkedIn kinds post to
+ * The network a draft and its post name for an account of this kind (SocialAccountPlatforms.Network): both LinkedIn kinds post to
  * LinkedIn. Null for a kind this app does not know, so such an account is never offered for a post.
  */
 export function networkOf(platform: string): string | null {

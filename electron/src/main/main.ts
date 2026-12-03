@@ -1,31 +1,35 @@
 import { join } from "node:path";
-import { BrowserWindow, Menu, app, dialog, ipcMain, nativeTheme, powerSaveBlocker, protocol, safeStorage, session, shell, type MenuItemConstructorOptions } from "electron";
-import * as oidc from "openid-client";
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  nativeTheme,
+  powerSaveBlocker,
+  session,
+  shell,
+  type ContextMenuParams,
+  type MenuItemConstructorOptions,
+  type WebContents,
+} from "electron";
 import { CHANNEL } from "../shared/desktop.ts";
 import { ChosenFiles, VIDEO_EXTENSIONS } from "./chosen-file.ts";
-import { uploadTokens } from "./geekapi.ts";
 import { registerCalls } from "./ipc.ts";
-import { LockedFile } from "./locked-file.ts";
-import { SCREEN_ORIGIN, SCREEN_SCHEME, answerScreen } from "./screen.ts";
-import { CLIENT_ID, DEEP_LINK_SCHEME, ISSUER, LINKS, isOnIssuer } from "./settings.ts";
-import { SignIn, keptSignIn } from "./sign-in.ts";
+import { allowPermission, allowRequest, decide, decideNewWindow } from "./navigation.ts";
+import { websiteOf } from "./settings.ts";
 import { answerSquirrel, squirrelEventOf } from "./squirrel.ts";
 import { Uploader } from "./uploader.ts";
 
-const SCREEN = join(__dirname, "../screen");
 const PRELOAD = join(__dirname, "../preload/preload.cjs");
-const NAME = "Geek-Social-v2 Uploader";
+const NAME = "Geek-Social-v2";
 
 let window: BrowserWindow | null = null;
 
 const installerEvent = squirrelEventOf(process.argv, process.platform);
 if (installerEvent) {
-  // The Windows installer started the app to make or remove its shortcuts and its link. It does that and quits; no window opens.
-  answerSquirrel(installerEvent, {
-    execPath: process.execPath,
-    registerLink: () => app.setAsDefaultProtocolClient(DEEP_LINK_SCHEME),
-    unregisterLink: () => app.removeAsDefaultProtocolClient(DEEP_LINK_SCHEME),
-  }).then(
+  // The Windows installer started the app to make or remove its shortcuts. It does that and quits; no window opens.
+  answerSquirrel(installerEvent, { execPath: process.execPath }).then(
     () => app.quit(),
     (err: unknown) => {
       dialog.showErrorBox(`${NAME} could not finish installing`, err instanceof Error ? err.message : String(err));
@@ -34,22 +38,10 @@ if (installerEvent) {
   );
 } else if (app.requestSingleInstanceLock()) {
   app.enableSandbox();
-  protocol.registerSchemesAsPrivileged([{ scheme: SCREEN_SCHEME, privileges: { standard: true, secure: true } }]);
-  // The geek-social-v2-uploader:// link opens the app, or brings it forward. Nothing in the link is read: on Windows it arrives
-  // in the second start's arguments, and on a Mac as open-url, and either way the app is only shown.
+  // A second start brings the open window forward instead of opening another.
   app.on("second-instance", show);
-  app.on("open-url", (event) => {
-    event.preventDefault();
-    show();
-  });
   app.on("activate", show);
-  app.on("web-contents-created", (_, contents) => {
-    contents.on("will-navigate", (event) => event.preventDefault());
-    contents.on("will-frame-navigate", (event) => event.preventDefault());
-    contents.on("will-attach-webview", (event) => event.preventDefault());
-    // The window opens nothing itself. A listed page is opened by name, through the main process.
-    contents.setWindowOpenHandler(() => ({ action: "deny" }));
-  });
+  app.on("web-contents-created", (_, contents) => guard(contents));
   app.on("window-all-closed", () => app.quit());
   app
     .whenReady()
@@ -62,51 +54,69 @@ if (installerEvent) {
   app.quit();
 }
 
-async function begin(): Promise<void> {
-  const own = (name: string) => join(app.getPath("userData"), name);
-  const tell = (channel: string, value: unknown) => window?.webContents.send(channel, value);
-  const signIn = new SignIn({
-    configuration: () => oidc.discovery(ISSUER, CLIENT_ID, undefined, oidc.None(), { execute: [oidc.enableNonRepudiationChecks] }),
-    kept: new LockedFile(own("sign-in.locked"), safeStorage, keptSignIn),
-    openBrowser: openSignInPage,
-    changed: (state) => {
-      tell(CHANNEL.signInChanged, state);
-      // Back from the browser: the app comes forward again.
-      if (state.kind === "signed-in") show();
-    },
-  });
+function begin(): void {
+  const packaged = app.isPackaged;
+  const website = websiteOf(packaged);
   const files = new ChosenFiles({ ask: askForVideo });
   const uploader = new Uploader({
     files,
-    askForTicket: uploadTokens((renew) => signIn.accessToken(renew)),
-    progress: (now) => tell(CHANNEL.uploadProgress, now),
+    progress: (now) => window?.webContents.send(CHANNEL.uploadProgress, now),
     awake: keptAwake,
   });
 
-  protocol.handle(SCREEN_SCHEME, (request) => answerScreen(request, SCREEN));
-  allowOnlyOurs();
-  registerCalls((channel, handler) => ipcMain.handle(channel, handler), {
-    signIn,
-    files,
-    uploader,
-    openLink: (name) => shell.openExternal(LINKS[name]),
-  });
+  limitSession(packaged);
+  registerCalls((channel, handler) => ipcMain.handle(channel, handler), { website: new URL(website).origin, files, uploader });
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu()));
-  // What is kept is read before the window asks for it.
-  await signIn.open();
-  openWindow(uploader);
+  openWindow(uploader, website);
 }
 
-function openWindow(uploader: Uploader): void {
+/**
+ * Every page the app shows is held to one policy (navigation.ts): a navigation, its redirects (the sign-in's 302s) and a frame's
+ * navigation either stay, open in the computer's browser, or are refused; a new window is never opened in the app. Right-click
+ * offers the editing commands.
+ */
+function guard(contents: WebContents): void {
+  const packaged = app.isPackaged;
+  const go = (event: Electron.Event, url: string, mainFrame: boolean) => {
+    const move = decide(url, { packaged, mainFrame });
+    if (move === "stay") return;
+    event.preventDefault();
+    if (move === "browser") openInBrowser(url);
+  };
+  // will-navigate is the main frame's; will-frame-navigate is heard here for the frames inside a page only, so a main-frame move
+  // is decided, and opened, once.
+  contents.on("will-navigate", (event) => go(event, event.url, true));
+  contents.on("will-redirect", (event) => go(event, event.url, event.isMainFrame));
+  contents.on("will-frame-navigate", (event) => {
+    if (!event.isMainFrame) go(event, event.url, false);
+  });
+  contents.on("will-attach-webview", (event) => event.preventDefault());
+  contents.setWindowOpenHandler(({ url }) => {
+    if (decideNewWindow(url, packaged) === "browser") openInBrowser(url);
+    return { action: "deny" };
+  });
+  contents.on("context-menu", (_, params) => editingMenu(params).popup());
+}
+
+/** The window's session: requests only to the website and GeekOAuth, and no permission but the website's writing to the clipboard. */
+function limitSession(packaged: boolean): void {
+  const own = session.defaultSession;
+  own.webRequest.onBeforeRequest((details, answer) => answer({ cancel: !allowRequest(details.url, packaged) }));
+  own.setPermissionRequestHandler((_, permission, answer, details) => answer(allowPermission(permission, details.requestingUrl, packaged)));
+  own.setPermissionCheckHandler((_, permission, requestingOrigin) => allowPermission(permission, requestingOrigin, packaged));
+}
+
+function openWindow(uploader: Uploader, website: string): void {
   const opened = new BrowserWindow({
     title: NAME,
-    width: 560,
-    height: 600,
-    minWidth: 420,
-    minHeight: 480,
+    width: 1280,
+    height: 860,
+    minWidth: 720,
+    minHeight: 560,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? "#16181d" : "#f6f7f9",
-    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, spellcheck: false, devTools: !app.isPackaged },
+    // The window names no partition, so it uses session.defaultSession, the one limitSession holds to the policy.
+    webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false, devTools: !app.isPackaged },
   });
   window = opened;
   opened.once("ready-to-show", () => opened.show());
@@ -118,7 +128,7 @@ function openWindow(uploader: Uploader): void {
     const choice = dialog.showMessageBoxSync(opened, {
       type: "question",
       message: "A video is being uploaded.",
-      detail: "If you close the uploader now, the upload stops and the file is not stored.",
+      detail: `If you close ${NAME} now, the upload stops and the file is not stored.`,
       buttons: ["Keep uploading", "Close"],
       defaultId: 0,
       cancelId: 0,
@@ -126,9 +136,13 @@ function openWindow(uploader: Uploader): void {
     if (choice === 0) event.preventDefault();
     else uploader.cancel();
   });
-  opened.loadURL(`${SCREEN_ORIGIN}/index.html`).catch((err: unknown) => {
-    dialog.showErrorBox(`${NAME} could not open its window`, err instanceof Error ? err.message : String(err));
-    app.exit(1);
+  opened.loadURL(website).catch((err: unknown) => {
+    // The window stays, so the person can reload once the website can be reached.
+    opened.show();
+    dialog.showErrorBox(
+      `${NAME} could not reach ${website}`,
+      `${err instanceof Error ? err.message : String(err)}\n\nCheck the internet connection, then choose Reload from the View menu.`,
+    );
   });
 }
 
@@ -139,8 +153,28 @@ function show(): void {
   window.focus();
 }
 
+function openInBrowser(url: string): void {
+  shell.openExternal(url).catch((err: unknown) => {
+    dialog.showErrorBox("The page could not be opened in your browser", err instanceof Error ? err.message : String(err));
+  });
+}
+
+/** The Edit menu's roles are on every platform, so Cmd/Ctrl+C, V, X and A work in the website. */
 function menu(): MenuItemConstructorOptions[] {
-  return process.platform === "darwin" ? [{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }] : [{ role: "fileMenu" }, { role: "editMenu" }, { role: "windowMenu" }];
+  const common: MenuItemConstructorOptions[] = [{ role: "editMenu" }, { role: "viewMenu" }, { role: "windowMenu" }];
+  return process.platform === "darwin" ? [{ role: "appMenu" }, ...common] : [{ role: "fileMenu" }, ...common];
+}
+
+/** Cut, Copy, Paste and Select All, each offered where the page says it can be done. */
+function editingMenu(params: ContextMenuParams): Menu {
+  const flags = params.editFlags;
+  return Menu.buildFromTemplate([
+    { role: "cut", enabled: flags.canCut },
+    { role: "copy", enabled: flags.canCopy },
+    { role: "paste", enabled: flags.canPaste },
+    { type: "separator" },
+    { role: "selectAll", enabled: flags.canSelectAll },
+  ]);
 }
 
 async function askForVideo(): Promise<string | null> {
@@ -152,23 +186,6 @@ async function askForVideo(): Promise<string | null> {
   };
   const answer = window ? await dialog.showOpenDialog(window, options) : await dialog.showOpenDialog(options);
   return answer.canceled ? null : (answer.filePaths[0] ?? null);
-}
-
-/** Only GeekOAuth's own pages are opened to sign in. */
-async function openSignInPage(address: string): Promise<void> {
-  if (!isOnIssuer(address)) throw new Error("The sign-in page is not on GeekOAuth, so it was not opened.");
-  await shell.openExternal(address);
-}
-
-/**
- * The window reaches the app's own files and nothing on the network: GeekOAuth, GeekAPI and the media server are called by the
- * main process alone. The window is granted nothing.
- */
-function allowOnlyOurs(): void {
-  const ours = new Set([`${SCREEN_SCHEME}:`, "devtools:"]);
-  session.defaultSession.webRequest.onBeforeRequest((details, answer) => answer({ cancel: !URL.canParse(details.url) || !ours.has(new URL(details.url).protocol) }));
-  session.defaultSession.setPermissionRequestHandler((_, __, answer) => answer(false));
-  session.defaultSession.setPermissionCheckHandler(() => false);
 }
 
 /** The computer does not go to sleep while a video is being uploaded. */

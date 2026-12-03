@@ -9,9 +9,8 @@
     "moduleResolution": "bundler",
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
-    "types": ["node", "vite/client"]
+    "types": ["node"]
   },
   "include": ["src", "*.config.ts"]
 }

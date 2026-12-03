@@ -37,20 +37,20 @@ test("a planned handover overlaps the two streams: nothing is missed, nothing is
   const second = FakeEventSource.instances[1];
 
   // Until the new stream is live, the old one carries the messages; the new one's copies are not passed on twice.
-  first.send("PostUpdated", { postId: "a", status: "draft" });
-  second.send("PostUpdated", { postId: "a", status: "draft" });
+  first.send("PostUpdated", { postId: "a", status: "scheduled" });
+  second.send("PostUpdated", { postId: "a", status: "scheduled" });
   second.send("live");
   assert.ok(first.closed, "the old stream is closed once the new one is live");
 
   // From then on, only the new stream speaks; the old one's end is not a drop.
   first.fail(FakeEventSource.CONNECTING);
-  second.send("WorkflowProgressUpdated", { workflowId: "w" });
+  second.send("AgentRunUpdated", { runId: "w" });
 
   assert.deepEqual(heard, [
     "live+resync",
-    'PostUpdated:{"postId":"a","status":"draft"}',
+    'PostUpdated:{"postId":"a","status":"scheduled"}',
     "live",
-    'WorkflowProgressUpdated:{"workflowId":"w"}',
+    'AgentRunUpdated:{"runId":"w"}',
   ]);
 });
 

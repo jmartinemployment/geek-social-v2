@@ -1,11 +1,11 @@
 /**
- * GeekAPI's refusals, read the same way wherever they arrive. GeekAPI answers every failure on api/repurposing with
+ * GeekAPI's refusals, read the same way wherever they arrive. GeekAPI answers every failure on the routes this app calls with
  * `{ error, code }`; this keeps its own sentence and code so the screen says what GeekAPI said.
  */
 
 export class ApiError extends Error {
   readonly status: number;
-  /** GeekAPI's failure code (RepurposingFailureCodes), or this app's own for a failure that never reached it. */
+  /** GeekAPI's failure code (StoreFailureCodes), or this app's own for a failure that never reached it. */
   readonly code: string | null;
 
   constructor(message: string, status: number, code: string | null) {

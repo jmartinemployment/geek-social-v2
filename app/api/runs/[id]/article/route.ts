@@ -1,4 +1,4 @@
-import { routeApi } from "@/lib/repurposing/server";
+import { routeApi } from "@/lib/geekapi/server";
 import { refusal } from "@/lib/route-answer";
 
 /** A run's article as GeekAPI rendered it, for the planner's Copy. */

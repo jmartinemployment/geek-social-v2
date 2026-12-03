@@ -13,8 +13,8 @@ import {
   type StoredQaReport,
   type StoredVideo,
   type Violation,
-} from "@/lib/repurposing/outputs";
-import type { ArticleView, Workflow } from "@/lib/repurposing/types";
+} from "@/lib/geekapi/runs/outputs";
+import type { AgentRun, ArticleView } from "@/lib/geekapi/runs/types";
 import { clockWords } from "@/lib/clock";
 import { agentWords } from "@/lib/words";
 
@@ -29,21 +29,21 @@ function spokenSeconds(text: string): number {
  * read is said, never left out. The article is GeekAPI's own rendering (SectionHtmlRenderer), shown as it is: this app
  * makes no markup of its own from it.
  */
-export function RunOutputs({ workflow, article }: { workflow: Workflow; article: Outcome<ArticleView> | null }) {
-  const brief = readStored(briefSchema, workflow.contentBrief, "The brief");
-  const editorial = readStored(editorialSchema, workflow.editorialOutputs, "The written pieces");
-  const video = readStored(videoSchema, workflow.videoOutputs, "The video pieces");
-  const qa = readStored(qaReportSchema, workflow.qaReport, "The QA report");
+export function RunOutputs({ run, article }: { run: AgentRun; article: Outcome<ArticleView> | null }) {
+  const brief = readStored(briefSchema, run.contentBrief, "The brief");
+  const editorial = readStored(editorialSchema, run.editorialOutputs, "The written pieces");
+  const video = readStored(videoSchema, run.videoOutputs, "The video pieces");
+  const qa = readStored(qaReportSchema, run.qaReport, "The QA report");
 
   return (
     <>
       <BriefPanel read={brief} />
-      <ArticlePanel workflow={workflow} article={article} />
+      <ArticlePanel run={run} article={article} />
       <PiecesPanel editorial={editorial} />
       <ScriptPanel video={video} />
-      <ShortsPanel video={video} brief={brief} clips={workflow.derivedMediaIds} />
+      <ShortsPanel video={video} brief={brief} clips={run.derivedMediaIds} />
       <QaPanel read={qa} />
-      {workflow.status === "completed" ? (
+      {run.status === "completed" ? (
         <Notice tone="good">
           The drafts are in your <Link href="/planner" className="font-semibold underline">planner</Link>.
         </Notice>
@@ -124,8 +124,8 @@ function BriefPanel({ read }: { read: Read<StoredBrief | null> }) {
   );
 }
 
-function ArticlePanel({ workflow, article }: { workflow: Workflow; article: Outcome<ArticleView> | null }) {
-  if (workflow.ragPageId) return null;
+function ArticlePanel({ run, article }: { run: AgentRun; article: Outcome<ArticleView> | null }) {
+  if (run.ragPageId) return null;
   if (!article) return null;
   if (!article.ok) {
     // Not written yet is the one refusal that is not a failure.

@@ -15,7 +15,7 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
     <LiveProvider>
       <header className="border-b border-border bg-background">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-          <Link href="/repurpose" aria-label="Geek-Social-v2, your runs" className="shrink-0">
+          <Link href="/runs" aria-label="Geek-Social-v2, your runs" className="shrink-0">
             <Image src="/GeekAtYourSpot.svg" alt="Geek @ Your Spot logo" width={97} height={40} priority />
           </Link>
           <Suspense fallback={<AppNavLinks pathname={null} />}>

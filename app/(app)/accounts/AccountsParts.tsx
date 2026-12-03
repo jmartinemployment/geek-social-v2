@@ -6,7 +6,7 @@ import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, counted } from "@/components/ui";
 import { CONNECT_WORDS, isAccountPlatform, type AccountPlatform } from "@/lib/accounts";
-import type { SocialAccount } from "@/lib/repurposing/types";
+import type { SocialAccount } from "@/lib/geekapi/publishing/types";
 import { accountPlatformWords, accountStatusWords } from "@/lib/words";
 
 /** What a finished sign-in came to, as the callback stored it. Mirrors `ConnectResultView` in lib/server/connect-result.ts. */
@@ -172,7 +172,7 @@ export function AccountRow({ account }: { account: SocialAccount }) {
         .
       </p>
       {confirming ? (
-        <p className="text-xs text-muted-foreground">Its scheduled posts go back to draft. A post being sent through it right now stops the disconnect.</p>
+        <p className="text-xs text-muted-foreground">Its scheduled posts are unscheduled, and their drafts stay. A post being sent through it right now stops the disconnect.</p>
       ) : null}
       {problem ? <ErrorNote message={problem} /> : null}
     </li>

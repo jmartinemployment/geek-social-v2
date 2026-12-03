@@ -1,17 +1,18 @@
-import { HubConnectionState } from "@microsoft/signalr";
+import { HubConnectionState, type HubConnection } from "@microsoft/signalr";
 import { NextRequest } from "next/server";
 import { apiConfig } from "@/lib/env";
 import { errorText } from "@/lib/errors";
-import { HUBS, HUB_NAMES, RECONNECT_MS, RENEW_LEAD_MS, formatEvent, formatRetry } from "@/lib/live-protocol";
-import { createHubBridge, retryDecision } from "@/lib/server/hub-bridge";
+import { HUBS, HUB_JOINS, HUB_NAMES, RECONNECT_MS, RENEW_LEAD_MS, formatEvent, formatRetry, type HubName } from "@/lib/live-protocol";
+import { createHubBridge, joinRefusal, retryDecision } from "@/lib/server/hub-bridge";
 import { readSession } from "@/lib/session";
 
 /**
  * Live updates for the browser, without a token in the browser. This route holds a SignalR connection to each of GeekAPI's
- * hubs on the server (a run's progress and media on /hubs/repurpose, posts on /hubs/publishing), with the person's access
- * token from the encrypted session cookie, and forwards each hub message down one Server-Sent Events stream. The browser
- * opens an EventSource, which sends its HttpOnly cookie and receives events. The stream says `live` only while every hub
- * is connected, so a screen never reads a half-connected stream as whole.
+ * hubs on the server (Content Creator's runs, drafts and media on /hubs/workflow-realtime, posts on /hubs/publishing), with
+ * the person's access token from the encrypted session cookie, and forwards each hub message down one Server-Sent Events
+ * stream. The browser opens an EventSource, which sends its HttpOnly cookie and receives events. A hub that is joined by
+ * asking (HUB_JOINS) is joined on every connect and reconnect, and a refused join ends the stream with GeekAPI's reason. The
+ * stream says `live` only while every hub is connected and joined, so a screen never reads a half-connected stream as whole.
  *
  * A stream cannot store a renewed refresh token (its response headers are already sent), so it runs on the one access token
  * it started with and ends before that token lapses. RENEW_LEAD_MS before the end it says `renew`, and the browser opens the
@@ -73,7 +74,17 @@ export async function GET(request: NextRequest) {
           apiConfig.hubUrls[name],
         ),
       }));
-      const allConnected = () => hubs.every(({ connection }) => connection.state === HubConnectionState.Connected);
+      // A hub is ready once it is connected and, where it is joined by asking, joined on this connection.
+      const joined = new Set<HubName>();
+      const ready = () =>
+        hubs.every(({ name, connection }) => connection.state === HubConnectionState.Connected && (!HUB_JOINS[name] || joined.has(name)));
+      const join = async (name: HubName, connection: HubConnection) => {
+        joined.delete(name);
+        const method = HUB_JOINS[name];
+        if (!method) return;
+        await connection.invoke(method);
+        joined.add(name);
+      };
 
       // One-shot timers, not polls: the handover notice, then the end of this stream before its token lapses.
       const renewAt = setTimeout(() => send("renew", {}), Math.max(0, lifetimeMs - RENEW_LEAD_MS));
@@ -105,9 +116,18 @@ export async function GET(request: NextRequest) {
 
       for (const { name, connection } of hubs) {
         for (const message of HUBS[name]) connection.on(message, (body: unknown) => send(message, body));
-        connection.onreconnecting((err) => send("reconnecting", { reason: err ? errorText(err) : null }));
+        connection.onreconnecting((err) => {
+          joined.delete(name);
+          send("reconnecting", { reason: err ? errorText(err) : null });
+        });
         connection.onreconnected(() => {
-          if (allConnected()) send("live", {});
+          // A reconnect is a new connection with no groups, so it asks to join again before it is called live.
+          join(name, connection).then(
+            () => {
+              if (ready()) send("live", {});
+            },
+            (err: unknown) => void finish({ event: "off", data: { reason: joinRefusal(err) } }),
+          );
         });
         connection.onclose((err) => {
           // Reached after the retry policy gave up on something it can retry, or the hub closed cleanly (as GeekAPI does when
@@ -118,7 +138,6 @@ export async function GET(request: NextRequest) {
 
       try {
         await Promise.all(hubs.map(({ connection }) => connection.start()));
-        send("live", {});
       } catch (err) {
         const decision = retryDecision(0, err instanceof Error ? err : new Error(errorText(err)));
         await finish(
@@ -126,7 +145,17 @@ export async function GET(request: NextRequest) {
             ? { event: "off", data: { reason: decision.reason } }
             : { event: "reconnecting", data: { reason: errorText(err) } },
         );
+        return;
       }
+      try {
+        await Promise.all(hubs.map(({ name, connection }) => join(name, connection)));
+      } catch (err) {
+        // GeekAPI refused to join this person to their workspace's runs (no workspace, or a sign-in without the scope).
+        // Trying again cannot change that, so the stream stops with GeekAPI's reason instead of reopening every few seconds.
+        await finish({ event: "off", data: { reason: joinRefusal(err) } });
+        return;
+      }
+      if (ready()) send("live", {});
     },
     cancel() {
       cancelled = true;

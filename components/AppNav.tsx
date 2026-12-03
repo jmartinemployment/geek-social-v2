@@ -5,8 +5,8 @@ import { usePathname } from "next/navigation";
 
 /** The app's sections. The current one is marked for the eye and for a screen reader. */
 export const APP_SECTIONS = [
-  { href: "/repurpose", label: "Runs", matches: (path: string) => path === "/repurpose" || /^\/repurpose\/(?!new)/.test(path) },
-  { href: "/repurpose/new", label: "New run", matches: (path: string) => path.startsWith("/repurpose/new") },
+  { href: "/runs", label: "Runs", matches: (path: string) => path === "/runs" || /^\/runs\/(?!new)/.test(path) },
+  { href: "/runs/new", label: "New run", matches: (path: string) => path.startsWith("/runs/new") },
   { href: "/planner", label: "Planner", matches: (path: string) => path.startsWith("/planner") },
   { href: "/uploads", label: "Uploads", matches: (path: string) => path.startsWith("/uploads") },
   { href: "/ctas", label: "CTA library", matches: (path: string) => path.startsWith("/ctas") },

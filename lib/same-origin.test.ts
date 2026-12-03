@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isSameOriginWrite } from "@/lib/same-origin";
 
-const APP = "https://geek-social-v2.geekatyourspot.com";
+const APP = "https://geek-social.geekatyourspot.com";
 const request = (method: string, headers: Record<string, string>) => new Request(`${APP}/api/auth/logout`, { method, headers });
 
 test("reads are not checked", () => {

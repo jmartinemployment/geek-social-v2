@@ -6,7 +6,7 @@ import { Time } from "@/components/Time";
 import { useToast } from "@/components/Toaster";
 import { Badge, ErrorNote, buttonClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
-import type { MediaItem } from "@/lib/repurposing/types";
+import type { MediaItem } from "@/lib/geekapi/runs/types";
 
 /** One file: what it is, how big, when it arrived and when it goes; deleted after a second click. */
 export function MediaRow({ item }: { item: MediaItem }) {

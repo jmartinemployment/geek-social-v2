@@ -7,9 +7,9 @@ import { FusesPlugin } from "@electron-forge/plugin-fuses";
 import { build } from "vite";
 
 const here = import.meta.dirname;
-const NAME = "Geek-Social-v2 Uploader";
+const NAME = "Geek-Social-v2";
 /** Without an ending: the Mac build takes the .icns and the Windows build the .ico beside it. */
-const ICON = join(here, "icon", "Geek-Social-v2-Uploader");
+const ICON = join(here, "icon", "Geek-Social-v2");
 
 /**
  * The certificate the Mac app is signed with, by its name in Keychain Access. With none named the app is signed for this build
@@ -23,16 +23,14 @@ const KEPT = [/^\/dist(\/|$)/, /^\/package\.json$/];
 export default {
   packagerConfig: {
     name: NAME,
-    executableName: "geek-social-v2-uploader",
-    appBundleId: "com.geekatyourspot.geeksocialv2.uploader",
+    executableName: "geek-social-v2",
+    appBundleId: "com.geekatyourspot.geeksocialv2",
     appCategoryType: "public.app-category.business",
     appCopyright: "Copyright (C) 2026 Geek @ Your Spot",
     icon: ICON,
     asar: true,
     // Everything the app runs is built into dist, so nothing else is packaged.
     ignore: (path) => path !== "" && !KEPT.some((kept) => kept.test(path)),
-    // The web app's Uploads page opens the uploader with this link. On a Mac this registers it; on Windows the installer does.
-    protocols: [{ name: NAME, schemes: ["geek-social-v2-uploader"] }],
     osxSign: { identity, identityValidation: identity !== "-", optionsForFile: () => ({ hardenedRuntime: false, timestamp: "none" }) },
     extendInfo: {
       NSAppTransportSecurity: { NSAllowsArbitraryLoads: false },
@@ -43,12 +41,12 @@ export default {
     new MakerZIP({}, ["darwin"]),
     new MakerDMG({ name: NAME, icon: `${ICON}.icns`, format: "ULFO" }, ["darwin"]),
     // Squirrel's package id may not hold spaces or dashes, so it has its own name; people see NAME.
-    new MakerSquirrel({ name: "GeekSocialV2Uploader", title: NAME, authors: "Geek @ Your Spot", description: "Uploads a video to Geek-Social-v2.", setupExe: `${NAME} Setup.exe`, setupIcon: `${ICON}.ico` }, ["win32"]),
+    new MakerSquirrel({ name: "GeekSocialV2", title: NAME, authors: "Geek @ Your Spot", description: "Geek-Social-v2, with uploading from this computer.", setupExe: `${NAME} Setup.exe`, setupIcon: `${ICON}.ico` }, ["win32"]),
   ],
   hooks: {
     // The app is built before every package, so `electron-forge make` on its own packages what is in src now.
     prePackage: async () => {
-      for (const config of ["vite.main.config.ts", "vite.preload.config.ts", "vite.screen.config.ts"]) await build({ configFile: join(here, config) });
+      for (const config of ["vite.main.config.ts", "vite.preload.config.ts"]) await build({ configFile: join(here, config) });
     },
   },
   plugins: [

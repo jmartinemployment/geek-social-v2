@@ -2,48 +2,58 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { scheduleHeldPost, unscheduleHeldPost } from "@/app/(app)/planner/actions";
+import { deletePost, schedulePost } from "@/app/(app)/planner/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
 import { accessEndsAt, instantOf, isPublishable, isReel, isYouTubeShort, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
-import type { HeldPost, ScheduleRequest, SocialAccount, YouTubeSettings } from "@/lib/repurposing/types";
-import { accountPlatformWords, platformWords } from "@/lib/words";
+import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import type { Post, ScheduleRequest, SocialAccount, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import { UNDER_WAY_POST_STATUSES, accountPlatformWords, platformWords, postStatusWords } from "@/lib/words";
 
 /** Whether posts can be scheduled now: the workspace's accounts, or why there are none to offer. */
 export type Scheduling = { ok: true; accounts: SocialAccount[] } | { ok: false; reason: string };
 
 type Answer = boolean | null;
 
+const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status);
+
 /**
- * A post's place in publishing: when a scheduled post goes out and through which account, that it is being sent, where a
- * published post is, and the form that schedules a draft, moves a scheduled post or schedules a failed one again. An article
- * and a script are never published from here.
+ * One post of a draft: when a scheduled post goes out and through which account (and unscheduling it, which deletes the post
+ * and keeps the draft), that it is being sent, where a published post is, or why a post failed (and removing that record).
  */
-export function ScheduleControls({ post, scheduling }: { post: HeldPost; scheduling: Scheduling }) {
-  const [open, setOpen] = useState(false);
+export function PostLine({ post, scheduling }: { post: Post; scheduling: Scheduling }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
   const toast = useToast();
-  if (!isPublishable(post.postType)) return null;
-
-  const account = scheduling.ok ? scheduling.accounts.find((a) => a.id === post.accountId) : undefined;
+  const account = scheduling.ok && post.accountId ? scheduling.accounts.find((a) => a.id === post.accountId) : undefined;
   const through = account ? account.displayName : "an account no longer connected";
 
-  const unschedule = () =>
+  const remove = (done: string) =>
     run(async () => {
       setProblem(null);
-      const answer = await unscheduleHeldPost(post.id);
-      if (answer.ok) toast.success("Moved back to the drafts.");
+      const answer = await deletePost(post.id);
+      if (answer.ok) toast.success(done);
       else setProblem(answer.error);
     });
 
-  if (post.status === "publishing") {
-    return <p className="text-sm text-muted-foreground">Being sent through {through} now.</p>;
-  }
-  if (post.status === "published") {
+  let line: React.ReactNode;
+  if (post.status === "scheduled") {
+    line = (
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm">
+          Goes out <Time value={post.scheduledFor} /> through {through}.
+        </p>
+        <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => remove("Unscheduled. The draft stays.")}>
+          {busy ? "Unscheduling…" : "Unschedule"}
+        </button>
+      </div>
+    );
+  } else if (post.status === "publishing") {
+    line = <p className="text-sm text-muted-foreground">Being sent through {through} now.</p>;
+  } else if (post.status === "published") {
     const address = publishedAddress(post.platform, post.platformPostId);
-    return (
+    line = (
       <p className="text-sm text-green-800">
         Published <Time value={post.publishedAt} /> through {through}.{" "}
         {address ? (
@@ -53,60 +63,84 @@ export function ScheduleControls({ post, scheduling }: { post: HeldPost; schedul
         ) : null}
       </p>
     );
+  } else if (post.status === "failed") {
+    line = (
+      <div className="space-y-2">
+        <p className="text-sm">
+          Failed. It was due <Time value={post.scheduledFor} /> through {through}.
+        </p>
+        <ErrorNote message={post.errorMessage ?? "GeekAPI recorded no reason."} />
+        <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => remove("Removed the failed post. The draft stays.")}>
+          {busy ? "Removing…" : "Remove"}
+        </button>
+      </div>
+    );
+  } else {
+    line = (
+      <p className="text-sm">
+        {postStatusWords(post.status)}, due <Time value={post.scheduledFor} /> through {through}.
+      </p>
+    );
   }
 
-  const label = post.status === "scheduled" ? "Change" : post.status === "failed" ? "Schedule again" : "Schedule";
   return (
-    <div className="space-y-2">
-      {post.status === "scheduled" ? (
-        <p className="text-sm">
-          Goes out <Time value={post.scheduledFor} /> through {through}.
-        </p>
-      ) : null}
-      {!scheduling.ok ? (
-        <p className="text-xs text-muted-foreground">{scheduling.reason}</p>
-      ) : open ? (
-        <ScheduleForm post={post} accounts={scheduling.accounts} onDone={() => setOpen(false)} />
-      ) : (
-        <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass.primary} onClick={() => setOpen(true)}>
-            {label}
-          </button>
-          {post.status === "scheduled" ? (
-            <button type="button" className={buttonClass.secondary} disabled={busy} onClick={unschedule}>
-              {busy ? "Unscheduling…" : "Unschedule"}
-            </button>
-          ) : null}
-        </div>
-      )}
+    <li className="space-y-2 border-t border-border pt-2 first:border-t-0 first:pt-0">
+      {line}
       {problem ? <ErrorNote message={problem} /> : null}
-    </div>
+    </li>
   );
 }
 
-function ScheduleForm({ post, accounts, onDone }: { post: HeldPost; accounts: SocialAccount[]; onDone: () => void }) {
+/**
+ * Scheduling a draft: the button that opens the form, or why it cannot be scheduled now. A draft may be scheduled through
+ * several accounts, and again after a post of it failed or was unscheduled. An article and a script are never published
+ * from here.
+ */
+export function ScheduleDraft({ draft, posts, scheduling }: { draft: AgentRunDraft; posts: Post[]; scheduling: Scheduling }) {
+  const [open, setOpen] = useState(false);
+  if (!isPublishable(draft.postType)) return null;
+  if (!scheduling.ok) return <p className="text-xs text-muted-foreground">{scheduling.reason}</p>;
+  if (open) return <ScheduleForm draft={draft} posts={posts} accounts={scheduling.accounts} onDone={() => setOpen(false)} />;
+  return (
+    <button type="button" className={buttonClass.primary} onClick={() => setOpen(true)}>
+      {posts.length === 0 ? "Schedule" : "Schedule again"}
+    </button>
+  );
+}
+
+function ScheduleForm({ draft, posts, accounts, onDone }: { draft: AgentRunDraft; posts: Post[]; accounts: SocialAccount[]; onDone: () => void }) {
   const toast = useToast();
-  const candidates = accounts.filter((a) => networkOf(a.platform) === post.platform);
-  const usable = candidates.filter((a) => a.status === "connected");
-  const [accountId, setAccountId] = useState(post.accountId && usable.some((a) => a.id === post.accountId) ? post.accountId : (usable[0]?.id ?? ""));
+  const candidates = accounts.filter((a) => networkOf(a.platform) === draft.platform);
+  const connected = candidates.filter((a) => a.status === "connected");
+  // A draft has one post under way per account; GeekAPI refuses a second, so such an account is not offered.
+  const taken = new Set(posts.filter(isUnderWay).map((post) => post.accountId));
+  const usable = connected.filter((a) => !taken.has(a.id));
+  const [accountId, setAccountId] = useState(usable[0]?.id ?? "");
   const [local, setLocal] = useState("");
   const [privacy, setPrivacy] = useState<YouTubeSettings["privacy"] | "">("");
   const [madeForKids, setMadeForKids] = useState<Answer>(null);
   const [alteredContent, setAlteredContent] = useState<Answer>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
-  const youTube = isYouTubeShort(post.postType, post.platform);
+  const youTube = isYouTubeShort(draft.postType, draft.platform);
 
   if (usable.length === 0) {
     return (
-      <p className="text-sm">
-        {candidates.length === 0
-          ? `No ${platformWords(post.platform)} account is connected. `
-          : `Every ${platformWords(post.platform)} account must be connected again. `}
-        <Link href="/accounts" className="font-semibold text-brand-ocean-blue hover:underline">
-          Accounts
-        </Link>
-      </p>
+      <div className="space-y-2">
+        <p className="text-sm">
+          {candidates.length === 0
+            ? `No ${platformWords(draft.platform)} account is connected. `
+            : connected.length === 0
+              ? `Every ${platformWords(draft.platform)} account must be connected again. `
+              : `This draft is already scheduled through every connected ${platformWords(draft.platform)} account. `}
+          <Link href="/accounts" className="font-semibold text-brand-ocean-blue hover:underline">
+            Accounts
+          </Link>
+        </p>
+        <button type="button" className={buttonClass.secondary} onClick={onDone}>
+          Close
+        </button>
+      </div>
     );
   }
 
@@ -115,12 +149,12 @@ function ScheduleForm({ post, accounts, onDone }: { post: HeldPost; accounts: So
       setProblem(null);
       const chosen = usable.find((a) => a.id === accountId);
       if (!chosen) return setProblem("Choose the account to send it through.");
-      const timeProblem = scheduleProblem(local, Date.now(), { reel: isReel(post.postType, post.platform), accessEndsAt: accessEndsAt(chosen) });
+      const timeProblem = scheduleProblem(local, Date.now(), { reel: isReel(draft.postType, draft.platform), accessEndsAt: accessEndsAt(chosen) });
       if (timeProblem) return setProblem(timeProblem);
       const at = instantOf(local);
       if (!at) return setProblem("Choose a date and a time.");
 
-      const request: ScheduleRequest = { accountId, scheduledFor: at.toISOString() };
+      const request: ScheduleRequest = { draftId: draft.id, accountId, scheduledFor: at.toISOString() };
       if (youTube) {
         if (privacy === "") return setProblem("Say who can watch the video on YouTube.");
         if (madeForKids === null) return setProblem("Say whether the video is made for kids.");
@@ -128,19 +162,19 @@ function ScheduleForm({ post, accounts, onDone }: { post: HeldPost; accounts: So
         request.youTube = { privacy, madeForKids, alteredContent };
       }
 
-      const answer = await scheduleHeldPost(post.id, request);
+      const answer = await schedulePost(request);
       if (!answer.ok) return setProblem(answer.error);
-      toast.success("Scheduled.");
+      toast.success("Scheduled. The post keeps the draft's words as they are now.");
       onDone();
     });
 
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
       <div className="space-y-1">
-        <label htmlFor={`account-${post.id}`} className={labelClass}>
+        <label htmlFor={`account-${draft.id}`} className={labelClass}>
           Account
         </label>
-        <select id={`account-${post.id}`} className={fieldClass} value={accountId} onChange={(event) => setAccountId(event.target.value)}>
+        <select id={`account-${draft.id}`} className={fieldClass} value={accountId} onChange={(event) => setAccountId(event.target.value)}>
           {usable.map((a) => (
             <option key={a.id} value={a.id}>
               {a.displayName} ({accountPlatformWords(a.platform)})
@@ -149,11 +183,11 @@ function ScheduleForm({ post, accounts, onDone }: { post: HeldPost; accounts: So
         </select>
       </div>
       <div className="space-y-1">
-        <label htmlFor={`time-${post.id}`} className={labelClass}>
+        <label htmlFor={`time-${draft.id}`} className={labelClass}>
           When, in your time zone
         </label>
-        <input id={`time-${post.id}`} type="datetime-local" className={fieldClass} value={local} onChange={(event) => setLocal(event.target.value)} />
-        {isReel(post.postType, post.platform) ? (
+        <input id={`time-${draft.id}`} type="datetime-local" className={fieldClass} value={local} onChange={(event) => setLocal(event.target.value)} />
+        {isReel(draft.postType, draft.platform) ? (
           <p className="text-xs text-muted-foreground">At least 30 minutes ahead: Meta prepares a Reel half an hour before it goes out.</p>
         ) : null}
       </div>
@@ -162,7 +196,7 @@ function ScheduleForm({ post, accounts, onDone }: { post: HeldPost; accounts: So
         <>
           <Choices
             legend="Who can watch it on YouTube"
-            name={`privacy-${post.id}`}
+            name={`privacy-${draft.id}`}
             value={privacy}
             options={[
               ["public", "Everyone"],
@@ -171,10 +205,10 @@ function ScheduleForm({ post, accounts, onDone }: { post: HeldPost; accounts: So
             ]}
             onChange={(value) => setPrivacy(value as YouTubeSettings["privacy"])}
           />
-          <YesNo legend="Is it made for kids?" name={`kids-${post.id}`} value={madeForKids} onChange={setMadeForKids} />
+          <YesNo legend="Is it made for kids?" name={`kids-${draft.id}`} value={madeForKids} onChange={setMadeForKids} />
           <YesNo
             legend="Does it have altered or synthetic content that looks real?"
-            name={`altered-${post.id}`}
+            name={`altered-${draft.id}`}
             value={alteredContent}
             onChange={setAlteredContent}
           />

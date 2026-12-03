@@ -6,7 +6,7 @@ import type { HubMessageName } from "@/lib/live-protocol";
 
 /**
  * The one live connection: a Server-Sent Events stream from this app's own server, which holds the SignalR connections to
- * GeekAPI's hubs (/hubs/repurpose and /hubs/publishing) with the person's token. The browser never holds that token.
+ * GeekAPI's hubs (/hubs/workflow-realtime and /hubs/publishing) with the person's token. The browser never holds that token.
  *
  * Messages carry ids and states only. A page that hears one reads the item again. Nothing on these screens polls on a
  * timer; when the connection is down the screen says so, and "resync" fires on the first connect and after a real drop, so

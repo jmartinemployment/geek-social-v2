@@ -5,12 +5,12 @@ import { useLiveEvent } from "@/components/LiveProvider";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, type BadgeTone } from "@/components/ui";
 import { errorText } from "@/lib/errors";
-import type { WorkflowProgressMessage } from "@/lib/live-protocol";
-import { readStored, toolCallsSchema, verdictSchema, type Read, type StoredVerdict } from "@/lib/repurposing/outputs";
-import type { StepLog } from "@/lib/repurposing/types";
-import { agentWords, stepLogStatusWords, stepWords, toolOutcomeWords } from "@/lib/words";
+import type { AgentRunUpdatedMessage } from "@/lib/live-protocol";
+import { readStored, toolCallsSchema, verdictSchema, type Read, type StoredVerdict } from "@/lib/geekapi/runs/outputs";
+import type { AgentRunStep } from "@/lib/geekapi/runs/types";
+import { agentWords, stepStatusWords, stepWords, toolOutcomeWords } from "@/lib/words";
 
-/** GeekAPI's largest page of step logs; a full page means there may be more. */
+/** GeekAPI's largest page of steps; a full page means there may be more. */
 const PAGE = 200;
 
 const STATUS_TONE: Record<string, BadgeTone> = { started: "busy", succeeded: "good", failed: "bad" };
@@ -21,8 +21,8 @@ const STATUS_TONE: Record<string, BadgeTone> = { started: "busy", succeeded: "go
  * keeps its number when it finishes, so the read starts before the earliest log still running, and that log is replaced
  * by its finished copy.
  */
-export function Timeline({ workflowId, initial }: { workflowId: string; initial: StepLog[] }) {
-  const [logs, setLogs] = useState<StepLog[]>(() => merged([], initial));
+export function Timeline({ runId, initial }: { runId: string; initial: AgentRunStep[] }) {
+  const [logs, setLogs] = useState<AgentRunStep[]>(() => merged([], initial));
   const [problem, setProblem] = useState<string | null>(null);
   const held = useRef(logs);
   const running = useRef(false);
@@ -44,7 +44,7 @@ export function Timeline({ workflowId, initial }: { workflowId: string; initial:
       do {
         queued.current = false;
         const after = readFrom(held.current);
-        const response = await fetch(`/api/runs/${encodeURIComponent(workflowId)}/step-logs${after === null ? "" : `?after=${after}`}`, {
+        const response = await fetch(`/api/runs/${encodeURIComponent(runId)}/steps${after === null ? "" : `?after=${after}`}`, {
           cache: "no-store",
         });
         const text = await response.text();
@@ -52,7 +52,7 @@ export function Timeline({ workflowId, initial }: { workflowId: string; initial:
           setProblem(`The timeline could not catch up: ${refusalText(text, response.status)}`);
           return;
         }
-        const fresh = JSON.parse(text) as StepLog[];
+        const fresh = JSON.parse(text) as AgentRunStep[];
         held.current = merged(held.current, fresh);
         setLogs(held.current);
         setProblem(null);
@@ -65,8 +65,8 @@ export function Timeline({ workflowId, initial }: { workflowId: string; initial:
     }
   }
 
-  useLiveEvent("WorkflowProgressUpdated", (body) => {
-    if ((body as Partial<WorkflowProgressMessage> | null)?.workflowId === workflowId) void catchUp();
+  useLiveEvent("AgentRunUpdated", (body) => {
+    if ((body as Partial<AgentRunUpdatedMessage> | null)?.runId === runId) void catchUp();
   });
   useLiveEvent("resync", () => void catchUp());
 
@@ -86,7 +86,7 @@ export function Timeline({ workflowId, initial }: { workflowId: string; initial:
 }
 
 /** Where the next read starts: before the earliest log still running, or after the last one held. */
-export function readFrom(logs: StepLog[]): number | null {
+export function readFrom(logs: AgentRunStep[]): number | null {
   if (logs.length === 0) return null;
   const running = logs.filter((log) => log.status === "started").map((log) => log.seq);
   if (running.length > 0) return Math.min(...running) - 1;
@@ -94,7 +94,7 @@ export function readFrom(logs: StepLog[]): number | null {
 }
 
 /** The held logs with `fresh` folded in: a log read again replaces its older copy. In order of their numbers. */
-export function merged(held: StepLog[], fresh: StepLog[]): StepLog[] {
+export function merged(held: AgentRunStep[], fresh: AgentRunStep[]): AgentRunStep[] {
   const bySeq = new Map(held.map((log) => [log.seq, log]));
   for (const log of fresh) bySeq.set(log.seq, log);
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
@@ -110,7 +110,7 @@ function refusalText(text: string, status: number): string {
   return `the app answered ${status}`;
 }
 
-function LogCard({ log }: { log: StepLog }) {
+function LogCard({ log }: { log: AgentRunStep }) {
   const tools = readStored(toolCallsSchema, log.toolCalls, "Its tool calls");
   const verdict = log.agentName === "channel_qa_judge" ? readStored(verdictSchema, log.outputPayload, "The verdict") : null;
   const tokens = (log.promptTokens ?? 0) + (log.completionTokens ?? 0);
@@ -121,7 +121,7 @@ function LogCard({ log }: { log: StepLog }) {
         <span className="font-mono text-xs text-muted-foreground">#{log.seq}</span>
         <h3 className="font-semibold text-brand-maastricht-blue">{agentWords(log.agentName)}</h3>
         {log.attemptNumber > 1 ? <Badge tone="warn">Revision {log.attemptNumber - 1}</Badge> : null}
-        <Badge tone={STATUS_TONE[log.status] ?? "neutral"}>{stepLogStatusWords(log.status)}</Badge>
+        <Badge tone={STATUS_TONE[log.status] ?? "neutral"}>{stepStatusWords(log.status)}</Badge>
         <span className="text-xs text-muted-foreground">{stepWords(log.step)}</span>
         <span className="ml-auto text-xs text-muted-foreground">
           <Time value={log.startedAt} />

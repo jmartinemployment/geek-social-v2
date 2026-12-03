@@ -61,7 +61,7 @@ test("a transaction cookie can never be read as a session", async () => {
     state: "s",
     nonce: "n",
     flow: "login",
-    returnTo: "/repurpose",
+    returnTo: "/runs",
   });
   const sealed = written.get(TRANSACTION_COOKIE)!;
   const warn = mock.method(console, "warn", () => {});

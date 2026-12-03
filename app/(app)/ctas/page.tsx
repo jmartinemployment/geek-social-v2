@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { CtaRow, NewCtaForm } from "@/app/(app)/ctas/CtaForms";
 import { Notice, PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
-import { outcome, renderApi, requireTenant } from "@/lib/repurposing/server";
+import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
 export const metadata: Metadata = { title: "CTA library" };
 
@@ -29,8 +29,8 @@ export default function Ctas() {
 }
 
 async function CtaList() {
-  const tenant = await requireTenant();
-  if (!tenant.ok) return <ReadFailed what="Your workspace" error={tenant.error} />;
+  const workspace = await requireWorkspace();
+  if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
   const ctas = await outcome(() => renderApi.ctas());
   if (!ctas.ok) return <ReadFailed what="Your CTAs" error={ctas.error} />;
   if (ctas.value.length === 0) {

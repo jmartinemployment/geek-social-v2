@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
 import { CONNECT_WORDS, isAccountPlatform } from "@/lib/accounts";
 import { verifySession } from "@/lib/dal";
-import { act, actionApi, type ActionResult } from "@/lib/repurposing/server";
+import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import { clearConnectResult, readConnectResult, writeConnectResult } from "@/lib/server/connect-result";
 
 /**
@@ -71,15 +71,16 @@ export async function dismissConnectResult(): Promise<void> {
 }
 
 /**
- * Disconnects an account. Its scheduled posts go back to draft, and where the platform has a way (Google) its access is
- * withdrawn; the answer says both.
+ * Disconnects an account. Its scheduled posts are deleted and their drafts stay, and where the platform has a way (Google)
+ * its access is withdrawn; the answer says both.
  */
 export async function disconnectAccount(accountId: string): Promise<ActionResult> {
   await verifySession();
   const result = await act(async () => {
     const outcome = await actionApi.disconnectAccount(accountId);
-    const moved = outcome.unscheduledPostIds.length;
-    const posts = moved === 0 ? "" : ` ${moved === 1 ? "1 scheduled post went" : `${moved} scheduled posts went`} back to draft.`;
+    const removed = outcome.removedPostIds.length;
+    const posts =
+      removed === 0 ? "" : ` ${removed === 1 ? "1 scheduled post was" : `${removed} scheduled posts were`} unscheduled; the drafts stay.`;
     const access =
       outcome.accessRevoked === true
         ? " Its access was withdrawn at the platform."

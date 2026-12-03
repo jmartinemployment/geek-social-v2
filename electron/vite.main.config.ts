@@ -3,7 +3,7 @@ import { defineConfig } from "vite";
 
 const external = ["electron", ...builtinModules, /^node:/];
 
-/** The main process, with openid-client and zod built into it, so the app carries no node_modules. */
+/** The main process, with zod built into it, so the app carries no node_modules. */
 export default defineConfig({
   root: import.meta.dirname,
   resolve: { conditions: ["node"] },

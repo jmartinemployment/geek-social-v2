@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentWords, pageTypeWords, stepWords, workflowStatusWords } from "@/lib/words";
+import { agentWords, pageTypeWords, stepWords, runStatusWords } from "@/lib/words";
 
 test("a known code has its words", () => {
-  assert.equal(workflowStatusWords("waiting_for_vps"), "Waiting for the media server");
+  assert.equal(runStatusWords("waiting_for_vps"), "Waiting for the media server");
   assert.equal(agentWords("channel_qa_judge"), "Judge");
   assert.equal(stepWords("planner_insertion"), "Adding drafts to the planner");
 });

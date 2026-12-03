@@ -4,7 +4,7 @@ import { Transform, type Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { exactBytes, sizeWords, waitWords } from "../shared/words.ts";
-import { codeOf } from "./json-file.ts";
+import { codeOf } from "./errors.ts";
 import { MEDIA_UPLOAD, isMediaUpload } from "./settings.ts";
 
 /** How long the media server may take to say "go ahead" after the headers, before anything is sent. */
@@ -205,7 +205,7 @@ function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    // A body that is not JSON is no answer the uploader reads; the status alone is said.
+    // A body that is not JSON is no answer the app reads; the status alone is said.
     return null;
   }
 }

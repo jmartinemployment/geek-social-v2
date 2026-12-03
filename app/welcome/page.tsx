@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ReadFailed, Skeleton } from "@/components/ui";
 import { ApiError } from "@/lib/api-error";
 import { verifySession } from "@/lib/dal";
-import { renderApi } from "@/lib/repurposing/server";
+import { renderApi } from "@/lib/geekapi/server";
 import { WorkspaceForm } from "@/app/welcome/WorkspaceForm";
 
 export const metadata: Metadata = { title: "Welcome" };
@@ -29,7 +29,7 @@ export default function Welcome() {
 async function WelcomeBody() {
   const person = await verifySession();
   try {
-    await renderApi.tenant();
+    await renderApi.workspace();
   } catch (err) {
     if (err instanceof ApiError && err.code === "not_found") {
       return <WorkspaceForm suggestedName={person.name ?? person.email ?? ""} />;
@@ -37,5 +37,5 @@ async function WelcomeBody() {
     if (err instanceof ApiError) return <ReadFailed what="Your workspace" error={err} />;
     throw err;
   }
-  redirect("/repurpose");
+  redirect("/runs");
 }

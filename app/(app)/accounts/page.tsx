@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AccountRow, ConnectButton, ConnectResultPanel, type WaitingChoice } from "@/app/(app)/accounts/AccountsParts";
+import { RefreshOnReturn } from "@/components/RefreshOnReturn";
 import { Notice, PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
 import { ACCOUNT_PLATFORMS, CONNECT_WORDS } from "@/lib/accounts";
-import { outcome, renderApi, requireTenant } from "@/lib/repurposing/server";
+import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { connectResultForPage, readConnectResult } from "@/lib/server/connect-result";
 import { accountPlatformWords } from "@/lib/words";
 
@@ -17,6 +18,7 @@ export default function Accounts() {
       title="Accounts"
       intro="The accounts your posts go out through. You sign in on each platform's own page; GeekAPI keeps its access encrypted and this app never sees it."
     >
+      <RefreshOnReturn />
       <Suspense fallback={<Skeleton lines={6} />}>
         <Board />
       </Suspense>
@@ -25,8 +27,8 @@ export default function Accounts() {
 }
 
 async function Board() {
-  const tenant = await requireTenant();
-  if (!tenant.ok) return <ReadFailed what="Your workspace" error={tenant.error} />;
+  const workspace = await requireWorkspace();
+  if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
 
   const stored = readConnectResult(await cookies());
   const choiceId = stored.kind === "result" ? stored.result.choice?.id : undefined;

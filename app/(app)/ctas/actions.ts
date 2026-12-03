@@ -1,8 +1,8 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { act, actionApi, type ActionResult } from "@/lib/repurposing/server";
-import type { CtaInput } from "@/lib/repurposing/types";
+import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
+import type { CtaInput } from "@/lib/geekapi/runs/types";
 
 /** The form's fields as GeekAPI's CTA. GeekAPI checks the lengths and that the address is an absolute https one. */
 function ctaFrom(form: FormData): CtaInput | string {

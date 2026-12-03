@@ -77,7 +77,7 @@ export const oauthConfig = {
   /** A public page, so signing out does not bounce straight back into a sign-in prompt. */
   postLogoutRedirectUri: `${redirectUri.origin}/signed-out`,
   /**
-   * geek-social-v2.manage is what every api/repurposing route and the repurpose hub check for: GeekOAuth is shared across
+   * geek-social-v2.manage is what GeekAPI's routes and hubs check for this app: GeekOAuth is shared across
    * Geek apps, so a valid token proves only that someone signed in somewhere. The client is granted nothing else beyond
    * signing in, so no other scope is asked for.
    */
@@ -90,9 +90,9 @@ export const oauthConfig = {
 
 export const apiConfig = {
   baseUrl: env.GEEK_API_URL,
-  /** GeekAPI's hubs the live bridge holds: a run's progress and stored media, and Publishing's posts. */
+  /** GeekAPI's hubs the live bridge holds: Content Creator's runs, drafts and stored media, and Publishing's posts. */
   hubUrls: {
-    repurpose: `${env.GEEK_API_URL}/hubs/repurpose`,
+    agentRuns: `${env.GEEK_API_URL}/hubs/workflow-realtime`,
     publishing: `${env.GEEK_API_URL}/hubs/publishing`,
   },
 } as const;

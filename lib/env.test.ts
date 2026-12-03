@@ -6,7 +6,7 @@ import { parseEnvironment } from "@/lib/env";
 const valid = {
   OAUTH_ISSUER_URL: "https://auth.geekatyourspot.com/",
   OAUTH_CLIENT_ID: "geek-social-v2",
-  OAUTH_REDIRECT_URI: "https://geek-social-v2.geekatyourspot.com/api/auth/callback",
+  OAUTH_REDIRECT_URI: "https://geek-social.geekatyourspot.com/api/auth/callback",
   SESSION_SECRET: "x".repeat(32),
   GEEK_API_URL: "https://api.geekatyourspot.com",
 };
@@ -31,7 +31,7 @@ test("http is accepted only for the machine's own loopback", () => {
 });
 
 test("the callback must be this app's /api/auth/callback", () => {
-  assert.throws(() => parseEnvironment({ ...valid, OAUTH_REDIRECT_URI: "https://geek-social-v2.geekatyourspot.com/callback" }), /OAUTH_REDIRECT_URI/);
+  assert.throws(() => parseEnvironment({ ...valid, OAUTH_REDIRECT_URI: "https://geek-social.geekatyourspot.com/callback" }), /OAUTH_REDIRECT_URI/);
 });
 
 test("every wrong variable is named at once, and no value is printed", () => {

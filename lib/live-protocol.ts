@@ -13,24 +13,39 @@ export const LIVE_STREAM_PATH = "/api/live";
 export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
 
 /**
- * Each hub's messages, forwarded unchanged; each carries ids and states only. /hubs/repurpose sends a run's progress and the
- * media the server stored (RepurposeProgressNotifier); /hubs/publishing sends every change to a post (PublishingNotifier).
+ * Each hub's messages, forwarded unchanged; each carries ids and states only. /hubs/workflow-realtime sends Content Creator's
+ * run progress, the media the server stored and every change to a draft (AgentRunNotifier); /hubs/publishing sends every
+ * change to a post (PublishingNotifier).
  */
 export const HUBS = {
-  repurpose: ["WorkflowProgressUpdated", "MediaStored"],
+  agentRuns: ["AgentRunUpdated", "MediaStored", "DraftUpdated", "DraftRemoved"],
   publishing: ["PostUpdated", "PostRemoved"],
 } as const;
 export type HubName = keyof typeof HUBS;
 export const HUB_NAMES = Object.keys(HUBS) as HubName[];
 
-export const HUB_MESSAGES = [...HUBS.repurpose, ...HUBS.publishing] as const;
+/**
+ * The hub method a connection calls before it hears anything, on every connect and every reconnect (a reconnect is a new
+ * connection, with no groups). /hubs/workflow-realtime also serves Content Creator's own jobs, so a connection joins its
+ * workspace's runs by asking; GeekAPI finds the workspace from the token and refuses a caller without one. /hubs/publishing
+ * joins the caller's workspace by itself.
+ */
+export const HUB_JOINS: Partial<Record<HubName, string>> = { agentRuns: "JoinAgentRuns" };
+
+export const HUB_MESSAGES = [...HUBS.agentRuns, ...HUBS.publishing] as const;
 export type HubMessageName = (typeof HUB_MESSAGES)[number];
 
-export interface WorkflowProgressMessage {
-  workflowId: string;
+export interface AgentRunUpdatedMessage {
+  runId: string;
   status: string;
   currentStep: string;
-  stepLogSeq: number | null;
+  stepSeq: number | null;
+}
+export interface DraftUpdatedMessage {
+  draftId: string;
+}
+export interface DraftRemovedMessage {
+  draftId: string;
 }
 export interface PostUpdatedMessage {
   postId: string;

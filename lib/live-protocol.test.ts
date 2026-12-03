@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HUB_MESSAGES, formatEvent, readReason } from "@/lib/live-protocol";
+import { HUB_JOINS, HUB_MESSAGES, HUB_NAMES, formatEvent, readReason } from "@/lib/live-protocol";
 
-test("the hub's messages are the ones GeekAPI's RepurposeProgressNotifier sends", () => {
-  assert.deepEqual([...HUB_MESSAGES], ["WorkflowProgressUpdated", "MediaStored", "PostUpdated", "PostRemoved"]);
+test("the hubs' messages are the ones GeekAPI's AgentRunNotifier and PublishingNotifier send", () => {
+  assert.deepEqual(
+    [...HUB_MESSAGES],
+    ["AgentRunUpdated", "MediaStored", "DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"],
+  );
+});
+
+test("the runs' hub is joined by asking for the caller's own workspace, and Publishing's joins by itself", () => {
+  assert.deepEqual([...HUB_NAMES], ["agentRuns", "publishing"]);
+  assert.deepEqual(HUB_JOINS, { agentRuns: "JoinAgentRuns" });
 });
 
 test("an event is one data line, whatever its text holds", () => {

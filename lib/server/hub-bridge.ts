@@ -49,6 +49,20 @@ export function httpStatusOf(reason: Error | undefined): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
+/**
+ * Why GeekAPI refused a hub join, in its own words. A HubException's text reaches the client after SignalR's preamble
+ * ("An unexpected error occurred invoking 'JoinAgentRuns' on the server. HubException: …"), which is dropped; a method
+ * whose policy the sign-in fails is said plainly.
+ */
+export function joinRefusal(err: unknown): string {
+  const text = errorText(err);
+  if (/because user is unauthorized/i.test(text)) {
+    return "Your sign-in does not carry the permission to follow your runs live. Sign out and back in; if this stays, the account needs the geek-social-v2.manage scope granted in GeekOAuth.";
+  }
+  const said = /HubException: ([\s\S]+)$/.exec(text);
+  return said ? said[1].trim() : `GeekAPI refused to follow your runs live: ${text}`;
+}
+
 export interface BridgeHandlers {
   /** An attempt failed and another is coming; `reason` is why this one failed. */
   onAttemptFailed: (reason: string) => void;
