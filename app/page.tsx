@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { buttonClass } from "@/components/ui";
 
-/** The public front door: what this is, and the way in. Every other page is behind sign-in. */
+/** The public front door: what this is, and the way in. The app's own pages are behind sign-in (lib/site-areas.ts); this is not. */
 export default function Home() {
   return (
     <main className="flex flex-1 flex-col bg-brand-maastricht-blue text-white">

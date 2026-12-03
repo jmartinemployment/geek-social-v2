@@ -11,8 +11,11 @@ The browser never calls GeekAPI and never holds a token. This app's server signs
 GeekAPI's hubs (`/hubs/workflow-realtime` for runs and drafts, `/hubs/publishing` for posts) to the browser as Server-Sent
 Events (`/api/live`).
 
-The site is `https://geek-social.geekatyourspot.com`. The Geek-Social-v2 app (`electron/`) is a window that shows it, and is
-where videos are uploaded: on Uploads, the page asks GeekAPI for an upload ticket as the signed-in person and hands it to the app,
+The site is `https://geek-social.geekatyourspot.com`, in two halves (`lib/site-areas.ts`). The home page and the marketing pages
+are public: no sign-in, no app, and open to search engines. The app (`/runs`, `/planner`, `/ctas`, `/uploads`, `/accounts`,
+`/welcome`) is behind sign-in, and `app/robots.ts` and the `X-Robots-Tag` header keep crawlers out of it, out of `/api` and off
+`/signed-out`. The Geek-Social-v2 app (`electron/`) is a window that shows the signed-in half, opening at `/runs`, and is where
+videos are uploaded: on Uploads, the page asks GeekAPI for an upload ticket as the signed-in person and hands it to the app,
 which sends the chosen file from the computer to the media server. In an ordinary browser the site works the same, except that
 Uploads lists the files and offers no upload. The app is built into its installer with `npm run make` in `electron/`.
 

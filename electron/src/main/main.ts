@@ -17,7 +17,7 @@ import { CHANNEL } from "../shared/desktop.ts";
 import { ChosenFiles, VIDEO_EXTENSIONS } from "./chosen-file.ts";
 import { registerCalls } from "./ipc.ts";
 import { allowPermission, allowRequest, decide, decideNewWindow } from "./navigation.ts";
-import { websiteOf } from "./settings.ts";
+import { startOf, websiteOf } from "./settings.ts";
 import { answerSquirrel, squirrelEventOf } from "./squirrel.ts";
 import { Uploader } from "./uploader.ts";
 
@@ -67,7 +67,7 @@ function begin(): void {
   limitSession(packaged);
   registerCalls((channel, handler) => ipcMain.handle(channel, handler), { website: new URL(website).origin, files, uploader });
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu()));
-  openWindow(uploader, website);
+  openWindow(uploader, startOf(packaged));
 }
 
 /**
@@ -106,7 +106,7 @@ function limitSession(packaged: boolean): void {
   own.setPermissionCheckHandler((_, permission, requestingOrigin) => allowPermission(permission, requestingOrigin, packaged));
 }
 
-function openWindow(uploader: Uploader, website: string): void {
+function openWindow(uploader: Uploader, start: string): void {
   const opened = new BrowserWindow({
     title: NAME,
     width: 1280,
@@ -136,11 +136,11 @@ function openWindow(uploader: Uploader, website: string): void {
     if (choice === 0) event.preventDefault();
     else uploader.cancel();
   });
-  opened.loadURL(website).catch((err: unknown) => {
+  opened.loadURL(start).catch((err: unknown) => {
     // The window stays, so the person can reload once the website can be reached.
     opened.show();
     dialog.showErrorBox(
-      `${NAME} could not reach ${website}`,
+      `${NAME} could not reach ${new URL(start).origin}`,
       `${err instanceof Error ? err.message : String(err)}\n\nCheck the internet connection, then choose Reload from the View menu.`,
     );
   });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTH_ORIGIN, DEV_WEBSITE, MEDIA_UPLOAD, WEBSITE, isMediaUpload, websiteOf } from "./settings.ts";
+import { AUTH_ORIGIN, DEV_WEBSITE, MEDIA_UPLOAD, WEBSITE, isMediaUpload, startOf, websiteOf } from "./settings.ts";
 
 test("the app shows the website at its own address, and the one on this computer only while it is not packaged", () => {
   assert.equal(WEBSITE, "https://geek-social.geekatyourspot.com");
@@ -9,6 +9,11 @@ test("the app shows the website at its own address, and the one on this computer
   assert.equal(websiteOf(true), WEBSITE);
   assert.equal(websiteOf(false), DEV_WEBSITE);
   for (const origin of [WEBSITE, DEV_WEBSITE, AUTH_ORIGIN]) assert.equal(new URL(origin).origin, origin, `${origin} is an origin and nothing more`);
+});
+
+test("the window opens on the app behind sign-in, not the public home page", () => {
+  assert.equal(startOf(true), "https://geek-social.geekatyourspot.com/runs");
+  assert.equal(startOf(false), "http://localhost:3008/runs");
 });
 
 test("a file goes only to the media server's upload address, exactly", () => {

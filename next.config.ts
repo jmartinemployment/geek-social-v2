@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
+import { NOT_FOR_CRAWLERS } from "./lib/site-areas";
 
-// Every page of this app is behind sign-in and none is ever indexable, before launch or after.
+// The app behind sign-in, its API and the signed-out page are never indexed, before launch or after. The home page and the
+// marketing pages carry no such header: they are for search engines. app/robots.ts closes the same areas to crawlers.
 const NOINDEX = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 
 const nextConfig: NextConfig = {
@@ -35,7 +37,7 @@ const nextConfig: NextConfig = {
     ],
   },
   async headers() {
-    return [{ source: "/:path*", headers: NOINDEX }];
+    return NOT_FOR_CRAWLERS.map((area) => ({ source: `${area}/:path*`, headers: NOINDEX }));
   },
 };
 
