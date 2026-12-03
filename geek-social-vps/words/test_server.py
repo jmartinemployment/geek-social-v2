@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 from server import Transcriber, make_handler, resolve_media, Refusal
 
-TENANT = "11111111-2222-4333-8444-555555555555"
+WORKSPACE = "11111111-2222-4333-8444-555555555555"
 MEDIA = "66666666-7777-4888-9999-aaaaaaaaaaaa"
 
 
@@ -39,8 +39,8 @@ FakeAvError.__module__ = "av.error"
 class WordsTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
-        os.makedirs(os.path.join(self.root, TENANT))
-        self.file = os.path.join(self.root, TENANT, MEDIA)
+        os.makedirs(os.path.join(self.root, WORKSPACE))
+        self.file = os.path.join(self.root, WORKSPACE, MEDIA)
         with open(self.file, "wb") as handle:
             handle.write(b"\0\0\0\0")
         self.logs = []
@@ -80,17 +80,17 @@ class WordsTest(unittest.TestCase):
         })
         self.assertEqual(model.paths, [os.path.realpath(self.file)])
 
-    def test_a_path_outside_a_tenants_folder_is_refused_before_the_model_is_asked(self):
+    def test_a_path_outside_a_workspaces_folder_is_refused_before_the_model_is_asked(self):
         model = FakeModel()
         base = self.serve(model)
-        for path in ["/etc/passwd", os.path.join(self.root, TENANT), os.path.join(self.root, TENANT, MEDIA, "..", "..", "x"), "", None]:
+        for path in ["/etc/passwd", os.path.join(self.root, WORKSPACE), os.path.join(self.root, WORKSPACE, MEDIA, "..", "..", "x"), "", None]:
             status, body = self.post(base, {"path": path})
             self.assertEqual(status, 400, path)
             self.assertIn("error", body)
         self.assertEqual(model.paths, [])
 
     def test_a_missing_file_is_not_found(self):
-        status, _ = self.post(self.serve(FakeModel()), {"path": os.path.join(self.root, TENANT, "77777777-7777-4777-8777-777777777777")})
+        status, _ = self.post(self.serve(FakeModel()), {"path": os.path.join(self.root, WORKSPACE, "77777777-7777-4777-8777-777777777777")})
         self.assertEqual(status, 404)
 
     def test_a_file_with_no_audio_it_can_read_is_422_with_the_reason(self):
@@ -105,7 +105,7 @@ class WordsTest(unittest.TestCase):
         self.assertIn("out of memory", body["error"])
 
     def test_a_link_out_of_the_folder_is_followed_and_refused(self):
-        link = os.path.join(self.root, TENANT, "88888888-8888-4888-8888-888888888888")
+        link = os.path.join(self.root, WORKSPACE, "88888888-8888-4888-8888-888888888888")
         os.symlink("/etc/hosts", link)
         with self.assertRaises(Refusal):
             resolve_media(self.root, link)

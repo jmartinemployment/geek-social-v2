@@ -25,9 +25,9 @@ function post(base, { token, contentType = 'video/mp4', body = Buffer.alloc(0), 
     // An upload this test cuts short ends in a socket error on its side; that is the point, not a failure.
     req.on('error', (error) => (sendBytes === undefined ? reject(error) : undefined));
     if (sendBytes !== undefined) {
-      req.write(body.subarray(0, sendBytes));
-      setTimeout(() => req.destroy(), 50);
-      setTimeout(() => resolve({ status: 'aborted' }), 150);
+      // Once the first bytes are handed to the system, the client goes away: the server reads them, then the end of the stream.
+      req.on('close', () => resolve({ status: 'aborted' }));
+      req.write(body.subarray(0, sendBytes), () => req.destroy());
       return;
     }
     req.end(body);
@@ -50,7 +50,7 @@ describe('POST /upload', () => {
   });
   after(() => server.close());
 
-  it('stores the file under its tenant with its sidecar, and reports it', async () => {
+  it('stores the file under its workspace with its sidecar, and reports it', async () => {
     const { token, claims } = signToken({ max_bytes: 100 });
     const body = Buffer.from('a'.repeat(100));
 
@@ -58,14 +58,14 @@ describe('POST /upload', () => {
 
     assert.equal(answer.status, 201);
     assert.deepEqual(answer.body, { mediaId: claims.media_id, bytes: 100 });
-    const dir = path.join(server.root, claims.tenant_id);
+    const dir = path.join(server.root, claims.workspace_id);
     assert.deepEqual(await files(dir), [claims.media_id, `${claims.media_id}.json`].sort());
     assert.deepEqual(await readFile(path.join(dir, claims.media_id)), body);
     const sidecar = JSON.parse(await readFile(path.join(dir, `${claims.media_id}.json`), 'utf8'));
     assert.equal(sidecar.kind, 'source');
     assert.equal(sidecar.bytes, 100);
     assert.equal(sidecar.name, 'talk.mp4');
-    assert.deepEqual(server.geekapi.reports.at(-1), { type: 'media_stored', tenantId: claims.tenant_id, mediaId: claims.media_id });
+    assert.deepEqual(server.geekapi.reports.at(-1), { type: 'media_stored', workspaceId: claims.workspace_id, mediaId: claims.media_id });
     assert.equal(server.inFlight.size, 0);
   });
 
@@ -88,7 +88,7 @@ describe('POST /upload', () => {
     const { token, claims } = signToken();
     const answer = await post(server.base, { token, contentType: 'video/webm', body: Buffer.alloc(5) });
     assert.equal(answer.status, 415);
-    assert.deepEqual(await files(path.join(server.root, claims.tenant_id)), []);
+    assert.deepEqual(await files(path.join(server.root, claims.workspace_id)), []);
   });
 
   it('refuses a file bigger than the token allows', async () => {
@@ -102,29 +102,29 @@ describe('POST /upload', () => {
     assert.equal(answer.status, 411);
   });
 
-  it('refuses a file that would take the tenant past its quota, counting what is stored and what is arriving', async () => {
-    const tenant = randomUUID();
-    const stored = signToken({ tenant_id: tenant, max_bytes: 600, quota_bytes: 1000 });
+  it('refuses a file that would take the workspace past its quota, counting what is stored and what is arriving', async () => {
+    const workspace = randomUUID();
+    const stored = signToken({ workspace_id: workspace, max_bytes: 600, quota_bytes: 1000 });
     assert.equal((await post(server.base, { token: stored.token, body: Buffer.alloc(600) })).status, 201);
 
-    const over = signToken({ tenant_id: tenant, max_bytes: 500, quota_bytes: 1000 });
+    const over = signToken({ workspace_id: workspace, max_bytes: 500, quota_bytes: 1000 });
     const answer = await post(server.base, { token: over.token, body: Buffer.alloc(500) });
 
     assert.equal(answer.status, 409);
     assert.equal(answer.body.code, 'quota');
 
-    server.inFlight.set(randomUUID(), { tenantId: tenant, bytes: 350 });
-    const fits = signToken({ tenant_id: tenant, max_bytes: 100, quota_bytes: 1000 });
+    server.inFlight.set(randomUUID(), { workspaceId: workspace, bytes: 350 });
+    const fits = signToken({ workspace_id: workspace, max_bytes: 100, quota_bytes: 1000 });
     assert.equal((await post(server.base, { token: fits.token, body: Buffer.alloc(100) })).status, 409);
     server.inFlight.clear();
   });
 
-  it('counts an abandoned part against the quota until the sweep removes it', async () => {
-    const tenant = randomUUID();
-    await mkdir(path.join(server.root, tenant), { recursive: true });
-    await writeFile(path.join(server.root, tenant, `${randomUUID()}.part`), Buffer.alloc(900));
+  it('counts an abandoned part against the quota until the next start removes it', async () => {
+    const workspace = randomUUID();
+    await mkdir(path.join(server.root, workspace), { recursive: true });
+    await writeFile(path.join(server.root, workspace, `${randomUUID()}.part`), Buffer.alloc(900));
 
-    const { token } = signToken({ tenant_id: tenant, max_bytes: 200, quota_bytes: 1000 });
+    const { token } = signToken({ workspace_id: workspace, max_bytes: 200, quota_bytes: 1000 });
 
     assert.equal((await post(server.base, { token, body: Buffer.alloc(200) })).status, 409);
   });
@@ -133,9 +133,9 @@ describe('POST /upload', () => {
     const { token, claims } = signToken({ max_bytes: 1000 });
 
     await post(server.base, { token, body: Buffer.alloc(1000), sendBytes: 300 });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await server.log.waitFor((line) => line.level === 'error' && line.mediaId === claims.media_id);
 
-    assert.deepEqual(await files(path.join(server.root, claims.tenant_id)), []);
+    assert.deepEqual(await files(path.join(server.root, claims.workspace_id)), []);
     assert.equal(server.inFlight.size, 0);
     assert.ok(server.log.lines.some((line) => line.level === 'error' && line.mediaId === claims.media_id));
   });
@@ -148,7 +148,7 @@ describe('POST /upload with little disk left', () => {
       const { token, claims } = signToken({ max_bytes: 6000 });
       const answer = await post(server.base, { token, body: Buffer.alloc(6000) });
       assert.equal(answer.status, 507);
-      assert.deepEqual(await files(path.join(server.root, claims.tenant_id)), []);
+      assert.deepEqual(await files(path.join(server.root, claims.workspace_id)), []);
     } finally {
       await server.close();
     }

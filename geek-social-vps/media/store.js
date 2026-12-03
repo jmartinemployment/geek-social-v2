@@ -1,6 +1,6 @@
-// The disk is the record: /srv/geek-social-media/{tenant_id}/{media_id}, with {media_id}.json beside it (the sidecar). An upload in
-// progress is {media_id}.part; a sidecar being written is {media_id}.json.tmp. The tenant is part of every path, and every id that
-// reaches a path is checked to be a UUID first, so no request can name a file outside its tenant's folder.
+// The disk is the record: /srv/geek-social-media/{workspace_id}/{media_id}, with {media_id}.json beside it (the sidecar). An upload in
+// progress is {media_id}.part; a sidecar being written is {media_id}.json.tmp. The workspace is part of every path, and every id that
+// reaches a path is checked to be a UUID first, so no request can name a file outside its workspace's folder.
 
 import { readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,39 +8,39 @@ import { isUuid } from './token.js';
 
 export const KINDS = new Set(['source', 'derived']);
 
-function assertIds(tenantId, mediaId) {
-  if (!isUuid(tenantId)) throw new Error(`"${tenantId}" is not a tenant id.`);
+function assertIds(workspaceId, mediaId) {
+  if (!isUuid(workspaceId)) throw new Error(`"${workspaceId}" is not a workspace id.`);
   if (mediaId !== undefined && !isUuid(mediaId)) throw new Error(`"${mediaId}" is not a media id.`);
 }
 
-export function tenantDir(root, tenantId) {
-  assertIds(tenantId);
-  return path.join(root, tenantId);
+export function workspaceDir(root, workspaceId) {
+  assertIds(workspaceId);
+  return path.join(root, workspaceId);
 }
 
-export function mediaPath(root, tenantId, mediaId) {
-  assertIds(tenantId, mediaId);
-  return path.join(root, tenantId, mediaId);
+export function mediaPath(root, workspaceId, mediaId) {
+  assertIds(workspaceId, mediaId);
+  return path.join(root, workspaceId, mediaId);
 }
 
-export const sidecarPath = (root, tenantId, mediaId) => `${mediaPath(root, tenantId, mediaId)}.json`;
-export const partPath = (root, tenantId, mediaId) => `${mediaPath(root, tenantId, mediaId)}.part`;
+export const sidecarPath = (root, workspaceId, mediaId) => `${mediaPath(root, workspaceId, mediaId)}.json`;
+export const partPath = (root, workspaceId, mediaId) => `${mediaPath(root, workspaceId, mediaId)}.part`;
 
-/** The tenant folders under the root. Anything else there (the outbox, lost+found) is not a tenant. */
-export async function listTenants(root) {
+/** The workspace folders under the root. Anything else there (the outbox, lost+found) is not a workspace. */
+export async function listWorkspaces(root) {
   const entries = await readdir(root, { withFileTypes: true });
   return entries.filter((entry) => entry.isDirectory() && isUuid(entry.name)).map((entry) => entry.name);
 }
 
 /** Writes a sidecar whole or not at all: to {media_id}.json.tmp, then renamed over {media_id}.json. */
 export async function writeSidecar(root, sidecar) {
-  const target = sidecarPath(root, sidecar.tenantId, sidecar.mediaId);
+  const target = sidecarPath(root, sidecar.workspaceId, sidecar.mediaId);
   const temporary = `${target}.tmp`;
   await writeFile(temporary, JSON.stringify(sidecar), { flush: true });
   await rename(temporary, target);
 }
 
-function readSidecarText(text, file, tenantId, mediaId) {
+function readSidecarText(text, file, workspaceId, mediaId) {
   let sidecar;
   try {
     sidecar = JSON.parse(text);
@@ -48,7 +48,7 @@ function readSidecarText(text, file, tenantId, mediaId) {
     throw new Error(`The sidecar ${file} is not JSON.`);
   }
   const valid = sidecar
-    && sidecar.tenantId === tenantId
+    && sidecar.workspaceId === workspaceId
     && sidecar.mediaId === mediaId
     && KINDS.has(sidecar.kind)
     && typeof sidecar.contentType === 'string'
@@ -60,15 +60,15 @@ function readSidecarText(text, file, tenantId, mediaId) {
 }
 
 /**
- * Everything in one tenant's folder, sorted by what it is:
+ * Everything in one workspace's folder, sorted by what it is:
  * - files: a stored file with its sidecar (the sidecar's size checked against the file's own);
  * - parts: uploads in progress or abandoned, and sidecars half written;
  * - orphans: a file with no sidecar, or a sidecar with no file, left by a stop between the two writes;
- * - otherBytes: anything else in the folder, which still takes the tenant's disk.
+ * - otherBytes: anything else in the folder, which still takes the workspace's disk.
  * A sidecar that does not read, or does not match its file, is raised: the folder is not what this server wrote.
  */
-export async function scanTenant(root, tenantId) {
-  const dir = tenantDir(root, tenantId);
+export async function scanWorkspace(root, workspaceId) {
+  const dir = workspaceDir(root, workspaceId);
   let entries;
   try {
     entries = await readdir(dir, { withFileTypes: true });
@@ -108,21 +108,21 @@ export async function scanTenant(root, tenantId) {
       orphans.push({ mediaId, file: path.join(dir, mediaId), bytes: info.size, mtimeMs: info.mtimeMs });
       continue;
     }
-    const file = sidecarPath(root, tenantId, mediaId);
-    const sidecar = readSidecarText(await readFile(file, 'utf8'), file, tenantId, mediaId);
+    const file = sidecarPath(root, workspaceId, mediaId);
+    const sidecar = readSidecarText(await readFile(file, 'utf8'), file, workspaceId, mediaId);
     if (sidecar.bytes !== info.size) throw new Error(`The sidecar ${file} says ${sidecar.bytes} bytes; the file is ${info.size}.`);
     files.push(sidecar);
   }
   for (const mediaId of sidecars) {
     if (data.has(mediaId)) continue;
-    const file = sidecarPath(root, tenantId, mediaId);
+    const file = sidecarPath(root, workspaceId, mediaId);
     orphans.push({ mediaId, file, bytes: 0, mtimeMs: (await stat(file)).mtimeMs });
   }
   return { files, parts, orphans, otherBytes };
 }
 
 /**
- * The bytes a tenant's folder holds against its quota: every stored file, every orphan, everything else in the folder, and every
+ * The bytes a workspace's folder holds against its quota: every stored file, every orphan, everything else in the folder, and every
  * abandoned part. A part still being uploaded is counted by what it declared instead (inFlight), not by what has arrived so far.
  */
 export function bytesInUse(scan, inFlightBytes, inFlightIds) {
@@ -132,10 +132,32 @@ export function bytesInUse(scan, inFlightBytes, inFlightIds) {
   return stored + orphaned + abandoned + scan.otherBytes + inFlightBytes;
 }
 
-/** Deletes a stored file: the sidecar first, so a stop between the two leaves an orphan the sweep removes, never a listed file with no data. */
-export async function deleteMedia(root, tenantId, mediaId) {
-  const sidecar = sidecarPath(root, tenantId, mediaId);
-  const file = mediaPath(root, tenantId, mediaId);
+/**
+ * One stored file's sidecar, or null when it is not stored (it has no sidecar). A sidecar that does not read, or whose file is missing or
+ * not the size it says, is raised.
+ */
+export async function readStored(root, workspaceId, mediaId) {
+  const file = sidecarPath(root, workspaceId, mediaId);
+  let text;
+  try {
+    text = await readFile(file, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+  const sidecar = readSidecarText(text, file, workspaceId, mediaId);
+  const { size } = await stat(mediaPath(root, workspaceId, mediaId));
+  if (sidecar.bytes !== size) throw new Error(`The sidecar ${file} says ${sidecar.bytes} bytes; the file is ${size}.`);
+  return sidecar;
+}
+
+/**
+ * Deletes a stored file: the sidecar first, so a stop between the two leaves an orphan the next start removes, never a listed file with
+ * no data.
+ */
+export async function deleteMedia(root, workspaceId, mediaId) {
+  const sidecar = sidecarPath(root, workspaceId, mediaId);
+  const file = mediaPath(root, workspaceId, mediaId);
   const existed = await Promise.all([sidecar, file].map((target) => stat(target).then(() => true, (error) => {
     if (error.code === 'ENOENT') return false;
     throw error;

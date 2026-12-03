@@ -15,11 +15,8 @@ function docker({ start = 204, health = 'starting', events = [], stop = 204, tra
     if (route === 'GET /events') {
       const encoder = new TextEncoder();
       return new Response(new ReadableStream({
-        async start(controller) {
-          for (const action of events) {
-            await new Promise((resolve) => setTimeout(resolve, 10));
-            controller.enqueue(encoder.encode(`${JSON.stringify({ Type: 'container', Action: action })}\n`));
-          }
+        start(controller) {
+          for (const action of events) controller.enqueue(encoder.encode(`${JSON.stringify({ Type: 'container', Action: action })}\n`));
         },
       }));
     }

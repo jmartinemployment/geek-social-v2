@@ -13,16 +13,28 @@ export const log = {
   },
 };
 
-/** A log that keeps its lines, for tests. */
+/** A log that keeps its lines, for tests. waitFor(match) settles when a line that matches has been written, or at once if one has. */
 export function memoryLog() {
   const lines = [];
+  const waiting = [];
+  const write = (entry) => {
+    lines.push(entry);
+    for (const waiter of waiting.splice(0)) {
+      if (waiter.match(entry)) waiter.resolve(entry);
+      else waiting.push(waiter);
+    }
+  };
   return {
     lines,
     info(message, fields = {}) {
-      lines.push({ level: 'info', message, ...fields });
+      write({ level: 'info', message, ...fields });
     },
     error(message, fields = {}) {
-      lines.push({ level: 'error', message, ...fields });
+      write({ level: 'error', message, ...fields });
+    },
+    waitFor(match) {
+      const found = lines.find(match);
+      return found ? Promise.resolve(found) : new Promise((resolve) => waiting.push({ match, resolve }));
     },
   };
 }

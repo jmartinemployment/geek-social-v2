@@ -1,4 +1,4 @@
-// Cutting a run's Shorts from one of the tenant's uploads. Each cut is re-encoded vertical, 1080 by 1920, H.264 and AAC, as Shorts
+// Cutting a run's Shorts from one of the workspace's uploads. Each cut is re-encoded vertical, 1080 by 1920, H.264 and AAC, as Shorts
 // and Reels take them, by FFmpeg on one thread, and kept beside the upload as a clip: a derived file with its sidecar. The clips of a
 // job are all made or none is kept: a cut that fails removes the clips the job had already made, and the job fails with FFmpeg's
 // reason. Which segments a Short runs over, and whether it is short enough, is GeekAPI's to judge; the limits here only refuse a job
@@ -7,7 +7,7 @@
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { rename, rm, stat } from 'node:fs/promises';
-import { mediaPath, partPath, scanTenant, sidecarPath, writeSidecar } from './store.js';
+import { mediaPath, partPath, scanWorkspace, sidecarPath, writeSidecar } from './store.js';
 
 export const MAX_CUTS = 10;
 export const MAX_CUT_MS = 5 * 60 * 1000;
@@ -81,16 +81,16 @@ export function createSlicer({ root, minFreeBytes, statfs, log, command = ffmpeg
     }
   }
 
-  async function discard(tenantId, mediaId) {
-    for (const file of [sidecarPath(root, tenantId, mediaId), mediaPath(root, tenantId, mediaId), partPath(root, tenantId, mediaId)]) {
-      await rm(file, { force: true }).catch((error) => log.error('A clip of a failed cut could not be removed; the sweep removes it.', { file, error: error.message }));
+  async function discard(workspaceId, mediaId) {
+    for (const file of [sidecarPath(root, workspaceId, mediaId), mediaPath(root, workspaceId, mediaId), partPath(root, workspaceId, mediaId)]) {
+      await rm(file, { force: true }).catch((error) => log.error('A clip of a failed cut could not be removed; it is removed at the next start.', { file, error: error.message }));
     }
   }
 
   return {
     /** Cuts the job's clips in order and answers their ids, in the same order. */
     async slice(job, signal) {
-      const source = (await scanTenant(root, job.tenantId)).files.find((file) => file.mediaId === job.mediaId);
+      const source = (await scanWorkspace(root, job.workspaceId)).files.find((file) => file.mediaId === job.mediaId);
       if (!source || source.kind !== 'source') throw new Error('The upload to cut is no longer on the media server.');
 
       const made = [];
@@ -101,29 +101,29 @@ export function createSlicer({ root, minFreeBytes, statfs, log, command = ffmpeg
 
           const mediaId = randomUUID();
           made.push(mediaId);
-          const part = partPath(root, job.tenantId, mediaId);
-          await cut(mediaPath(root, job.tenantId, job.mediaId), span, part, signal);
+          const part = partPath(root, job.workspaceId, mediaId);
+          await cut(mediaPath(root, job.workspaceId, job.mediaId), span, part, signal);
           const { size } = await stat(part);
           if (size === 0) throw new Error(`FFmpeg wrote an empty clip for Short ${index + 1}.`);
-          await rename(part, mediaPath(root, job.tenantId, mediaId));
+          await rename(part, mediaPath(root, job.workspaceId, mediaId));
           await writeSidecar(root, {
             mediaId,
-            tenantId: job.tenantId,
+            workspaceId: job.workspaceId,
             kind: 'derived',
             contentType: 'video/mp4',
             bytes: size,
             name: clipName(source.name, index),
             createdAt: nowIso(),
             sourceMediaId: job.mediaId,
-            workflowId: job.workflowId,
+            runId: job.runId,
             startMs: span.startMs,
             endMs: span.endMs,
           });
         }
-        log.info('The clips were cut.', { workflowId: job.workflowId, clips: made.length });
+        log.info('The clips were cut.', { runId: job.runId, clips: made.length });
         return made;
       } catch (error) {
-        for (const mediaId of made) await discard(job.tenantId, mediaId);
+        for (const mediaId of made) await discard(job.workspaceId, mediaId);
         throw error;
       }
     },

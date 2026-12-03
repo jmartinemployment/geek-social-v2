@@ -12,7 +12,7 @@ describe('the upload token', () => {
     const { token, claims } = signToken();
     const allowed = verifyUploadToken(token, keys.publicKey, NOW + 60);
     assert.deepEqual(allowed, {
-      tenantId: claims.tenant_id,
+      workspaceId: claims.workspace_id,
       mediaId: claims.media_id,
       contentType: 'video/mp4',
       maxBytes: 1024,
@@ -30,7 +30,7 @@ describe('the upload token', () => {
     const { token } = signToken();
     const [header, payload, signature] = token.split('.');
     const claims = JSON.parse(Buffer.from(payload, 'base64url'));
-    claims.tenant_id = '00000000-0000-4000-8000-000000000001';
+    claims.workspace_id = '00000000-0000-4000-8000-000000000001';
     refuses(`${header}.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.${signature}`, NOW, /signature/);
   });
 
@@ -59,7 +59,7 @@ describe('the upload token', () => {
   });
 
   it('is refused when it does not say exactly which file, of what kind, how big', () => {
-    refuses(signToken({ tenant_id: '../etc' }).token, NOW, /tenant/);
+    refuses(signToken({ workspace_id: '../etc' }).token, NOW, /workspace/);
     refuses(signToken({ media_id: undefined }).token, NOW, /file/);
     refuses(signToken({ content_type: 'text/html' }).token, NOW, /kind of file/);
     refuses(signToken({ max_bytes: 0 }).token, NOW, /size/);

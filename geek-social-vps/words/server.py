@@ -6,7 +6,7 @@ queue is empty. The model is loaded before the server listens, so the health che
 
 Routes:
   GET  /health      -> 200 {"ok": true}
-  POST /transcribe  {"path": "/srv/geek-social-media/<tenant>/<media>"}
+  POST /transcribe  {"path": "/srv/geek-social-media/<workspace>/<media>"}
                     -> 200 {"segments": [{"startMs", "endMs", "text"}], "durationMs", "language"}
 The file is read from the shared folder (mounted read-only); only a path of the form <root>/<uuid>/<uuid> is accepted. One
 transcription runs at a time. Every failure is answered with its reason, never with an empty transcript.
@@ -32,7 +32,7 @@ class Refusal(Exception):
 
 
 def resolve_media(root, path):
-    """The real file a request names: exactly <root>/<tenant uuid>/<media uuid>, a regular file. Anything else is refused."""
+    """The real file a request names: exactly <root>/<workspace uuid>/<media uuid>, a regular file. Anything else is refused."""
     if not isinstance(path, str) or not path:
         raise Refusal(400, "The request names no file.")
     real_root = os.path.realpath(root)
@@ -40,7 +40,7 @@ def resolve_media(root, path):
     relative = os.path.relpath(candidate, real_root)
     parts = relative.split(os.sep)
     if len(parts) != 2 or not UUID.match(parts[0]) or not UUID.match(parts[1]):
-        raise Refusal(400, "The path is not a file in a tenant's folder.")
+        raise Refusal(400, "The path is not a file in a workspace's folder.")
     if not os.path.isfile(candidate):
         raise Refusal(404, "There is no such file.")
     return candidate

@@ -2,7 +2,7 @@
   "name": "geek-social-media",
   "private": true,
   "type": "module",
-  "description": "Geek-Social-v2's media server on the VPS: uploads, the daily sweep, and later transcription and slicing.",
+  "description": "Geek-Social-v2's media server on the VPS: uploads, transcription and the cutting of Shorts; it keeps every stored file until the person deletes it.",
   "engines": {
     "node": ">=24"
   },

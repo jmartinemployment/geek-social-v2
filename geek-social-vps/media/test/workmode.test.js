@@ -29,8 +29,6 @@ async function otherHolder(dir) {
   return child;
 }
 
-const until = (promise, ms) => Promise.race([promise.then(() => 'settled'), new Promise((resolve) => setTimeout(() => resolve('pending'), ms))]);
-
 describe('the work-mode lock', () => {
   it('is taken at once when free, says so in mode.json, and is free again once released', async () => {
     const dir = await tempRoot();
@@ -52,8 +50,18 @@ describe('the work-mode lock', () => {
     const heard = [];
     const mode = createWorkMode({ dir, log: memoryLog(), command: python });
 
-    const acquiring = mode.acquire({ onWaiting: async (holder) => heard.push(holder) });
-    assert.equal(await until(acquiring, 300), 'pending');
+    let told;
+    const waiting = new Promise((resolve) => {
+      told = resolve;
+    });
+    let taken = false;
+    const acquiring = mode.acquire({ onWaiting: async (holder) => { heard.push(holder); told(); } });
+    void acquiring.then(() => {
+      taken = true;
+    });
+    // The attempt that does not wait found the lock taken, which is what makes it say so; the indexer still holds it.
+    await waiting;
+    assert.equal(taken, false);
     assert.deepEqual(heard.map((h) => h.mode), ['crawl']);
 
     indexer.stdin.end();

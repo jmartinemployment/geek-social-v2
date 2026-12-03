@@ -8,7 +8,7 @@ import { Badge, ErrorNote, buttonClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 
-/** One file: what it is, how big, when it arrived and when it goes; deleted after a second click. */
+/** One file: what it is, how big and when it arrived; kept until the person deletes it, after a second click. */
 export function MediaRow({ item }: { item: MediaItem }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,13 +35,7 @@ export function MediaRow({ item }: { item: MediaItem }) {
             {bytesWords(item.bytes)} · arrived <Time value={item.createdAt} />
           </p>
           <p className="text-sm text-muted-foreground">
-            {item.deletesAt ? (
-              <>
-                Deleted <Time value={item.deletesAt} /> unless a run or a post still uses it then.
-              </>
-            ) : (
-              "Kept while a run or a post uses it, and deleted a day after nothing does."
-            )}
+            Kept until you delete it.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">

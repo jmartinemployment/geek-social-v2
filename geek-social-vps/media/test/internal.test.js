@@ -6,11 +6,11 @@ import { after, before, describe, it } from 'node:test';
 import { writeSidecar } from '../store.js';
 import { API_KEY, startServer } from './helpers.js';
 
-async function stored(root, tenantId, { kind = 'source', bytes = 10, createdAt = '2026-12-01T00:00:00.000Z' } = {}) {
+async function stored(root, workspaceId, { kind = 'source', bytes = 10, createdAt = '2026-12-01T00:00:00.000Z' } = {}) {
   const mediaId = randomUUID();
-  await mkdir(path.join(root, tenantId), { recursive: true });
-  await writeFile(path.join(root, tenantId, mediaId), Buffer.alloc(bytes));
-  await writeSidecar(root, { mediaId, tenantId, kind, contentType: 'video/mp4', bytes, name: `${mediaId}.mp4`, createdAt });
+  await mkdir(path.join(root, workspaceId), { recursive: true });
+  await writeFile(path.join(root, workspaceId, mediaId), Buffer.alloc(bytes));
+  await writeSidecar(root, { mediaId, workspaceId, kind, contentType: 'video/mp4', bytes, name: `${mediaId}.mp4`, createdAt });
   return mediaId;
 }
 
@@ -25,50 +25,49 @@ describe('the internal routes', () => {
     fetch(new URL(route, server.base), { method, headers: key ? { 'X-API-Key': key } : {} });
 
   it('need GeekAPI\'s key', async () => {
-    const tenant = randomUUID();
-    assert.equal((await call(`/internal/media/${tenant}`, { key: null })).status, 401);
-    assert.equal((await call(`/internal/media/${tenant}`, { key: 'someone else' })).status, 401);
+    const workspace = randomUUID();
+    assert.equal((await call(`/internal/media/${workspace}`, { key: null })).status, 401);
+    assert.equal((await call(`/internal/media/${workspace}`, { key: 'someone else' })).status, 401);
   });
 
-  it('list a tenant\'s files with the bytes they take, and only that tenant\'s', async () => {
-    const tenant = randomUUID();
-    const source = await stored(server.root, tenant, { bytes: 30 });
-    const clip = await stored(server.root, tenant, { kind: 'derived', bytes: 12 });
+  it('list a workspace\'s files with the bytes they take, and only that workspace\'s', async () => {
+    const workspace = randomUUID();
+    const source = await stored(server.root, workspace, { bytes: 30 });
+    const clip = await stored(server.root, workspace, { kind: 'derived', bytes: 12 });
     await stored(server.root, randomUUID(), { bytes: 99 });
 
-    const answer = await call(`/internal/media/${tenant}`);
+    const answer = await call(`/internal/media/${workspace}`);
     const body = await answer.json();
 
     assert.equal(answer.status, 200);
     assert.equal(body.usedBytes, 42);
     const byId = Object.fromEntries(body.media.map((item) => [item.mediaId, item]));
     assert.deepEqual(Object.keys(byId).sort(), [source, clip].sort());
-    assert.equal(byId[source].deletesAt, '2026-12-15T00:00:00.000Z');
-    assert.equal(byId[clip].deletesAt, null);
+    assert.deepEqual(Object.keys(byId[source]).sort(), ['bytes', 'contentType', 'createdAt', 'kind', 'mediaId', 'name'], 'no file carries a day it is deleted on');
   });
 
-  it('list a tenant with no folder as no files', async () => {
+  it('list a workspace with no folder as no files', async () => {
     const body = await (await call(`/internal/media/${randomUUID()}`)).json();
     assert.deepEqual(body, { usedBytes: 0, media: [] });
   });
 
   it('refuse an id that is not one', async () => {
     assert.equal((await call('/internal/media/..')).status, 404);
-    assert.equal((await call('/internal/media/not-a-tenant')).status, 400);
+    assert.equal((await call('/internal/media/not-a-workspace')).status, 400);
     assert.equal((await call(`/internal/media/${randomUUID()}/x`, { method: 'DELETE' })).status, 400);
   });
 
   it('delete one file and its sidecar, and say when there is none', async () => {
-    const tenant = randomUUID();
-    const kept = await stored(server.root, tenant);
-    const gone = await stored(server.root, tenant);
+    const workspace = randomUUID();
+    const kept = await stored(server.root, workspace);
+    const gone = await stored(server.root, workspace);
 
-    assert.equal((await call(`/internal/media/${tenant}/${gone}`, { method: 'DELETE' })).status, 204);
-    assert.equal((await call(`/internal/media/${tenant}/${gone}`, { method: 'DELETE' })).status, 404);
-    assert.deepEqual((await readdir(path.join(server.root, tenant))).sort(), [kept, `${kept}.json`].sort());
+    assert.equal((await call(`/internal/media/${workspace}/${gone}`, { method: 'DELETE' })).status, 204);
+    assert.equal((await call(`/internal/media/${workspace}/${gone}`, { method: 'DELETE' })).status, 404);
+    assert.deepEqual((await readdir(path.join(server.root, workspace))).sort(), [kept, `${kept}.json`].sort());
   });
 
-  it('do not delete another tenant\'s file by its id', async () => {
+  it('do not delete another workspace\'s file by its id', async () => {
     const owner = randomUUID();
     const media = await stored(server.root, owner);
 
@@ -77,25 +76,50 @@ describe('the internal routes', () => {
   });
 
   it('do not delete a file still being uploaded', async () => {
-    const tenant = randomUUID();
+    const workspace = randomUUID();
     const media = randomUUID();
-    server.inFlight.set(media, { tenantId: tenant, bytes: 5 });
+    server.inFlight.set(media, { workspaceId: workspace, bytes: 5 });
     try {
-      assert.equal((await call(`/internal/media/${tenant}/${media}`, { method: 'DELETE' })).status, 409);
+      assert.equal((await call(`/internal/media/${workspace}/${media}`, { method: 'DELETE' })).status, 409);
     } finally {
       server.inFlight.delete(media);
     }
   });
 
   it('answer a folder this server did not write as a failure, not as no files', async () => {
-    const tenant = randomUUID();
-    const media = await stored(server.root, tenant, { bytes: 10 });
-    await writeFile(path.join(server.root, tenant, media), Buffer.alloc(11));
+    const workspace = randomUUID();
+    const media = await stored(server.root, workspace, { bytes: 10 });
+    await writeFile(path.join(server.root, workspace, media), Buffer.alloc(11));
 
-    const answer = await call(`/internal/media/${tenant}`);
+    const answer = await call(`/internal/media/${workspace}`);
 
     assert.equal(answer.status, 500);
     assert.ok(server.log.lines.some((line) => line.level === 'error' && /says 10 bytes/.test(line.error)));
+  });
+});
+
+describe('POST /internal/geekapi-ready', () => {
+  it('is answered at once, then delivers the reports that waited for GeekAPI', async () => {
+    const server = await startServer();
+    try {
+      const answer = await fetch(new URL('/internal/geekapi-ready', server.base), { method: 'POST', headers: { 'X-API-Key': API_KEY } });
+      assert.equal(answer.status, 202);
+      // The delivery is started in the same turn the answer is written, so it has been asked for by the time the answer arrives.
+      assert.equal(server.geekapi.deliveries.length, 1);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('needs GeekAPI\'s key and a POST', async () => {
+    const server = await startServer();
+    try {
+      assert.equal((await fetch(new URL('/internal/geekapi-ready', server.base), { method: 'POST' })).status, 401);
+      assert.equal((await fetch(new URL('/internal/geekapi-ready', server.base), { headers: { 'X-API-Key': API_KEY } })).status, 404);
+      assert.equal(server.geekapi.deliveries.length, 0);
+    } finally {
+      await server.close();
+    }
   });
 });
 
@@ -113,10 +137,10 @@ describe('POST /internal/transcriptions', () => {
       body: JSON.stringify(body),
     });
 
-  it('queues a transcription of one of the tenant\'s uploads', async () => {
-    const tenantId = randomUUID();
-    const mediaId = await stored(server.root, tenantId);
-    const ids = { tenantId, mediaId, workflowId: randomUUID(), stepLogId: randomUUID() };
+  it('queues a transcription of one of the workspace\'s uploads', async () => {
+    const workspaceId = randomUUID();
+    const mediaId = await stored(server.root, workspaceId);
+    const ids = { workspaceId, mediaId, runId: randomUUID(), stepLogId: randomUUID() };
 
     const answer = await post(ids);
 
@@ -124,10 +148,10 @@ describe('POST /internal/transcriptions', () => {
     assert.deepEqual(server.jobs.queued.at(-1), { kind: 'transcription', ...ids });
   });
 
-  it('refuses an upload the tenant does not have, a clip, a bad request, and any key but GeekAPI\'s', async () => {
-    const tenantId = randomUUID();
-    const clip = await stored(server.root, tenantId, { kind: 'derived' });
-    const ids = { tenantId, workflowId: randomUUID(), stepLogId: randomUUID() };
+  it('refuses an upload the workspace does not have, a clip, a bad request, and any key but GeekAPI\'s', async () => {
+    const workspaceId = randomUUID();
+    const clip = await stored(server.root, workspaceId, { kind: 'derived' });
+    const ids = { workspaceId, runId: randomUUID(), stepLogId: randomUUID() };
     const before = server.jobs.queued.length;
 
     assert.equal((await post({ ...ids, mediaId: randomUUID() })).status, 404);
@@ -152,10 +176,10 @@ describe('POST /internal/slices', () => {
       body: JSON.stringify(body),
     });
 
-  it('queues the cutting of one of the tenant\'s uploads, and refuses cuts that are not cuts or an upload it does not have', async () => {
-    const tenantId = randomUUID();
-    const mediaId = await stored(server.root, tenantId);
-    const ids = { tenantId, mediaId, workflowId: randomUUID(), stepLogId: randomUUID() };
+  it('queues the cutting of one of the workspace\'s uploads, and refuses cuts that are not cuts or an upload it does not have', async () => {
+    const workspaceId = randomUUID();
+    const mediaId = await stored(server.root, workspaceId);
+    const ids = { workspaceId, mediaId, runId: randomUUID(), stepLogId: randomUUID() };
     const cuts = [{ startMs: 0, endMs: 7500 }];
 
     assert.equal((await post({ ...ids, cuts })).status, 202);

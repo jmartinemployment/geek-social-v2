@@ -1,5 +1,5 @@
 // The tokens GeekAPI signs for this server, checked here exactly as GeekAPI signs them (GeekAPI/Services/Repurposing/Media/):
-// ES256 over P-256, issuer geek-api, for one file of one tenant.
+// ES256 over P-256, issuer geek-api, for one file of one workspace.
 // - The upload token: audience geek-social-media, at most 15 minutes, for writing a new file.
 // - The fetch token: audience geek-social-media-fetch, at most an hour, for reading one file at /m/{token} (Meta fetches a Reel there).
 // The audiences differ so neither can be used as the other. Only GeekAPI holds the private key; this server holds the public half
@@ -103,16 +103,16 @@ function verifiedClaims(token, publicKey, nowSeconds, { noun, audience: expected
 /** The file a fetch token allows reading, or a TokenError naming why it allows nothing. */
 export function verifyFetchToken(token, publicKey, nowSeconds) {
   const claims = verifiedClaims(token, publicKey, nowSeconds, { noun: 'fetch token', audience: FETCH_AUDIENCE, lifetime: FETCH_LIFETIME_SECONDS });
-  if (!isUuid(claims.tenant_id)) throw new TokenError('The fetch token names no tenant.');
+  if (!isUuid(claims.workspace_id)) throw new TokenError('The fetch token names no workspace.');
   if (!isUuid(claims.media_id)) throw new TokenError('The fetch token names no file.');
-  return { tenantId: claims.tenant_id, mediaId: claims.media_id, expiresAt: claims.exp };
+  return { workspaceId: claims.workspace_id, mediaId: claims.media_id, expiresAt: claims.exp };
 }
 
 /** The file the token allows, or a TokenError naming why it allows nothing; every claim's shape is checked. */
 export function verifyUploadToken(token, publicKey, nowSeconds) {
   const claims = verifiedClaims(token, publicKey, nowSeconds, { noun: 'upload token', audience: AUDIENCE, lifetime: LIFETIME_SECONDS });
 
-  if (!isUuid(claims.tenant_id)) throw new TokenError('The upload token names no tenant.');
+  if (!isUuid(claims.workspace_id)) throw new TokenError('The upload token names no workspace.');
   if (!isUuid(claims.media_id)) throw new TokenError('The upload token names no file.');
   if (!CONTENT_TYPES.has(claims.content_type)) throw new TokenError('The upload token is for a kind of file this server does not take.');
   if (!Number.isSafeInteger(claims.max_bytes) || claims.max_bytes <= 0 || claims.max_bytes > MAX_UPLOAD_BYTES) {
@@ -122,7 +122,7 @@ export function verifyUploadToken(token, publicKey, nowSeconds) {
   if (!isName(claims.name)) throw new TokenError("The upload token carries no file name.");
 
   return {
-    tenantId: claims.tenant_id,
+    workspaceId: claims.workspace_id,
     mediaId: claims.media_id,
     contentType: claims.content_type,
     maxBytes: claims.max_bytes,

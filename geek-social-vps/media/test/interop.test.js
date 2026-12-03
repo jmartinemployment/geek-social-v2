@@ -11,7 +11,7 @@ describe('a token GeekAPI signed', () => {
   it('checks here, claim for claim', () => {
     const allowed = verifyUploadToken(fixture.token, publicKeyFromBase64(fixture.publicKey), fixture.nowSeconds);
     assert.deepEqual(allowed, {
-      tenantId: '11111111-2222-4333-8444-555555555555',
+      workspaceId: '11111111-2222-4333-8444-555555555555',
       mediaId: '66666666-7777-4888-9999-aaaaaaaaaaaa',
       contentType: 'video/quicktime',
       maxBytes: 9_876_543_210,

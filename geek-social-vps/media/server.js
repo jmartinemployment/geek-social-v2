@@ -1,12 +1,16 @@
 // Geek-Social-v2's media server. Its routes:
 // - POST /upload: a file, with the upload token GeekAPI signed for it (upload.js);
-// - GET /internal/media/{tenantId}: the tenant's files and the bytes they take against its quota;
-// - DELETE /internal/media/{tenantId}/{mediaId}: one file and its sidecar;
+// - GET /internal/media/{workspaceId}: the workspace's files and the bytes they take against its quota;
+// - DELETE /internal/media/{workspaceId}/{mediaId}: one file and its sidecar;
 // - POST /internal/transcriptions: queue a transcription of one upload for one run's step (jobs.js);
 // - POST /internal/slices: queue the cutting of a run's Shorts from one upload (jobs.js, slice.js);
 // - GET or HEAD /m/{token}: one file, for an hour, for Meta to fetch a Reel from (publish.js);
 // - POST /internal/push: send one file to a YouTube upload GeekAPI opened (publish.js);
+// - POST /internal/geekapi-ready: GeekAPI has started, so the reports that waited for it go now (geekapi-client.js);
 // - GET /health.
+// Nothing here runs on a timer of its own: the outbox goes on each report, the job queue on each job, and both at the start.
+// Media is never deleted by the server itself: a stored file stays until the person deletes it (DELETE, from GeekAPI). The start
+// removes only what a stop left half-written (leftovers.js).
 // The internal routes are GeekAPI's alone (X-API-Key: GEEK_SOCIAL_MEDIA_API_KEY). Caddy is in front, with TLS and a 10 GB body limit.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -17,20 +21,15 @@ import { fileURLToPath } from 'node:url';
 import { readConfig } from './config.js';
 import { createGeekApi } from './geekapi-client.js';
 import { createJobs, KINDS, readJobRequest } from './jobs.js';
+import { removeLeftovers } from './leftovers.js';
 import { log as defaultLog } from './log.js';
 import { createPublishRoutes } from './publish.js';
 import { createSlicer } from './slice.js';
-import { bytesInUse, deleteMedia, scanTenant } from './store.js';
-import { deletesAt, sweep } from './sweep.js';
+import { bytesInUse, deleteMedia, scanWorkspace } from './store.js';
 import { isUuid } from './token.js';
 import { createUploadHandler } from './upload.js';
 import { createWords } from './words.js';
 import { createWorkMode } from './workmode.js';
-
-const SWEEP_EVERY_MS = 24 * 60 * 60 * 1000;
-const FIRST_SWEEP_AFTER_MS = 10 * 60 * 1000;
-// The queue on disk is looked at again this often, so a pass that stopped on a fault does not leave its jobs until the next upload.
-const QUEUE_LOOK_EVERY_MS = 5 * 60 * 1000;
 
 function send(res, status, body) {
   if (status === 204) {
@@ -68,8 +67,8 @@ async function readJson(req, limit = 64 * 1024) {
 }
 
 /**
- * The server, not yet listening. deps: root, publicKey, apiKey, minFreeBytes, statfs, nowSeconds, geekapi ({ report }), log, inFlight,
- * jobs ({ enqueue }); for tests, pushRequest and isUploadUrl (publish.js).
+ * The server, not yet listening. deps: root, publicKey, apiKey, minFreeBytes, statfs, nowSeconds, geekapi ({ report, deliver }), log,
+ * inFlight, jobs ({ enqueue }); for tests, pushRequest and isUploadUrl (publish.js).
  */
 export function createMediaServer(deps) {
   const { root, apiKey, log, inFlight, jobs } = deps;
@@ -84,10 +83,10 @@ export function createMediaServer(deps) {
     ...(deps.isUploadUrl ? { isUploadUrl: deps.isUploadUrl } : {}),
   });
 
-  async function list(res, tenantId) {
-    const scan = await scanTenant(root, tenantId);
+  async function list(res, workspaceId) {
+    const scan = await scanWorkspace(root, workspaceId);
     let reserved = 0;
-    for (const upload of inFlight.values()) if (upload.tenantId === tenantId) reserved += upload.bytes;
+    for (const upload of inFlight.values()) if (upload.workspaceId === workspaceId) reserved += upload.bytes;
     const media = scan.files.map((file) => ({
       mediaId: file.mediaId,
       kind: file.kind,
@@ -95,26 +94,32 @@ export function createMediaServer(deps) {
       bytes: file.bytes,
       name: file.name,
       createdAt: file.createdAt,
-      deletesAt: deletesAt(file),
     }));
     return send(res, 200, { usedBytes: bytesInUse(scan, reserved, new Set(inFlight.keys())), media });
   }
 
-  async function remove(res, tenantId, mediaId) {
+  async function remove(res, workspaceId, mediaId) {
     if (inFlight.has(mediaId)) return send(res, 409, { error: 'That file is still being uploaded.', code: 'conflict' });
-    if (!(await deleteMedia(root, tenantId, mediaId))) return send(res, 404, { error: 'The tenant has no file with that id.', code: 'not_found' });
-    log.info('A file was deleted at GeekAPI\'s request.', { tenantId, mediaId });
+    if (!(await deleteMedia(root, workspaceId, mediaId))) return send(res, 404, { error: 'The workspace has no file with that id.', code: 'not_found' });
+    log.info('A file was deleted at GeekAPI\'s request.', { workspaceId, mediaId });
     return send(res, 204);
   }
 
-  /** A job on one of the tenant's uploads: queued once, answered at once; its result goes to GeekAPI through the outbox. */
+  /** GeekAPI has started: answered at once, then the reports that waited for it are delivered. */
+  async function geekApiReady(res) {
+    log.info('GeekAPI says it is up; the reports that waited for it go now.');
+    send(res, 202, { accepted: true });
+    await deps.geekapi.deliver();
+  }
+
+  /** A job on one of the workspace's uploads: queued once, answered at once; its result goes to GeekAPI through the outbox. */
   async function queue(req, res, kind) {
     const { job, problem } = readJobRequest(kind, await readJson(req));
     if (problem) return send(res, 400, { error: problem, code: 'invalid_request' });
-    const source = (await scanTenant(root, job.tenantId)).files.find((file) => file.mediaId === job.mediaId);
-    if (!source || source.kind !== 'source') return send(res, 404, { error: 'The tenant has no upload with that id.', code: 'not_found' });
+    const source = (await scanWorkspace(root, job.workspaceId)).files.find((file) => file.mediaId === job.mediaId);
+    if (!source || source.kind !== 'source') return send(res, 404, { error: 'The workspace has no upload with that id.', code: 'not_found' });
     const queued = await jobs.enqueue(job);
-    log.info(queued ? 'A job was queued.' : 'A job already queued was asked for again.', { kind, workflowId: job.workflowId });
+    log.info(queued ? 'A job was queued.' : 'A job already queued was asked for again.', { kind, runId: job.runId });
     return send(res, 202, { queued: true });
   }
 
@@ -137,14 +142,15 @@ export function createMediaServer(deps) {
     if (segments[0] === 'internal') {
       if (!keyMatches(req.headers['x-api-key'], apiKey)) return send(res, 401, { error: 'The internal routes need GeekAPI\'s key.', code: 'unauthorized' });
       if (segments[1] === 'media' && segments.length === 3 && req.method === 'GET') {
-        if (!isUuid(segments[2])) return send(res, 400, { error: 'That is not a tenant id.', code: 'invalid_request' });
+        if (!isUuid(segments[2])) return send(res, 400, { error: 'That is not a workspace id.', code: 'invalid_request' });
         return list(res, segments[2]);
       }
       if (segments[1] === 'transcriptions' && segments.length === 2 && req.method === 'POST') return queue(req, res, KINDS.transcription);
       if (segments[1] === 'slices' && segments.length === 2 && req.method === 'POST') return queue(req, res, KINDS.slice);
       if (segments[1] === 'push' && segments.length === 2 && req.method === 'POST') return publish.push(res, await readJson(req));
+      if (segments[1] === 'geekapi-ready' && segments.length === 2 && req.method === 'POST') return geekApiReady(res);
       if (segments[1] === 'media' && segments.length === 4 && req.method === 'DELETE') {
-        if (!isUuid(segments[2]) || !isUuid(segments[3])) return send(res, 400, { error: 'That is not a tenant and file id.', code: 'invalid_request' });
+        if (!isUuid(segments[2]) || !isUuid(segments[3])) return send(res, 400, { error: 'That is not a workspace and file id.', code: 'invalid_request' });
         return remove(res, segments[2], segments[3]);
       }
     }
@@ -210,26 +216,14 @@ async function main() {
     inFlight,
   };
 
+  // Before anything is uploaded or cut: what a stop left half-written is removed. No stored file is touched.
+  log.info('Checked for what a stop left behind.', await removeLeftovers({ root: config.root, log }));
+
   const server = createMediaServer(deps);
-  geekapi.start();
-  // Jobs queued before a restart run again from their start.
-  void jobs.kick();
-  setInterval(() => void jobs.kick(), QUEUE_LOOK_EVERY_MS).unref();
-
-  let sweeping = null;
-  const runSweep = () => {
-    if (sweeping) return;
-    sweeping = sweep({ root: config.root, geekapi, inFlight, log }, Date.now())
-      .then((outcome) => log.info('The sweep finished.', { stopped: outcome.stopped, deleted: outcome.deleted.length, kept: outcome.kept.length }))
-      .catch((error) => log.error('The sweep failed.', { error: error.message }))
-      .finally(() => {
-        sweeping = null;
-      });
-  };
-  setTimeout(runSweep, FIRST_SWEEP_AFTER_MS).unref();
-  setInterval(runSweep, SWEEP_EVERY_MS).unref();
-
   server.listen(config.port, () => log.info('The media server is listening.', { port: config.port, root: config.root }));
+  // What waited in the outbox goes now; jobs queued before a restart run again from their start.
+  void geekapi.deliver();
+  void jobs.kick();
 
   const stop = (signal) => {
     log.info('The media server is stopping.', { signal, uploading: inFlight.size });

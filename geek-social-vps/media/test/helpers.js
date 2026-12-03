@@ -20,7 +20,7 @@ export function signToken(overrides = {}, { privateKey = keys.privateKey, header
     nbf: NOW,
     exp: NOW + 900,
     jti: randomUUID().replaceAll('-', ''),
-    tenant_id: randomUUID(),
+    workspace_id: randomUUID(),
     media_id: randomUUID(),
     content_type: 'video/mp4',
     max_bytes: 1024,
@@ -39,20 +39,18 @@ export async function tempRoot() {
   return mkdtemp(path.join(tmpdir(), 'geek-social-media-'));
 }
 
-/** GeekAPI as the server sees it: every report kept, and whether a file is used answered from a set, or a failure. */
-export function fakeGeekApi({ referenced = new Set(), failing = false } = {}) {
+/** GeekAPI as the server sees it: every report kept, and each delivery counted. */
+export function fakeGeekApi() {
   const reports = [];
-  const asked = [];
+  const deliveries = [];
   return {
     reports,
-    asked,
+    deliveries,
     async report(report) {
       reports.push(report);
     },
-    async isReferenced(tenantId, mediaId) {
-      asked.push(mediaId);
-      if (failing) throw new Error('GeekAPI answered 503 when asked whether a file is used.');
-      return referenced.has(mediaId);
+    async deliver() {
+      deliveries.push(reports.length);
     },
   };
 }
@@ -63,7 +61,7 @@ export function fakeJobs() {
   return {
     queued,
     async enqueue(job) {
-      const known = queued.some((q) => q.workflowId === job.workflowId && q.stepLogId === job.stepLogId);
+      const known = queued.some((q) => q.runId === job.runId && q.stepLogId === job.stepLogId);
       if (!known) queued.push(job);
       return !known;
     },

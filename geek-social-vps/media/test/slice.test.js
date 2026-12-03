@@ -6,17 +6,17 @@ import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import { memoryLog } from '../log.js';
 import { clipName, createSlicer, ffmpegArgs, readCuts } from '../slice.js';
-import { scanTenant, writeSidecar } from '../store.js';
+import { scanWorkspace, writeSidecar } from '../store.js';
 import { tempRoot } from './helpers.js';
 
 const fake = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'fake-ffmpeg.js');
 const plenty = async () => ({ bavail: 1_000_000_000, bsize: 4096 });
 
-async function upload(root, tenantId, kind = 'source') {
+async function upload(root, workspaceId, kind = 'source') {
   const mediaId = randomUUID();
-  await mkdir(path.join(root, tenantId), { recursive: true });
-  await writeFile(path.join(root, tenantId, mediaId), Buffer.alloc(4));
-  await writeSidecar(root, { mediaId, tenantId, kind, contentType: 'video/mp4', bytes: 4, name: 'Talk.mp4', createdAt: '2026-12-02T00:00:00.000Z' });
+  await mkdir(path.join(root, workspaceId), { recursive: true });
+  await writeFile(path.join(root, workspaceId, mediaId), Buffer.alloc(4));
+  await writeSidecar(root, { mediaId, workspaceId, kind, contentType: 'video/mp4', bytes: 4, name: 'Talk.mp4', createdAt: '2026-12-02T00:00:00.000Z' });
   return mediaId;
 }
 
@@ -34,23 +34,23 @@ function ffmpeg({ fails = [] } = {}) {
 
 async function setup({ fails, statfs = plenty } = {}) {
   const root = await tempRoot();
-  const tenantId = randomUUID();
-  const mediaId = await upload(root, tenantId);
+  const workspaceId = randomUUID();
+  const mediaId = await upload(root, workspaceId);
   const runner = ffmpeg({ fails });
   const log = memoryLog();
   const slicer = createSlicer({ root, minFreeBytes: 0, statfs, log, command: runner.command, nowIso: () => '2026-12-02T12:00:00.000Z' });
-  const job = { kind: 'slice', tenantId, workflowId: randomUUID(), stepLogId: randomUUID(), mediaId, cuts: [{ startMs: 0, endMs: 7500 }, { startMs: 11000, endMs: 40000 }] };
-  return { root, tenantId, mediaId, runner, slicer, job, log };
+  const job = { kind: 'slice', workspaceId, runId: randomUUID(), stepLogId: randomUUID(), mediaId, cuts: [{ startMs: 0, endMs: 7500 }, { startMs: 11000, endMs: 40000 }] };
+  return { root, workspaceId, mediaId, runner, slicer, job, log };
 }
 
 describe('cutting the Shorts', () => {
   it('makes one vertical clip per cut, in order, each kept as a clip of the upload with its sidecar', async () => {
-    const { root, tenantId, mediaId, runner, slicer, job } = await setup();
+    const { root, workspaceId, mediaId, runner, slicer, job } = await setup();
 
     const ids = await slicer.slice(job);
 
     assert.equal(ids.length, 2);
-    const scan = await scanTenant(root, tenantId);
+    const scan = await scanWorkspace(root, workspaceId);
     const clips = ids.map((id) => scan.files.find((file) => file.mediaId === id));
     assert.deepEqual(clips.map((c) => c.kind), ['derived', 'derived']);
     assert.deepEqual(clips.map((c) => c.name), ['Talk.mp4 (clip 1)', 'Talk.mp4 (clip 2)']);
@@ -58,16 +58,16 @@ describe('cutting the Shorts', () => {
     assert.deepEqual(scan.parts, []);
     assert.equal(runner.calls[1][runner.calls[1].indexOf('-ss') + 1], '11.000');
     assert.equal(runner.calls[1][runner.calls[1].indexOf('-t') + 1], '29.000');
-    const written = JSON.parse(await readFile(path.join(root, tenantId, ids[0]), 'utf8'));
+    const written = JSON.parse(await readFile(path.join(root, workspaceId, ids[0]), 'utf8'));
     assert.equal(written.at(-1).endsWith('.part'), true);
   });
 
   it('keeps no clip of a job a cut of which fails, and fails with FFmpeg\'s reason', async () => {
-    const { root, tenantId, slicer, job } = await setup({ fails: [1] });
+    const { root, workspaceId, slicer, job } = await setup({ fails: [1] });
 
     await assert.rejects(slicer.slice(job), /exited 1: Invalid data found when processing input/);
 
-    const left = (await readdir(path.join(root, tenantId))).filter((name) => !name.startsWith(job.mediaId));
+    const left = (await readdir(path.join(root, workspaceId))).filter((name) => !name.startsWith(job.mediaId));
     assert.deepEqual(left, []);
   });
 
@@ -78,19 +78,19 @@ describe('cutting the Shorts', () => {
 
     const gone = await setup();
     await assert.rejects(gone.slicer.slice({ ...gone.job, mediaId: randomUUID() }), /no longer on the media server/);
-    const clip = await upload(gone.root, gone.tenantId, 'derived');
+    const clip = await upload(gone.root, gone.workspaceId, 'derived');
     await assert.rejects(gone.slicer.slice({ ...gone.job, mediaId: clip }), /no longer on the media server/);
     assert.equal(gone.runner.calls.length, 0);
   });
 
   it('stops FFmpeg when told to, and keeps nothing of the job', async () => {
-    const { root, tenantId, runner, slicer, job } = await setup();
+    const { root, workspaceId, runner, slicer, job } = await setup();
     const stop = new AbortController();
     stop.abort(new Error('The work-mode lock was lost.'));
 
     await assert.rejects(slicer.slice(job, stop.signal), /lock was lost/);
     assert.equal(runner.calls.length, 0);
-    assert.deepEqual((await readdir(path.join(root, tenantId))).filter((name) => !name.startsWith(job.mediaId)), []);
+    assert.deepEqual((await readdir(path.join(root, workspaceId))).filter((name) => !name.startsWith(job.mediaId)), []);
   });
 
   it('runs FFmpeg on one thread, vertical at 1080 by 1920, never over a file', () => {

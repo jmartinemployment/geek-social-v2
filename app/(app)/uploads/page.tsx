@@ -14,7 +14,7 @@ export default function Uploads() {
   return (
     <PageFrame
       title="Uploads"
-      intro="Videos for video runs, and the clips cut from them. An upload is kept 14 days so a second run can use it; nothing is deleted while a run or a post uses it."
+      intro="Videos for video runs, and the clips cut from them. Each is kept until you delete it, and one a run or a post still uses cannot be deleted."
     >
       <Panel title="Upload a video">
         <UploadForm />

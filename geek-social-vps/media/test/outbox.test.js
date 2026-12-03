@@ -31,13 +31,13 @@ describe('reports to GeekAPI', () => {
     const geekapi = answering(202);
     const { outboxDir, api } = await client(geekapi.fetchImpl);
 
-    await api.report({ type: 'media_stored', tenantId: 't', mediaId: 'm' });
+    await api.report({ type: 'media_stored', workspaceId: 't', mediaId: 'm' });
     await api.deliver();
 
     assert.equal(geekapi.requests.length, 1);
-    assert.equal(geekapi.requests[0].url, 'https://api.site.test/api/repurposing/internal/media-events');
+    assert.equal(geekapi.requests[0].url, 'https://api.site.test/api/geek-content-creator/internal/media-events');
     assert.equal(geekapi.requests[0].init.headers['X-API-Key'], 'media-key');
-    assert.deepEqual(JSON.parse(geekapi.requests[0].init.body), { type: 'media_stored', tenantId: 't', mediaId: 'm' });
+    assert.deepEqual(JSON.parse(geekapi.requests[0].init.body), { type: 'media_stored', workspaceId: 't', mediaId: 'm' });
     assert.deepEqual(await pending(outboxDir), []);
   });
 
@@ -50,9 +50,9 @@ describe('reports to GeekAPI', () => {
       return new Response('{}', { status: 202 });
     });
 
-    await api.report({ type: 'media_stored', tenantId: 't', mediaId: 'first' });
+    await api.report({ type: 'media_stored', workspaceId: 't', mediaId: 'first' });
     await api.deliver();
-    await api.report({ type: 'media_stored', tenantId: 't', mediaId: 'second' });
+    await api.report({ type: 'media_stored', workspaceId: 't', mediaId: 'second' });
     await api.deliver();
     assert.equal((await pending(outboxDir)).length, 2);
     assert.ok(requests.every((id) => id === 'first'), 'nothing is sent past a report GeekAPI has not taken');
@@ -81,23 +81,10 @@ describe('reports to GeekAPI', () => {
     await mkdir(outboxDir, { recursive: true });
     await writeFile(path.join(outboxDir, '000000000000000-broken.json'), '{not json');
 
-    await api.report({ type: 'media_stored', tenantId: 't', mediaId: 'm' });
+    await api.report({ type: 'media_stored', workspaceId: 't', mediaId: 'm' });
     await api.deliver();
 
     assert.deepEqual(await pending(outboxDir), []);
     assert.equal(geekapi.requests.length, 1);
-  });
-});
-
-describe('whether a file is used', () => {
-  it('is GeekAPI\'s clear answer, or a failure', async () => {
-    const yes = await client(answering(200).fetchImpl);
-    assert.equal(await yes.api.isReferenced('t', 'm'), true);
-
-    const down = await client(answering(503).fetchImpl);
-    await assert.rejects(down.api.isReferenced('t', 'm'), /503/);
-
-    const vague = await client(async () => new Response('{}', { status: 200 }));
-    await assert.rejects(vague.api.isReferenced('t', 'm'), /without saying/);
   });
 });

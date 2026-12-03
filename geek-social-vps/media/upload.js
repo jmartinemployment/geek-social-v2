@@ -1,4 +1,4 @@
-// POST /upload: one file, streamed to disk, for the tenant and file the upload token names.
+// POST /upload: one file, streamed to disk, for the workspace and file the upload token names.
 //
 // Every check that can be made before a byte arrives is made first (the token, the type, the size, the disk, the quota), and only
 // then is the client told to send (100 Continue), so a refused 10 GB upload is refused before it is sent. The file is written to
@@ -9,7 +9,7 @@ import { createWriteStream } from 'node:fs';
 import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { bytesInUse, mediaPath, partPath, scanTenant, sidecarPath, tenantDir, writeSidecar } from './store.js';
+import { bytesInUse, mediaPath, partPath, scanWorkspace, sidecarPath, workspaceDir, writeSidecar } from './store.js';
 import { TokenError, verifyUploadToken } from './token.js';
 
 /** How long an upload may go without a byte before it is dropped. */
@@ -23,23 +23,23 @@ export class UploadRefusal extends Error {
   }
 }
 
-/** Runs one tenant's checks and reservations one at a time, so two uploads cannot both pass a quota only one of them fits. */
-function createTenantLocks() {
+/** Runs one workspace's checks and reservations one at a time, so two uploads cannot both pass a quota only one of them fits. */
+function createWorkspaceLocks() {
   const tails = new Map();
-  return async function withTenant(tenantId, work) {
-    const previous = tails.get(tenantId) ?? Promise.resolve();
+  return async function withWorkspace(workspaceId, work) {
+    const previous = tails.get(workspaceId) ?? Promise.resolve();
     let release;
     const mine = new Promise((resolve) => {
       release = resolve;
     });
     const tail = previous.then(() => mine);
-    tails.set(tenantId, tail);
+    tails.set(workspaceId, tail);
     await previous;
     try {
       return await work();
     } finally {
       release();
-      if (tails.get(tenantId) === tail) tails.delete(tenantId);
+      if (tails.get(workspaceId) === tail) tails.delete(workspaceId);
     }
   };
 }
@@ -67,10 +67,10 @@ function declaredLength(req) {
 
 /**
  * The upload route. deps: root, publicKey, minFreeBytes, statfs (fs.promises.statfs), nowSeconds, report (the outbox), log, and
- * inFlight (a Map of media id to { tenantId, bytes } shared with the list route and the sweep).
+ * inFlight (a Map of media id to { workspaceId, bytes } shared with the list route).
  */
 export function createUploadHandler({ root, publicKey, minFreeBytes, statfs, nowSeconds, report, log, inFlight }) {
-  const withTenant = createTenantLocks();
+  const withWorkspace = createWorkspaceLocks();
 
   /** Every check before a byte is read; on success the file's declared size is reserved against the quota until the upload ends. */
   async function admit(req) {
@@ -99,28 +99,28 @@ export function createUploadHandler({ root, publicKey, minFreeBytes, statfs, now
       throw new UploadRefusal(507, 'disk_full', 'The media server is short of disk space; nothing was stored. Try again later.');
     }
 
-    return withTenant(allowed.tenantId, async () => {
-      const { tenantId, mediaId } = allowed;
+    return withWorkspace(allowed.workspaceId, async () => {
+      const { workspaceId, mediaId } = allowed;
       const used = inFlight.has(mediaId)
-        || await exists(partPath(root, tenantId, mediaId))
-        || await exists(mediaPath(root, tenantId, mediaId))
-        || await exists(sidecarPath(root, tenantId, mediaId));
+        || await exists(partPath(root, workspaceId, mediaId))
+        || await exists(mediaPath(root, workspaceId, mediaId))
+        || await exists(sidecarPath(root, workspaceId, mediaId));
       if (used) {
         throw new UploadRefusal(409, 'conflict', 'This token has already been used. Ask for a new one.');
       }
 
-      const scan = await scanTenant(root, tenantId);
+      const scan = await scanWorkspace(root, workspaceId);
       let reserved = 0;
       const ids = new Set();
       for (const [id, upload] of inFlight) {
         ids.add(id);
-        if (upload.tenantId === tenantId) reserved += upload.bytes;
+        if (upload.workspaceId === workspaceId) reserved += upload.bytes;
       }
       if (bytesInUse(scan, reserved, ids) + length > allowed.quotaBytes) {
         throw new UploadRefusal(409, 'quota', 'This file would take the workspace past its storage quota. Delete files you no longer need, then try again.');
       }
 
-      inFlight.set(mediaId, { tenantId, bytes: length });
+      inFlight.set(mediaId, { workspaceId, bytes: length });
       return { ...allowed, length };
     });
   }
@@ -153,31 +153,32 @@ export function createUploadHandler({ root, publicKey, minFreeBytes, statfs, now
       return send(res, error.status, { error: error.message, code: error.code });
     }
 
-    const { tenantId, mediaId, length } = admitted;
-    const part = partPath(root, tenantId, mediaId);
+    const { workspaceId, mediaId, length } = admitted;
+    const part = partPath(root, workspaceId, mediaId);
     try {
-      await mkdir(tenantDir(root, tenantId), { recursive: true });
+      await mkdir(workspaceDir(root, workspaceId), { recursive: true });
       if ((req.headers.expect ?? '').toLowerCase() === '100-continue') res.writeContinue();
       await receive(req, part, length);
-      await rename(part, mediaPath(root, tenantId, mediaId));
+      await rename(part, mediaPath(root, workspaceId, mediaId));
+      const sidecar = {
+        mediaId,
+        workspaceId,
+        kind: 'source',
+        contentType: admitted.contentType,
+        bytes: length,
+        name: admitted.name,
+        createdAt: new Date(nowSeconds() * 1000).toISOString(),
+      };
       try {
-        await writeSidecar(root, {
-          mediaId,
-          tenantId,
-          kind: 'source',
-          contentType: admitted.contentType,
-          bytes: length,
-          name: admitted.name,
-          createdAt: new Date(nowSeconds() * 1000).toISOString(),
-        });
+        await writeSidecar(root, sidecar);
       } catch (error) {
-        await rm(mediaPath(root, tenantId, mediaId), { force: true });
+        await rm(mediaPath(root, workspaceId, mediaId), { force: true });
         throw error;
       }
     } catch (error) {
       await rm(part, { force: true });
       const refusal = error instanceof UploadRefusal ? error : null;
-      log.error('An upload was not stored.', { tenantId, mediaId, error: error.message, code: refusal?.code ?? 'failed' });
+      log.error('An upload was not stored.', { workspaceId, mediaId, error: error.message, code: refusal?.code ?? 'failed' });
       if (!res.headersSent && !res.destroyed) {
         res.setHeader('Connection', 'close');
         return send(res, refusal?.status ?? 500, {
@@ -190,12 +191,12 @@ export function createUploadHandler({ root, publicKey, minFreeBytes, statfs, now
       inFlight.delete(mediaId);
     }
 
-    log.info('An upload was stored.', { tenantId, mediaId, bytes: length });
+    log.info('An upload was stored.', { workspaceId, mediaId, bytes: length });
     send(res, 201, { mediaId, bytes: length });
     try {
-      await report({ type: 'media_stored', tenantId, mediaId });
+      await report({ type: 'media_stored', workspaceId, mediaId });
     } catch (error) {
-      log.error('A stored upload could not be put in the outbox; GeekAPI will not hear of it until Uploads is read.', { tenantId, mediaId, error: error.message });
+      log.error('A stored upload could not be put in the outbox; GeekAPI will not hear of it until Uploads is read.', { workspaceId, mediaId, error: error.message });
     }
     return undefined;
   };

@@ -155,9 +155,8 @@ export interface MediaItem {
   contentType: string;
   bytes: number;
   name: string;
+  /** When it arrived. The media server keeps it until the person deletes it; nothing deletes media by itself. */
   createdAt: string;
-  /** When the sweep deletes an upload nothing uses; null for a clip, which is kept while something uses it. */
-  deletesAt: string | null;
 }
 
 /** GET api/geek-content-creator/media: the files and how much of the quota they take. */
