@@ -10,6 +10,7 @@ export const APP_SECTIONS = [
   { href: "/planner", label: "Planner", matches: (path: string) => path.startsWith("/planner") },
   { href: "/uploads", label: "Uploads", matches: (path: string) => path.startsWith("/uploads") },
   { href: "/ctas", label: "CTA library", matches: (path: string) => path.startsWith("/ctas") },
+  { href: "/accounts", label: "Accounts", matches: (path: string) => path.startsWith("/accounts") },
 ] as const;
 
 /** The sections with the current one marked. It reads the address, so the layout renders it inside <Suspense>. */

@@ -63,6 +63,8 @@ export const config = {
     "/repurpose/:path*",
     "/planner/:path*",
     "/ctas/:path*",
+    "/uploads/:path*",
+    "/accounts/:path*",
     "/api/live",
     "/api/runs/:path*",
     "/api/held-posts/:path*",

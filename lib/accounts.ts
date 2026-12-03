@@ -1,0 +1,126 @@
+/**
+ * Connected accounts and scheduling, as the screens need them: the kinds of account GeekAPI connects, the network each one
+ * posts to, what a chosen time must be, and where a published post can be seen. GeekAPI checks every rule again; these are
+ * here so a form says what is wrong before anything is sent.
+ */
+
+/** The kinds of account GeekAPI connects, in the order the accounts page offers them (SocialAccountPlatforms). */
+export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube"] as const;
+export type AccountPlatform = (typeof ACCOUNT_PLATFORMS)[number];
+
+export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
+  typeof value === "string" && (ACCOUNT_PLATFORMS as readonly string[]).includes(value);
+
+/**
+ * The network a held post names for an account of this kind (SocialAccountPlatforms.Network): both LinkedIn kinds post to
+ * LinkedIn. Null for a kind this app does not know, so such an account is never offered for a post.
+ */
+export function networkOf(platform: string): string | null {
+  switch (platform) {
+    case "linkedin_organization":
+    case "linkedin_member":
+      return "linkedin";
+    case "facebook":
+    case "instagram":
+    case "youtube":
+      return platform;
+    default:
+      return null;
+  }
+}
+
+/** What each connect button says, whose sign-in it opens, and what it does, in a sentence or two under it. */
+export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: string; explains: string }> = {
+  linkedin_organization: {
+    button: "Connect a LinkedIn Page",
+    host: "LinkedIn",
+    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Posts and carousels go out as the Page.",
+  },
+  linkedin_member: {
+    button: "Connect your LinkedIn profile",
+    host: "LinkedIn",
+    explains: "Sends you to LinkedIn to sign in, then back here. Posts and carousels go out as you.",
+  },
+  facebook: {
+    button: "Connect a Facebook Page",
+    host: "Facebook",
+    explains: "Sends you to Facebook to sign in, then back here. Shorts go out to the Page as Reels.",
+  },
+  instagram: {
+    button: "Connect an Instagram account",
+    host: "Facebook",
+    explains:
+      "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Shorts go out as Reels.",
+  },
+  youtube: {
+    button: "Connect a YouTube channel",
+    host: "Google",
+    explains: "Sends you to Google to sign in with the account that owns the channel, then back here. Shorts go out to the channel.",
+  },
+};
+
+/** The kinds of post GeekAPI publishes. An article and a video script are copied out instead. */
+export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "short_video"] as const;
+
+export const isPublishable = (postType: string) => (PUBLISHABLE_POST_TYPES as readonly string[]).includes(postType);
+
+/** Meta prepares a Reel half an hour before its time, so a Reel is scheduled at least that far ahead (GeekAPI's ReelLead). */
+export const REEL_LEAD_MINUTES = 30;
+const MINUTE = 60_000;
+
+/** A Short for Instagram or Facebook: a Reel. */
+export const isReel = (postType: string, platform: string) => postType === "short_video" && (platform === "instagram" || platform === "facebook");
+
+/** A Short for YouTube: scheduling it asks the three questions YouTube needs answered. */
+export const isYouTubeShort = (postType: string, platform: string) => postType === "short_video" && platform === "youtube";
+
+/** A datetime-local value ("2026-12-14T09:00") as the instant it names in this browser's time zone, or null when it names none. */
+export function instantOf(local: string): Date | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(local)) return null;
+  const at = new Date(local);
+  return Number.isFinite(at.getTime()) ? at : null;
+}
+
+/**
+ * Why a chosen time cannot be used, in words, or null when it can: a time is chosen, it is ahead (a Reel at least 30 minutes
+ * ahead), and it falls before the access of an account that cannot renew ends.
+ */
+export function scheduleProblem(
+  local: string,
+  now: number,
+  { reel, accessEndsAt }: { reel: boolean; accessEndsAt: string | null },
+): string | null {
+  const at = instantOf(local);
+  if (!at) return "Choose a date and a time.";
+  if (reel && at.getTime() < now + REEL_LEAD_MINUTES * MINUTE) {
+    return `Choose a time at least ${REEL_LEAD_MINUTES} minutes from now: Meta prepares a Reel half an hour before it goes out.`;
+  }
+  if (at.getTime() < now + MINUTE) return "Choose a time at least 1 minute from now.";
+  if (accessEndsAt !== null && at.getTime() >= new Date(accessEndsAt).getTime()) {
+    const ends = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date(accessEndsAt));
+    return `This account's sign-in ends on ${ends} and cannot be renewed. Choose an earlier time, or connect the account again.`;
+  }
+  return null;
+}
+
+/** When an account's access ends without a way to renew it, or null when it renews or has no end. */
+export const accessEndsAt = (account: { canRenew: boolean; accessExpiresAt: string | null }) =>
+  account.canRenew ? null : account.accessExpiresAt;
+
+/**
+ * Where a published post can be seen, from the network's id for it, or null where the id alone does not give an address
+ * (Instagram's media id is not its address).
+ */
+export function publishedAddress(platform: string, platformPostId: string | null | undefined): string | null {
+  if (!platformPostId) return null;
+  switch (platform) {
+    case "linkedin":
+      return platformPostId.startsWith("urn:li:") ? `https://www.linkedin.com/feed/update/${platformPostId}/` : null;
+    case "youtube":
+      return /^[A-Za-z0-9_-]{6,20}$/.test(platformPostId) ? `https://www.youtube.com/shorts/${platformPostId}` : null;
+    case "facebook":
+      return /^\d+$/.test(platformPostId) ? `https://www.facebook.com/reel/${platformPostId}` : null;
+    default:
+      return null;
+  }
+}

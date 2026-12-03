@@ -109,6 +109,96 @@ export interface HeldPost {
   errorMessage: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The connected account a scheduled, publishing, published or failed post goes out through. */
+  accountId?: string | null;
+  /** The network's id for the post once it is published. */
+  platformPostId?: string | null;
+  /** When Meta was asked to prepare a Reel. */
+  preparedAt?: string | null;
+  /** A YouTube Short's answers, given when it is scheduled. */
+  youTubePrivacy?: string | null;
+  youTubeMadeForKids?: boolean | null;
+  youTubeAlteredContent?: boolean | null;
+}
+
+/** A YouTube Short's three answers, asked when it is scheduled and never assumed. */
+export interface YouTubeSettings {
+  privacy: "public" | "unlisted" | "private";
+  madeForKids: boolean;
+  alteredContent: boolean;
+}
+
+/** POST api/repurposing/held-posts/{id}/schedule. `youTube` only, and always, for a YouTube Short. */
+export interface ScheduleRequest {
+  accountId: string;
+  /** ISO-8601 with its offset. */
+  scheduledFor: string;
+  youTube?: YouTubeSettings;
+}
+
+/** One connected account as GeekAPI shows it: never its tokens. */
+export interface SocialAccount {
+  id: string;
+  tenantId: string;
+  platform: string;
+  platformAccountId: string;
+  displayName: string;
+  canRenew: boolean;
+  accessExpiresAt: string | null;
+  refreshExpiresAt: string | null;
+  status: string;
+  statusReason: string | null;
+  connectedAt: string;
+  updatedAt: string;
+}
+
+/** Whether a platform can be connected now, and why not when it cannot. */
+export interface AccountPlatformView {
+  platform: string;
+  configured: boolean;
+  problem: string | null;
+}
+
+/** GET api/repurposing/accounts. */
+export interface AccountsView {
+  accounts: SocialAccount[];
+  platforms: AccountPlatformView[];
+}
+
+/** An account a sign-in offered, to choose from. */
+export interface ConnectChoice {
+  platformAccountId: string;
+  displayName: string;
+}
+
+/**
+ * What finishing a sign-in or a choice answers: the accounts connected, or the accounts to choose from with the id of the offer
+ * GeekAPI holds meanwhile. The offer itself never leaves GeekAPI.
+ */
+export interface ConnectOutcome {
+  connected: SocialAccount[];
+  choices: ConnectChoice[];
+  choiceId: string | null;
+  choiceExpiresAt: string | null;
+  notices: string[];
+}
+
+/** GET api/repurposing/accounts/choices/{id}: a held choice, its accounts' names and ids, and when it lapses. */
+export interface ConnectChoiceOffer {
+  choiceId: string;
+  platform: string;
+  expiresAt: string;
+  accounts: ConnectChoice[];
+}
+
+/** DELETE api/repurposing/accounts/{id}. */
+export interface DisconnectOutcome {
+  accountId: string;
+  platform: string;
+  displayName: string;
+  unscheduledPostIds: string[];
+  accessRevoked: boolean | null;
+  accessNote: string | null;
 }
 
 /** PATCH api/repurposing/held-posts/{id}. */

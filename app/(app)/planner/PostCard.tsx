@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { deleteDraft } from "@/app/(app)/planner/actions";
+import { ScheduleControls, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, buttonClass, counted } from "@/components/ui";
@@ -14,11 +15,12 @@ import { platformWords, postTypeWords } from "@/lib/words";
 const EXCERPT = 360;
 
 /**
- * One draft on the planner. An article and a script are copied out, never published from here (LinkedIn has no API for
+ * One post on the planner. An article and a script are copied out, never published from here (LinkedIn has no API for
  * writing an article, and a script is recorded first). A carousel downloads as its PDF. A Short shows its title and its
- * caption, which copies out; its clip is on the media server and goes out with it when publishing arrives, as scheduling does.
+ * caption, which copies out; its clip is on the media server and goes out with it. A LinkedIn post, a carousel and a Short
+ * are scheduled through a connected account (ScheduleControls).
  */
-export function PostCard({ post }: { post: HeldPost }) {
+export function PostCard({ post, scheduling }: { post: HeldPost; scheduling: Scheduling }) {
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -104,6 +106,7 @@ export function PostCard({ post }: { post: HeldPost }) {
       ) : null}
 
       {post.errorMessage ? <ErrorNote message={post.errorMessage} /> : null}
+      <ScheduleControls post={post} scheduling={scheduling} />
       {problem ? <ErrorNote message={problem} /> : null}
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">

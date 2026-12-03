@@ -112,6 +112,26 @@ export const platformWords = lookup(
   "platform",
 );
 
+/** The kinds of account GeekAPI connects (SocialAccountPlatforms). */
+export const accountPlatformWords = lookup(
+  {
+    facebook: "Facebook Page",
+    instagram: "Instagram account",
+    linkedin_organization: "LinkedIn Page",
+    linkedin_member: "LinkedIn profile",
+    youtube: "YouTube channel",
+  },
+  "account kind",
+);
+
+export const accountStatusWords = lookup(
+  {
+    connected: "Connected",
+    needs_reconnect: "Connect again",
+  },
+  "account status",
+);
+
 const PAGE_TYPES: Record<string, string> = {
   pillar: "Pillar",
   blog: "Blog",

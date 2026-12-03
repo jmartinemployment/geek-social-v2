@@ -2,7 +2,12 @@ import "server-only";
 import { ApiError, failed, readAccepted, readAnswer, type Outcome } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
 import type {
+  AccountsView,
   ArticleView,
+  ConnectChoiceOffer,
+  ConnectOutcome,
+  DisconnectOutcome,
+  ScheduleRequest,
   Cta,
   CtaInput,
   HeldPost,
@@ -54,6 +59,21 @@ export function repurposingApi(send: Send) {
       readAnswer<HeldPost>(await send(`${base}/held-posts/${id(heldPostId)}`, { ...json(draft), method: "PATCH" })),
     deleteHeldPost: async (heldPostId: string) =>
       readAccepted(await send(`${base}/held-posts/${id(heldPostId)}`, { method: "DELETE" })),
+    scheduleHeldPost: async (heldPostId: string, request: ScheduleRequest) =>
+      readAnswer<HeldPost>(await send(`${base}/held-posts/${id(heldPostId)}/schedule`, json(request))),
+    unscheduleHeldPost: async (heldPostId: string) =>
+      readAnswer<HeldPost>(await send(`${base}/held-posts/${id(heldPostId)}/unschedule`, { method: "POST" })),
+
+    accounts: async () => readAnswer<AccountsView>(await send(`${base}/accounts`)),
+    startConnect: async (platform: string) =>
+      readAnswer<{ authorizationUrl: string }>(await send(`${base}/accounts/${id(platform)}/connect/start`, { method: "POST" })),
+    completeConnect: async (platform: string, code: string, state: string) =>
+      readAnswer<ConnectOutcome>(await send(`${base}/accounts/${id(platform)}/connect/complete`, json({ code, state }))),
+    connectChoice: async (choiceId: string) => readAnswer<ConnectChoiceOffer>(await send(`${base}/accounts/choices/${id(choiceId)}`)),
+    chooseAccounts: async (platform: string, choiceId: string, platformAccountIds: string[]) =>
+      readAnswer<ConnectOutcome>(await send(`${base}/accounts/${id(platform)}/connect/choose`, json({ choiceId, platformAccountIds }))),
+    disconnectAccount: async (accountId: string) =>
+      readAnswer<DisconnectOutcome>(await send(`${base}/accounts/${id(accountId)}`, { method: "DELETE" })),
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (heldPostId: string) => {
       const response = await send(`${base}/held-posts/${id(heldPostId)}/carousel.pdf`);
