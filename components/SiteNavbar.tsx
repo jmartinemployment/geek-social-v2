@@ -9,7 +9,7 @@ import { DashboardLinkList, DashboardLinks } from "@/components/AppNav";
  * The site's one navbar, on the home page and on every page of the app, drawn as the Geek @ Your Spot style guide draws it: sticky,
  * 4rem tall, white, with a black 10% bottom border and a small shadow. The app's sections are behind its one Dashboard item, which
  * opens as a white panel fixed under the bar, above a 30% black scrim. Escape, the scrim or a chosen section closes it. `end` holds
- * what the page puts at the far right: sign-in on the home page, the live connection and sign-out in the app.
+ * what the page puts at the far right: the live connection and sign-out in the app; the home page puts nothing there.
  */
 export function SiteNavbar({ end }: { end?: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -37,8 +37,8 @@ export function SiteNavbar({ end }: { end?: ReactNode }) {
   return (
     <>
       <header className="sticky top-0 z-[60] h-16 border-b border-black/10 bg-white font-(family-name:--font-figtree) shadow-sm">
-        <div className="container flex h-full items-center gap-4">
-          <Link href="/" aria-label="Geek-Social-v2 home" className="flex shrink-0 items-center">
+        <div className="container grid h-full grid-cols-[1fr_auto_1fr] items-center gap-4">
+          <Link href="/" aria-label="Geek-Social-v2 home" className="flex shrink-0 items-center justify-self-start">
             <Image src="/GeekAtYourSpot.svg" alt="Geek @ Your Spot logo" width={116} height={48} priority />
           </Link>
           <button
@@ -46,7 +46,7 @@ export function SiteNavbar({ end }: { end?: ReactNode }) {
             aria-expanded={open}
             aria-controls="dashboard-menu"
             onClick={() => setOpen((was) => !was)}
-            className="ml-auto flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-2 py-2 text-base font-semibold text-black hover:text-[#8C2703]"
+            className="flex cursor-pointer items-center gap-1 rounded border-0 bg-transparent px-2 py-2 text-base font-semibold text-black hover:text-[#8C2703]"
           >
             Dashboard
             <svg width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true" className={open ? "rotate-180" : undefined}>
@@ -56,7 +56,7 @@ export function SiteNavbar({ end }: { end?: ReactNode }) {
               />
             </svg>
           </button>
-          {end ? <div className="flex items-center gap-4">{end}</div> : null}
+          <div className="flex items-center gap-4 justify-self-end">{end}</div>
         </div>
       </header>
 

@@ -22,7 +22,7 @@ export function DashboardLinks({ onNavigate }: { onNavigate: () => void }) {
 /** The sections. With no address (the static shell, before the address is known) none is marked. Choosing one closes the menu. */
 export function DashboardLinkList({ pathname, onNavigate }: { pathname: string | null; onNavigate: () => void }) {
   return (
-    <ul className="m-0 grid list-none grid-cols-1 gap-1 p-0 sm:grid-cols-2 lg:grid-cols-4">
+    <ul className="m-0 flex list-none flex-col items-center gap-1 p-0 sm:flex-row sm:flex-wrap sm:justify-center sm:gap-x-4">
       {APP_SECTIONS.map((section) => {
         const current = pathname !== null && section.matches(pathname);
         return (

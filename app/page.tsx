@@ -37,13 +37,7 @@ function WayIn() {
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col font-(family-name:--font-figtree)">
-      <SiteNavbar
-        end={
-          <a href="/api/auth/login" className="btn btn-primary">
-            Sign in
-          </a>
-        }
-      />
+      <SiteNavbar />
       <main className="flex-1">
         <section className="min-h-screen bg-[#0B162A] lg:hidden">
           <div className="container grid min-h-screen grid-cols-1 place-items-center">
