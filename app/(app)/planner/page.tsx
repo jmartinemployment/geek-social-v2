@@ -131,7 +131,7 @@ function Board({
       {drafts.value.length > 0 ? (
         <p className="text-sm text-soft">
           {counted(drafts.value.length, "draft")}. Posts: {count("scheduled")} scheduled, {count("publishing")} being sent,{" "}
-          {count("published")} published, {count("failed")} failed.
+          {count("published")} published, {count("failed")} failed{count("not_sent") > 0 ? `, ${count("not_sent")} not sent (demo account)` : ""}.
         </p>
       ) : null}
       {unknown.length > 0 ? (

@@ -9,7 +9,7 @@ import { ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui"
 import { accessEndsAt, instantOf, isPublishable, isReel, isYouTubeShort, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import type { Post, ScheduleRequest, SocialAccount, YouTubeSettings } from "@/lib/geekapi/publishing/types";
-import { UNDER_WAY_POST_STATUSES, accountPlatformWords, platformWords, postStatusWords } from "@/lib/words";
+import { NOT_SENT_REASON, UNDER_WAY_POST_STATUSES, accountPlatformWords, platformWords, postStatusWords } from "@/lib/words";
 
 /** Whether posts can be scheduled now: the workspace's accounts, or why there are none to offer. */
 export type Scheduling = { ok: true; accounts: SocialAccount[] } | { ok: false; reason: string };
@@ -20,7 +20,8 @@ const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]
 
 /**
  * One post of a draft: when a scheduled post goes out and through which account (and unscheduling it, which deletes the post
- * and keeps the draft), that it is being sent, where a published post is, or why a post failed (and removing that record).
+ * and keeps the draft), that it is being sent, where a published post is, or why a post failed or was not sent (and removing that
+ * record).
  */
 export function PostLine({ post, scheduling }: { post: Post; scheduling: Scheduling }) {
   const [problem, setProblem] = useState<string | null>(null);
@@ -62,6 +63,17 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
           </a>
         ) : null}
       </p>
+    );
+  } else if (post.status === "not_sent") {
+    line = (
+      <div className="space-y-2">
+        <p className="text-sm">
+          {NOT_SENT_REASON} It was due <Time value={post.scheduledFor} /> through {through}.
+        </p>
+        <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => remove("Removed the post that was not sent. The draft stays.")}>
+          {busy ? "Removing…" : "Remove"}
+        </button>
+      </div>
     );
   } else if (post.status === "failed") {
     line = (
@@ -177,7 +189,7 @@ function ScheduleForm({ draft, posts, accounts, onDone }: { draft: AgentRunDraft
         <select id={`account-${draft.id}`} className={fieldClass} value={accountId} onChange={(event) => setAccountId(event.target.value)}>
           {usable.map((a) => (
             <option key={a.id} value={a.id}>
-              {a.displayName} ({accountPlatformWords(a.platform)})
+              {a.displayName} ({accountPlatformWords(a.platform)}{a.demo ? ", demo connection: never sends" : ""})
             </option>
           ))}
         </select>

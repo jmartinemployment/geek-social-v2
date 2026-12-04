@@ -7,7 +7,7 @@ import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/compone
 import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import { POST_STATUSES, accountPlatformWords, platformWords, postStatusWords, postTypeWords } from "@/lib/words";
+import { NOT_SENT_REASON, POST_STATUSES, accountPlatformWords, platformWords, postStatusWords, postTypeWords } from "@/lib/words";
 
 const subscribe = () => () => {};
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -20,7 +20,7 @@ function useZone(): string {
   return useSyncExternalStore(subscribe, localZone, () => "UTC");
 }
 
-const STATUS_TONE: Record<string, BadgeTone> = { scheduled: "warn", publishing: "busy", published: "good", failed: "bad" };
+const STATUS_TONE: Record<string, BadgeTone> = { scheduled: "warn", publishing: "busy", published: "good", not_sent: "neutral", failed: "bad" };
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -41,9 +41,15 @@ export function accountOptions(posts: Post[], accounts: SocialAccount[] | null):
     : named;
 }
 
+/**
+ * The statuses a post may be filtered by: each one any workspace's posts reach; Not sent only when a post has it, because only the
+ * demo account's posts end there; and any status this app does not know, shown as it is.
+ */
 export function statusOptions(posts: Post[]): string[] {
-  const unknown = [...new Set(posts.map((post) => post.status).filter((status) => !(POST_STATUSES as readonly string[]).includes(status)))];
-  return [...POST_STATUSES, ...unknown];
+  const present = new Set(posts.map((post) => post.status));
+  const known = POST_STATUSES.filter((status) => status !== "not_sent" || present.has(status));
+  const unknown = [...present].filter((status) => !(POST_STATUSES as readonly string[]).includes(status));
+  return [...known, ...unknown];
 }
 
 /** The posts the filters leave: an account off hides its posts, a status off hides posts in it. */
@@ -289,6 +295,8 @@ function Reason({ post }: { post: Post }) {
           Published{post.publishedAt ? <> <Time value={post.publishedAt} /></> : null}.
         </p>
       );
+    case "not_sent":
+      return <p className="text-soft">{NOT_SENT_REASON}</p>;
     default:
       return <Notice tone="warn">This app does not know the status &quot;{post.status}&quot;. The post is shown as it is.</Notice>;
   }

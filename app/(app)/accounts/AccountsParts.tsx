@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { chooseAccounts, disconnectAccount, dismissConnectResult, startConnect } from "@/app/(app)/accounts/actions";
+import { addDemoConnection, chooseAccounts, disconnectAccount, dismissConnectResult, startConnect } from "@/app/(app)/accounts/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
-import { Badge, ErrorNote, Notice, buttonClass, counted, tableClass } from "@/components/ui";
+import { Badge, ErrorNote, Notice, buttonClass, counted, fieldClass, labelClass, tableClass } from "@/components/ui";
 import { CONNECT_WORDS, isAccountPlatform, type AccountPlatform } from "@/lib/accounts";
 import type { SocialAccount } from "@/lib/geekapi/publishing/types";
 import { accountPlatformWords, accountStatusWords } from "@/lib/words";
@@ -43,6 +43,53 @@ export function ConnectButton({ platform, label, tone = "primary" }: { platform:
       </button>
       {problem ? <ErrorNote message={problem} /> : null}
     </div>
+  );
+}
+
+/**
+ * Adds a demo connection of one kind, in the demo account's workspace: a name and nothing else, since there is no sign-in at the
+ * network. The name is cleared after it is added, so the next one starts empty.
+ */
+export function DemoConnectionForm({ platform }: { platform: AccountPlatform }) {
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const [adding, run] = useTransition();
+  const field = `demo-name-${platform}`;
+
+  const add = () =>
+    run(async () => {
+      setProblem(null);
+      const answer = await addDemoConnection(platform, name);
+      if (answer.ok) {
+        toast.success(answer.message ?? "Added the demo connection.");
+        setName("");
+      } else setProblem(answer.error);
+    });
+
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        add();
+      }}
+    >
+      <div className="min-w-[16rem] flex-1 space-y-1">
+        <label htmlFor={field} className={labelClass}>
+          Name of the demo {accountPlatformWords(platform)}
+        </label>
+        <input id={field} required maxLength={255} value={name} onChange={(event) => setName(event.target.value)} className={fieldClass} />
+      </div>
+      <button type="submit" className={buttonClass.primary} disabled={adding}>
+        {adding ? "Adding…" : "Add a demo connection"}
+      </button>
+      {problem ? (
+        <div className="basis-full">
+          <ErrorNote message={problem} />
+        </div>
+      ) : null}
+    </form>
   );
 }
 
@@ -121,8 +168,12 @@ export function ConnectResultPanel({ result, choice }: { result: ConnectResultVi
   );
 }
 
-/** How long the account's sign-in lasts: for good, renewed by GeekAPI, or until a time it cannot be renewed past. */
+/**
+ * How long the account's sign-in lasts: for good, renewed by GeekAPI, or until a time it cannot be renewed past. A demo connection
+ * has none.
+ */
 function signInWords(account: SocialAccount): React.ReactNode {
+  if (account.demo) return "None: it is not signed in at the network";
   if (!account.accessExpiresAt) return "Does not expire";
   if (account.canRenew) return "Renewed on its own";
   return (
@@ -134,7 +185,7 @@ function signInWords(account: SocialAccount): React.ReactNode {
 
 /**
  * One connected account as a row of its kind's table: what it is, whether it works and why not, how long its sign-in lasts, and
- * connecting it again or disconnecting it.
+ * connecting it again or disconnecting it. A demo connection says it never sends, and is never connected again.
  */
 export function AccountRow({ account, reconnect }: { account: SocialAccount; reconnect: boolean }) {
   const toast = useToast();
@@ -161,13 +212,17 @@ export function AccountRow({ account, reconnect }: { account: SocialAccount; rec
         </span>
       </td>
       <td className={tableClass.cell}>
-        <Badge tone={connected ? "good" : "bad"}>{accountStatusWords(account.status)}</Badge>
+        {account.demo ? (
+          <Badge tone="neutral">Demo connection: never sends</Badge>
+        ) : (
+          <Badge tone={connected ? "good" : "bad"}>{accountStatusWords(account.status)}</Badge>
+        )}
         {account.statusReason ? <p className="mt-1 text-[13px] text-status-bad">{account.statusReason}</p> : null}
       </td>
       <td className={tableClass.cell}>{signInWords(account)}</td>
       <td className={`${tableClass.cell} text-right`}>
         <div className="flex flex-wrap justify-end gap-2">
-          {!connected && reconnect && isAccountPlatform(account.platform) ? (
+          {!account.demo && !connected && reconnect && isAccountPlatform(account.platform) ? (
             <ConnectButton platform={account.platform} label="Connect again" />
           ) : null}
           {confirming ? (

@@ -1,5 +1,6 @@
 import "server-only";
-import { readAnswer } from "@/lib/api-error";
+import { z } from "zod";
+import { readAnswer, readChecked } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
 import type {
   AccountsView,
@@ -8,7 +9,29 @@ import type {
   DisconnectOutcome,
   Post,
   ScheduleRequest,
+  SocialAccount,
 } from "@/lib/geekapi/publishing/types";
+
+const socialAccountSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  platform: z.string().min(1),
+  platformAccountId: z.string().min(1),
+  displayName: z.string(),
+  canRenew: z.boolean(),
+  accessExpiresAt: z.string().nullable(),
+  refreshExpiresAt: z.string().nullable(),
+  status: z.string().min(1),
+  statusReason: z.string().nullable(),
+  connectedAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  demo: z.boolean(),
+}) satisfies z.ZodType<SocialAccount>;
+
+const accountsViewSchema = z.object({
+  accounts: z.array(socialAccountSchema),
+  platforms: z.array(z.object({ platform: z.string().min(1), configured: z.boolean(), problem: z.string().nullable() })),
+}) satisfies z.ZodType<AccountsView>;
 
 /**
  * GeekAPI's api/publishing routes: posts and the connected accounts they go out through. Each method is one call, resolving
@@ -35,7 +58,13 @@ export function publishingApi(send: Send) {
     /** Deletes a scheduled post (unscheduling it) or a failed one; the draft stays. Refused (409) for one being sent or sent. */
     deletePost: async (postId: string) => readAnswer<Post>(await send(`${posts}/${id(postId)}`, { method: "DELETE" })),
 
-    accounts: async () => readAnswer<AccountsView>(await send(accounts)),
+    accounts: async () => readChecked(await send(accounts), accountsViewSchema, "your accounts"),
+    /**
+     * Adds a demo connection of this kind, named as given: the demo account's workspace only (403 in any other), with no sign-in at
+     * the network, so a post through it is never sent.
+     */
+    addDemoConnection: async (platform: string, displayName: string) =>
+      readChecked(await send(`${accounts}/${id(platform)}/demo`, json({ displayName })), socialAccountSchema, "the demo connection"),
     startConnect: async (platform: string) =>
       readAnswer<{ authorizationUrl: string }>(await send(`${accounts}/${id(platform)}/connect/start`, { method: "POST" })),
     completeConnect: async (platform: string, code: string, state: string) =>

@@ -86,10 +86,14 @@ export const postStatusWords = lookup(
     scheduled: "Scheduled",
     publishing: "Being sent",
     published: "Published",
+    not_sent: "Not sent",
     failed: "Failed",
   },
   "status",
 );
+
+/** Why a demo account's post ended not_sent, in the words every screen uses for it. */
+export const NOT_SENT_REASON = "Not sent: demo account. Nothing was published.";
 
 export const postTypeWords = lookup(
   {
@@ -145,8 +149,11 @@ export function pageTypeWords(type: string | null | undefined): string {
   return PAGE_TYPES[type.toLowerCase().replace(/[^a-z]/g, "")] ?? `Unrecognised page type (${type})`;
 }
 
-/** A post's states, in the order it moves through them. Unscheduling deletes a post; its draft stays. */
-export const POST_STATUSES = ["scheduled", "publishing", "published", "failed"] as const;
+/**
+ * A post's states, in the order it moves through them. Unscheduling deletes a post; its draft stays. Only the demo account's posts
+ * end not_sent, in place of being sent.
+ */
+export const POST_STATUSES = ["scheduled", "publishing", "published", "not_sent", "failed"] as const;
 
 /** The states of a post under way: a draft has at most one such post for each account. */
 export const UNDER_WAY_POST_STATUSES = ["scheduled", "publishing"] as const;

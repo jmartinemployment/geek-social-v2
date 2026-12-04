@@ -5,7 +5,8 @@
 
 /**
  * A post: a draft's content copied as it was when it was scheduled, sent through one connected account at its time. It is
- * scheduled, publishing, published or failed; unscheduling deletes it and the draft stays. A draft may have several.
+ * scheduled, publishing, published or failed, or not_sent when it belongs to the demo account, which never publishes; unscheduling
+ * deletes it and the draft stays. A draft may have several.
  */
 export interface Post {
   id: string;
@@ -67,6 +68,11 @@ export interface SocialAccount {
   statusReason: string | null;
   connectedAt: string;
   updatedAt: string;
+  /**
+   * A demo connection, made in the demo account's workspace with a name and no network sign-in: it holds no access, and a post
+   * scheduled through it is never sent (it ends `not_sent`).
+   */
+  demo: boolean;
 }
 
 /** Whether a platform can be connected now, and why not when it cannot. */

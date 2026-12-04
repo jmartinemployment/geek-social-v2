@@ -1,3 +1,5 @@
+import type { z } from "zod";
+
 /**
  * GeekAPI's refusals, read the same way wherever they arrive. GeekAPI answers every failure on the routes this app calls with
  * `{ error, code }`; this keeps its own sentence and code so the screen says what GeekAPI said.
@@ -72,6 +74,18 @@ export async function readAnswer<T>(response: Response): Promise<T> {
   } catch {
     throw new ApiError(`GeekAPI answered ${response.status} with a body that is not JSON: ${body.slice(0, 300)}`, response.status, null);
   }
+}
+
+/**
+ * Reads GeekAPI's answer and checks it against what this app reads from it. An answer missing a field the screens depend on (for
+ * example a workspace with no `demo`, from a GeekAPI older than this app) is refused with the field named, never read as false.
+ */
+export async function readChecked<T>(response: Response, schema: z.ZodType<T>, what: string): Promise<T> {
+  const value = await readAnswer<unknown>(response);
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const problems = parsed.error.issues.slice(0, 3).map((issue) => `${issue.path.join(".") || "the answer"}: ${issue.message}`);
+  throw new ApiError(`GeekAPI's answer for ${what} is not what this app reads (${problems.join("; ")}).`, response.status, null);
 }
 
 /** Reads an answer whose body is not used: any 2xx is success, anything else is the refusal it carries. */

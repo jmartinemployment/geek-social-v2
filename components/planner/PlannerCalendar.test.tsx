@@ -25,6 +25,7 @@ const account = (id: string, platform: string, displayName: string): SocialAccou
   statusReason: null,
   connectedAt: "2026-11-15T00:00:00Z",
   updatedAt: "2026-11-15T00:00:00Z",
+  demo: false,
 });
 
 const ACCOUNTS = [account("acc-li", "linkedin_organization", "Juniper Ledger"), account("acc-fb", "facebook", "Juniper Ledger")];
@@ -133,4 +134,22 @@ test("a post whose account is gone stays filterable under its own entry, and a s
   shown([...POSTS, post("d", { accountId: null, status: "held" })]);
   screen.getByRole("checkbox", { name: "An account no longer connected" });
   screen.getByRole("checkbox", { name: "Unrecognised status (held)" });
+});
+
+test("Not sent is offered as a filter only where a post has it, and a demo account's post says it was not sent and nothing was published", () => {
+  shown();
+  assert.equal(screen.queryByRole("checkbox", { name: "Not sent" }), null);
+  cleanup();
+
+  shown([...POSTS, post("e", { bodyText: "Close the books by day five", status: "not_sent", scheduledFor: "2026-12-07T15:00:00Z" })]);
+  screen.getByRole("checkbox", { name: "Not sent" });
+  assert.equal(screen.queryByText(/Unrecognised status/), null);
+  fireEvent.click(within(month()).getByRole("button", { name: /Close the books by day five/ }));
+  const picked = within(screen.getByRole("region", { name: "The post picked" }));
+  picked.getByText("Not sent", { selector: "span" });
+  picked.getByText("Not sent: demo account. Nothing was published.");
+  assert.equal(picked.getByRole("link", { name: "Open its draft" }).getAttribute("href"), "/planner?view=list#draft-draft-e");
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "Not sent" }));
+  assert.equal(onCalendar().length, 3);
 });

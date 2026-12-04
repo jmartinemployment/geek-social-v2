@@ -63,6 +63,24 @@ export async function chooseAccounts(platformAccountIds: string[]): Promise<Acti
   return { ok: true };
 }
 
+/**
+ * Adds a demo connection of this kind, named as typed: in the demo account's workspace only (GeekAPI refuses it in any other), with
+ * no sign-in at the network, so a post scheduled through it is never sent. The kind comes from the browser, so it is checked
+ * against those this app connects.
+ */
+export async function addDemoConnection(platform: string, displayName: string): Promise<ActionResult> {
+  await verifySession();
+  if (!isAccountPlatform(platform)) return { ok: false, error: `"${platform}" is not a kind of account this app connects.` };
+  const name = displayName.trim();
+  if (!name) return { ok: false, error: "Give the demo connection a name." };
+  const result = await act(async () => {
+    const account = await actionApi.addDemoConnection(platform, name);
+    return `Added the demo connection ${account.displayName}. Posts through it are never sent.`;
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 /** Puts away a sign-in's result. */
 export async function dismissConnectResult(): Promise<void> {
   await verifySession();
