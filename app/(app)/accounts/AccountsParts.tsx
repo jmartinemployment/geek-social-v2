@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { chooseAccounts, disconnectAccount, dismissConnectResult, startConnect } from "@/app/(app)/accounts/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
-import { Badge, ErrorNote, Notice, buttonClass, counted } from "@/components/ui";
+import { Badge, ErrorNote, Notice, buttonClass, counted, tableClass } from "@/components/ui";
 import { CONNECT_WORDS, isAccountPlatform, type AccountPlatform } from "@/lib/accounts";
 import type { SocialAccount } from "@/lib/geekapi/publishing/types";
 import { accountPlatformWords, accountStatusWords } from "@/lib/words";
@@ -21,7 +21,7 @@ interface ConnectResultView {
 export type WaitingChoice = { ok: true; expiresAt: string; accounts: { id: string; name: string }[] } | { ok: false; error: string };
 
 /** Sends the browser to the platform's sign-in. Only a failed start comes back, with its reason. */
-export function ConnectButton({ platform }: { platform: AccountPlatform }) {
+export function ConnectButton({ platform, label, tone = "primary" }: { platform: AccountPlatform; label?: string; tone?: "primary" | "onNavy" }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [starting, start] = useTransition();
   const words = CONNECT_WORDS[platform];
@@ -29,7 +29,7 @@ export function ConnectButton({ platform }: { platform: AccountPlatform }) {
     <div className="space-y-2">
       <button
         type="button"
-        className={buttonClass.primary}
+        className={buttonClass[tone]}
         disabled={starting}
         onClick={() =>
           start(async () => {
@@ -39,7 +39,7 @@ export function ConnectButton({ platform }: { platform: AccountPlatform }) {
           })
         }
       >
-        {starting ? `Opening ${words.host}…` : words.button}
+        {starting ? `Opening ${words.host}…` : (label ?? words.button)}
       </button>
       {problem ? <ErrorNote message={problem} /> : null}
     </div>
@@ -121,8 +121,22 @@ export function ConnectResultPanel({ result, choice }: { result: ConnectResultVi
   );
 }
 
-/** One connected account: what it is, whether it works, when its sign-in ends, and disconnecting it. */
-export function AccountRow({ account }: { account: SocialAccount }) {
+/** How long the account's sign-in lasts: for good, renewed by GeekAPI, or until a time it cannot be renewed past. */
+function signInWords(account: SocialAccount): React.ReactNode {
+  if (!account.accessExpiresAt) return "Does not expire";
+  if (account.canRenew) return "Renewed on its own";
+  return (
+    <>
+      Ends <Time value={account.accessExpiresAt} />, and cannot be renewed: connect it again before then
+    </>
+  );
+}
+
+/**
+ * One connected account as a row of its kind's table: what it is, whether it works and why not, how long its sign-in lasts, and
+ * connecting it again or disconnecting it.
+ */
+export function AccountRow({ account, reconnect }: { account: SocialAccount; reconnect: boolean }) {
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -139,12 +153,23 @@ export function AccountRow({ account }: { account: SocialAccount }) {
 
   const connected = account.status === "connected";
   return (
-    <li className="space-y-2 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">{account.displayName}</span>
-        <Badge tone="neutral">{accountPlatformWords(account.platform)}</Badge>
+    <tr className="last:[&>td]:border-b-0">
+      <td className={tableClass.cell}>
+        <span className="block font-bold">{account.displayName}</span>
+        <span className="text-xs text-soft">
+          {accountPlatformWords(account.platform)} · connected <Time value={account.connectedAt} />
+        </span>
+      </td>
+      <td className={tableClass.cell}>
         <Badge tone={connected ? "good" : "bad"}>{accountStatusWords(account.status)}</Badge>
-        <span className="ml-auto flex gap-2">
+        {account.statusReason ? <p className="mt-1 text-[13px] text-status-bad">{account.statusReason}</p> : null}
+      </td>
+      <td className={tableClass.cell}>{signInWords(account)}</td>
+      <td className={`${tableClass.cell} text-right`}>
+        <div className="flex flex-wrap justify-end gap-2">
+          {!connected && reconnect && isAccountPlatform(account.platform) ? (
+            <ConnectButton platform={account.platform} label="Connect again" />
+          ) : null}
           {confirming ? (
             <>
               <button type="button" className={buttonClass.danger} disabled={busy} onClick={disconnect}>
@@ -155,26 +180,22 @@ export function AccountRow({ account }: { account: SocialAccount }) {
               </button>
             </>
           ) : (
-            <button type="button" className={buttonClass.danger} onClick={() => setConfirming(true)}>
+            <button type="button" className={buttonClass.secondary} onClick={() => setConfirming(true)}>
               Disconnect
             </button>
           )}
-        </span>
-      </div>
-      {account.statusReason ? <p className="text-sm text-red-700">{account.statusReason}</p> : null}
-      <p className="text-xs text-muted-foreground">
-        Connected <Time value={account.connectedAt} />
-        {!account.canRenew && account.accessExpiresAt ? (
-          <>
-            . Its sign-in ends <Time value={account.accessExpiresAt} /> and cannot be renewed: connect it again before then
-          </>
+        </div>
+        {confirming ? (
+          <p className="mt-2 text-left text-xs text-soft">
+            Its scheduled posts are unscheduled, and their drafts stay. A post being sent through it right now stops the disconnect.
+          </p>
         ) : null}
-        .
-      </p>
-      {confirming ? (
-        <p className="text-xs text-muted-foreground">Its scheduled posts are unscheduled, and their drafts stay. A post being sent through it right now stops the disconnect.</p>
-      ) : null}
-      {problem ? <ErrorNote message={problem} /> : null}
-    </li>
+        {problem ? (
+          <div className="mt-2 text-left">
+            <ErrorNote message={problem} />
+          </div>
+        ) : null}
+      </td>
+    </tr>
   );
 }

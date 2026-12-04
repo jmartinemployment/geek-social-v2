@@ -1,5 +1,4 @@
-import Link from "next/link";
-import { ErrorNote, Notice, Panel, counted } from "@/components/ui";
+import { counted } from "@/components/ui";
 import type { Outcome } from "@/lib/api-error";
 import {
   briefSchema,
@@ -18,124 +17,121 @@ import type { AgentRun, ArticleView } from "@/lib/geekapi/runs/types";
 import { clockWords } from "@/lib/clock";
 import { agentWords } from "@/lib/words";
 
+/**
+ * What a run has produced, read from what it stored, and each piece's body as the run screen shows it. A stored output that cannot
+ * be read is said, never left out. The article is GeekAPI's own rendering (SectionHtmlRenderer), shown as it is: this app makes no
+ * markup of its own from it.
+ */
+
+export interface RunOutputs {
+  brief: Read<StoredBrief | null>;
+  editorial: Read<StoredEditorial | null>;
+  video: Read<StoredVideo | null>;
+  qa: Read<StoredQaReport | null>;
+}
+
+export function readRunOutputs(run: AgentRun): RunOutputs {
+  return {
+    brief: readStored(briefSchema, run.contentBrief, "The run's brief"),
+    editorial: readStored(editorialSchema, run.editorialOutputs, "The written pieces"),
+    video: readStored(videoSchema, run.videoOutputs, "The video pieces"),
+    qa: readStored(qaReportSchema, run.qaReport, "The QA report"),
+  };
+}
+
+/**
+ * The article, when one is written: its view, null while it is not written yet (GeekAPI's 404, the one refusal that is not a
+ * failure), or the failure to read it.
+ */
+export function articleOf(article: Outcome<ArticleView> | null): Read<ArticleView | null> {
+  if (!article) return { ok: true, value: null };
+  if (article.ok) return { ok: true, value: article.value };
+  if (article.error.status === 404) return { ok: true, value: null };
+  return { ok: false, error: `The article could not be read: ${article.error.message}` };
+}
+
 /** A script's spoken length at 2.5 words a second, the rate the judge holds it to. */
-function spokenSeconds(text: string): number {
+export function spokenSeconds(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;
   return Math.round(words / 2.5);
 }
 
-/**
- * What the run has produced so far, each piece as its agent wrote it and the judge passed it. A stored piece that cannot be
- * read is said, never left out. The article is GeekAPI's own rendering (SectionHtmlRenderer), shown as it is: this app
- * makes no markup of its own from it.
- */
-export function RunOutputs({ run, article }: { run: AgentRun; article: Outcome<ArticleView> | null }) {
-  const brief = readStored(briefSchema, run.contentBrief, "The brief");
-  const editorial = readStored(editorialSchema, run.editorialOutputs, "The written pieces");
-  const video = readStored(videoSchema, run.videoOutputs, "The video pieces");
-  const qa = readStored(qaReportSchema, run.qaReport, "The QA report");
+const sub = "text-xs font-semibold tracking-[.02em] text-soft";
+const box = "rounded-[3px] border border-line bg-white px-3 py-2";
 
+/** The brief the run wrote for itself: its angle, its reader, its points, and the quotes the RAG library confirmed. */
+export function RunBriefBody({ brief }: { brief: StoredBrief }) {
+  const { brief: written, page } = brief;
   return (
-    <>
-      <BriefPanel read={brief} />
-      <ArticlePanel run={run} article={article} />
-      <PiecesPanel editorial={editorial} />
-      <ScriptPanel video={video} />
-      <ShortsPanel video={video} brief={brief} clips={run.derivedMediaIds} />
-      <QaPanel read={qa} />
-      {run.status === "completed" ? (
-        <Notice tone="good">
-          The drafts are in your <Link href="/planner" className="font-semibold underline">planner</Link>.
-        </Notice>
+    <dl className="space-y-3 text-sm">
+      {page ? (
+        <div>
+          <dt className={sub}>Long-form piece</dt>
+          <dd>{page.title}, the published page this run started from</dd>
+        </div>
       ) : null}
-    </>
-  );
-}
-
-function BriefPanel({ read }: { read: Read<StoredBrief | null> }) {
-  if (!read.ok) return <ErrorNote message={read.error} />;
-  if (!read.value) return null;
-  const { brief, page } = read.value;
-  return (
-    <Panel title="Brief">
-      <dl className="space-y-3 text-sm">
-        {page ? (
-          <div>
-            <dt className="font-semibold">Long-form piece</dt>
-            <dd>{page.title} (the published page this run started from)</dd>
-          </div>
-        ) : null}
+      <div>
+        <dt className={sub}>Angle</dt>
+        <dd>{written.angle}</dd>
+      </div>
+      <div>
+        <dt className={sub}>Reader</dt>
+        <dd>{written.audience}</dd>
+      </div>
+      <div>
+        <dt className={sub}>Key points</dt>
+        <dd>
+          <ul className="list-disc space-y-1 pl-5">
+            {written.keyPoints.map((point, i) => (
+              <li key={i}>{point}</li>
+            ))}
+          </ul>
+        </dd>
+      </div>
+      {written.citations.length > 0 ? (
         <div>
-          <dt className="font-semibold">Angle</dt>
-          <dd>{brief.angle}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold">Audience</dt>
-          <dd>{brief.audience}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold">Key points</dt>
+          <dt className={sub}>Quotes, each confirmed on its page by the RAG library</dt>
           <dd>
-            <ul className="list-disc space-y-1 pl-5">
-              {brief.keyPoints.map((point, i) => (
-                <li key={i}>{point}</li>
+            <ul className="space-y-2">
+              {written.citations.map((citation) => (
+                <li key={citation.id} className={box}>
+                  <q>{citation.quote}</q>
+                  <a href={citation.url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-xs text-brand-ocean-blue underline">
+                    {citation.url}
+                  </a>
+                </li>
               ))}
             </ul>
           </dd>
         </div>
-        {brief.citations.length > 0 ? (
-          <div>
-            <dt className="font-semibold">Citations, each confirmed on its page by the RAG library</dt>
-            <dd>
-              <ul className="space-y-2">
-                {brief.citations.map((citation) => (
-                  <li key={citation.id} className="rounded-md bg-muted px-3 py-2">
-                    <q>{citation.quote}</q>
-                    <a href={citation.url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-xs text-brand-ocean-blue underline">
-                      {citation.url}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        ) : null}
-        {brief.quotableMoments.length > 0 ? (
-          <div>
-            <dt className="font-semibold">Quotable moments</dt>
-            <dd>
-              <ul className="list-disc space-y-1 pl-5">
-                {brief.quotableMoments.map((moment, i) => (
-                  <li key={i}>
-                    <q>{moment.quote}</q>
-                    {moment.startMs != null && moment.endMs != null ? (
-                      <span className="ml-2 font-mono text-xs text-muted-foreground">
-                        {clockWords(moment.startMs)} to {clockWords(moment.endMs)}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </dd>
-          </div>
-        ) : null}
-      </dl>
-    </Panel>
+      ) : null}
+      {written.quotableMoments.length > 0 ? (
+        <div>
+          <dt className={sub}>Quotable moments</dt>
+          <dd>
+            <ul className="list-disc space-y-1 pl-5">
+              {written.quotableMoments.map((moment, i) => (
+                <li key={i}>
+                  <q>{moment.quote}</q>
+                  {moment.startMs != null && moment.endMs != null ? (
+                    <span className="ml-2 font-mono text-xs text-soft">
+                      {clockWords(moment.startMs)} to {clockWords(moment.endMs)}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      ) : null}
+    </dl>
   );
 }
 
-function ArticlePanel({ run, article }: { run: AgentRun; article: Outcome<ArticleView> | null }) {
-  if (run.ragPageId) return null;
-  if (!article) return null;
-  if (!article.ok) {
-    // Not written yet is the one refusal that is not a failure.
-    if (article.error.status === 404) return null;
-    return <ErrorNote message={`The article could not be read: ${article.error.message}`} />;
-  }
-  const view = article.value;
+export function ArticleBody({ view }: { view: ArticleView }) {
   return (
-    <Panel title="Article">
-      <p className="mb-4 text-xs text-muted-foreground">
+    <div>
+      <p className="text-xs text-soft">
         <span className="font-mono">{view.words}</span> words
         {view.cta ? (
           <>
@@ -146,114 +142,110 @@ function ArticlePanel({ run, article }: { run: AgentRun; article: Outcome<Articl
           " · its CTA is attached once the run passes QA"
         )}
       </p>
-      <h3 className="text-xl font-bold text-brand-maastricht-blue">{view.title}</h3>
+      <h3 className="mt-2 font-heading text-xl font-extrabold text-navy">{view.title}</h3>
       <div
-        className="mt-3 text-sm leading-relaxed [&_a]:font-semibold [&_a]:text-brand-ocean-blue [&_a]:underline [&_h2]:mt-6 [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mt-4 [&_h3]:font-semibold [&_li]:mt-1 [&_ol]:mt-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mt-3 [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-6"
+        className="mt-3 text-sm leading-relaxed [&_a]:font-semibold [&_a]:text-brand-ocean-blue [&_a]:underline [&_h2]:mt-6 [&_h2]:font-heading [&_h2]:text-lg [&_h2]:font-bold [&_h3]:mt-4 [&_h3]:font-semibold [&_li]:mt-1 [&_ol]:mt-2 [&_ol]:list-decimal [&_ol]:pl-6 [&_p]:mt-3 [&_ul]:mt-2 [&_ul]:list-disc [&_ul]:pl-6"
         // The one place this app shows HTML it did not build: SectionHtmlRenderer's fragment, encoded and balanced by
         // construction in GeekAPI, with every link set by code (source-rules.test.ts allows this file alone).
         dangerouslySetInnerHTML={{ __html: view.html }}
       />
-    </Panel>
+    </div>
   );
 }
 
-function PiecesPanel({ editorial }: { editorial: Read<StoredEditorial | null> }) {
-  if (!editorial.ok) return <ErrorNote message={editorial.error} />;
-  const value = editorial.value;
-  if (!value || (!value.post && !value.carousel)) return null;
+type Post = NonNullable<StoredEditorial["post"]>;
+type Carousel = NonNullable<StoredEditorial["carousel"]>;
+type Script = NonNullable<StoredVideo["script"]>;
+type Shorts = NonNullable<StoredVideo["shorts"]>;
+type Segment = NonNullable<StoredBrief["transcript"]>["segments"][number];
+
+export function Hashtags({ tags }: { tags: string[] }) {
   return (
-    <Panel title="LinkedIn">
-      <div className="grid gap-6 lg:grid-cols-2">
-        {value.post ? (
-          <div>
-            <h3 className="text-sm font-semibold">Post</h3>
-            <p className="mt-2 whitespace-pre-wrap rounded-md bg-muted px-3 py-2 text-sm">{value.post.text}</p>
-            <p className="mt-2 flex flex-wrap gap-2 text-xs">
-              {value.post.hashtags.map((tag) => (
-                <span key={tag} className="rounded-full bg-brand-frost-aqua px-2 py-0.5 text-brand-maastricht-blue">
-                  #{tag}
-                </span>
-              ))}
+    <p className="flex flex-wrap gap-1.5 text-xs">
+      {tags.map((tag) => (
+        <span key={tag} className="rounded-xl border border-field px-2.5 py-px text-navy">
+          #{tag}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+export function PostBody({ post }: { post: Post }) {
+  return (
+    <div className="space-y-2">
+      <p className={`whitespace-pre-wrap text-sm ${box}`}>{post.text}</p>
+      <Hashtags tags={post.hashtags} />
+      <p className="font-mono text-xs text-soft">{post.text.length} characters</p>
+    </div>
+  );
+}
+
+export function CarouselBody({ carousel }: { carousel: Carousel }) {
+  return (
+    <div>
+      <p className="text-sm font-semibold">
+        {carousel.title} ({counted(carousel.slides.length, "slide")})
+      </p>
+      <ol className="mt-2 space-y-2">
+        {carousel.slides.map((slide, i) => (
+          <li key={i} className={`text-sm ${box}`}>
+            <p className="font-semibold">
+              <span className="font-mono text-xs text-soft">{i + 1}.</span> {slide.heading}
             </p>
-            <p className="mt-1 font-mono text-xs text-muted-foreground">{value.post.text.length} characters</p>
-          </div>
-        ) : null}
-        {value.carousel ? (
-          <div>
-            <h3 className="text-sm font-semibold">
-              Carousel: {value.carousel.title} ({counted(value.carousel.slides.length, "slide")})
-            </h3>
-            <ol className="mt-2 space-y-2">
-              {value.carousel.slides.map((slide, i) => (
-                <li key={i} className="rounded-md border border-border px-3 py-2 text-sm">
-                  <p className="font-semibold">
-                    <span className="font-mono text-xs text-muted-foreground">{i + 1}.</span> {slide.heading}
-                  </p>
-                  <p className="mt-1 whitespace-pre-wrap">{slide.body}</p>
-                </li>
-              ))}
-            </ol>
-          </div>
-        ) : null}
-      </div>
-    </Panel>
+            <p className="mt-1 whitespace-pre-wrap">{slide.body}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }
 
-function ScriptPanel({ video }: { video: Read<StoredVideo | null> }) {
-  if (!video.ok) return <ErrorNote message={video.error} />;
-  const script = video.value?.script;
-  if (!script) return null;
-  const spoken = [script.hook, ...script.beats.map((beat) => beat.spoken), script.close].join(" ");
+export function scriptSpoken(script: Script): string {
+  return [script.hook, ...script.beats.map((beat) => beat.spoken), script.close].join(" ");
+}
+
+export function ScriptBody({ script }: { script: Script }) {
   return (
-    <Panel title="Video script">
-      <p className="mb-3 font-mono text-xs text-muted-foreground">About {spokenSeconds(spoken)} s spoken</p>
-      <div className="space-y-3 text-sm">
-        <p>
-          <span className="font-semibold">Hook: </span>
-          {script.hook}
-        </p>
-        <ol className="space-y-2">
-          {script.beats.map((beat, i) => (
-            <li key={i} className="rounded-md bg-muted px-3 py-2">
-              <p>{beat.spoken}</p>
-              <p className="mt-1 text-xs text-muted-foreground">B-roll: {beat.bRoll}</p>
-            </li>
-          ))}
-        </ol>
-        <p>
-          <span className="font-semibold">Close: </span>
-          {script.close}
-        </p>
-      </div>
-    </Panel>
+    <div className="space-y-3 text-sm">
+      <p className="font-mono text-xs text-soft">About {spokenSeconds(scriptSpoken(script))} s spoken</p>
+      <p>
+        <span className="font-semibold">Hook: </span>
+        {script.hook}
+      </p>
+      <ol className="space-y-2">
+        {script.beats.map((beat, i) => (
+          <li key={i} className={box}>
+            <p>{beat.spoken}</p>
+            <p className="mt-1 text-xs text-soft">B-roll: {beat.bRoll}</p>
+          </li>
+        ))}
+      </ol>
+      <p>
+        <span className="font-semibold">Close: </span>
+        {script.close}
+      </p>
+    </div>
   );
 }
 
 /**
- * A video run's Shorts: each one's title and caption, and where in the video it runs, read off the transcript the run kept
- * with its brief. Once the media server has cut them, each has its clip; until then the Shorts are only chosen.
+ * A video run's Shorts: each one's title and caption, and where in the video it runs, read off the transcript the run kept with its
+ * brief. Once the media server has cut them, each has its clip; until then the Shorts are only chosen.
  */
-function ShortsPanel({ video, brief, clips }: { video: Read<StoredVideo | null>; brief: Read<StoredBrief | null>; clips: string[] }) {
-  if (!video.ok) return null;
-  const shorts = video.value?.shorts;
-  if (!shorts) return null;
-  const segments = brief.ok ? (brief.value?.transcript?.segments ?? null) : null;
-  const cut = clips.length === shorts.cuts.length;
+export function ShortsBody({ shorts, segments, cut }: { shorts: Shorts; segments: Segment[] | null; cut: boolean }) {
   return (
-    <Panel title={counted(shorts.cuts.length, "Short")}>
-      <p className="mb-3 text-xs text-muted-foreground">
-        {cut ? "Cut from the video, one clip each." : "Chosen from the transcript; the media server cuts them next."}
-      </p>
-      <ol className="space-y-3 text-sm">
+    <div className="space-y-3 text-sm">
+      <p className="text-xs text-soft">{cut ? "Cut from the video, one clip each." : "Chosen from the transcript; the media server cuts them next."}</p>
+      <ol className="space-y-2">
         {shorts.cuts.map((short, i) => {
           const first = segments?.[short.firstSegment];
           const last = segments?.[short.lastSegment];
           return (
-            <li key={i} className="rounded-md bg-muted px-3 py-2">
+            <li key={i} className={box}>
               <p className="font-semibold">{short.title}</p>
               <p className="mt-1">{short.caption}</p>
-              <p className="mt-1 font-mono text-xs text-muted-foreground">
+              <p className="mt-1 font-mono text-xs text-soft">
                 {first && last
                   ? `${clockWords(first.startMs)} to ${clockWords(last.endMs)}, ${Math.round((last.endMs - first.startMs) / 1000)} s`
                   : `Segments ${short.firstSegment} to ${short.lastSegment}, which the transcript does not have`}
@@ -262,42 +254,37 @@ function ShortsPanel({ video, brief, clips }: { video: Read<StoredVideo | null>;
           );
         })}
       </ol>
-    </Panel>
+    </div>
   );
 }
 
-function QaPanel({ read }: { read: Read<StoredQaReport | null> }) {
-  if (!read.ok) return <ErrorNote message={read.error} />;
-  if (!read.value) return null;
-  const report = read.value;
+/** The judge's report: what it found first, what each writer was asked to change, and what it found after. */
+export function QaBody({ report }: { report: StoredQaReport }) {
+  if (report.first.length === 0) {
+    return <p className="text-sm font-semibold text-status-good">Every piece passed the judge on its first reading.</p>;
+  }
   return (
-    <Panel title="QA">
-      {report.first.length === 0 ? (
-        <p className="text-sm font-semibold text-green-800">Every piece passed the judge on its first reading.</p>
-      ) : (
-        <div className="space-y-4 text-sm">
-          <Violations title="The judge's first reading" violations={report.first} />
-          {report.revisions.length > 0 ? (
-            <div>
-              <h3 className="font-semibold">What each writer was asked to change</h3>
-              <ul className="mt-1 space-y-2">
-                {report.revisions.map((revision, i) => (
-                  <li key={i} className="rounded-md bg-amber-50 px-3 py-2 text-amber-900">
-                    <span className="font-semibold">{agentWords(revision.agent)}: </span>
-                    <span className="whitespace-pre-wrap">{revision.instructions}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          {report.final.length === 0 ? (
-            <p className="font-semibold text-green-800">After the revisions, every piece passed.</p>
-          ) : (
-            <Violations title="The judge's final reading" violations={report.final} />
-          )}
+    <div className="space-y-4 text-sm">
+      <Violations title="The judge's first reading" violations={report.first} />
+      {report.revisions.length > 0 ? (
+        <div>
+          <h3 className="font-semibold">What each writer was asked to change</h3>
+          <ul className="mt-1 space-y-2">
+            {report.revisions.map((revision, i) => (
+              <li key={i} className="rounded-[3px] bg-status-wait-bg px-3 py-2 text-[#6b4500]">
+                <span className="font-semibold">{agentWords(revision.agent)}: </span>
+                <span className="whitespace-pre-wrap">{revision.instructions}</span>
+              </li>
+            ))}
+          </ul>
         </div>
+      ) : null}
+      {report.final.length === 0 ? (
+        <p className="font-semibold text-status-good">After the revisions, every piece passed.</p>
+      ) : (
+        <Violations title="The judge's final reading" violations={report.final} />
       )}
-    </Panel>
+    </div>
   );
 }
 
@@ -309,7 +296,7 @@ function Violations({ title, violations }: { title: string; violations: Violatio
         {violations.map((violation, i) => (
           <li key={i}>
             <span className="font-semibold">{agentWords(violation.agent)}</span>: {violation.detail}
-            {violation.text ? <q className="ml-1 text-muted-foreground">{violation.text}</q> : null}
+            {violation.text ? <q className="ml-1 text-soft">{violation.text}</q> : null}
           </li>
         ))}
       </ul>

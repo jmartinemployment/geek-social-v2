@@ -28,7 +28,8 @@ interface LiveContextValue {
   reconnect: () => void;
 }
 
-const LiveContext = createContext<LiveContextValue | null>(null);
+/** Exported so a component test can stand in for the stream, which jsdom cannot open. The app provides it through LiveProvider alone. */
+export const LiveContext = createContext<LiveContextValue | null>(null);
 
 export function LiveProvider({ children }: { children: React.ReactNode }) {
   const listeners = useRef(new Map<LiveEventName, Set<Listener>>());

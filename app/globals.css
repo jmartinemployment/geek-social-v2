@@ -35,9 +35,9 @@ html, body {
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-sora), system-ui, sans-serif;
   --font-sora: var(--font-sora);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -80,6 +80,21 @@ html, body {
   --color-brand-brown-suede: #733e1f;
   --color-brand-maastricht-blue: #012840;
 
+  /* Geek-Social-v1's look (the Geek @ Your Spot style guide): navy headers, orange primary actions, the light grey ground the
+     panels sit on, their lines, the grey of a field's border and of quiet text, and the three status colours with their grounds. */
+  --color-navy: #0b162a;
+  --color-orange: #c83803;
+  --color-ground: #f3f6fb;
+  --color-line: #e3e9f2;
+  --color-field: #c9d2df;
+  --color-soft: #5b6578;
+  --color-status-good: #17703f;
+  --color-status-good-bg: #e6f4ec;
+  --color-status-bad: #b42318;
+  --color-status-bad-bg: #fdecea;
+  --color-status-wait: #8a5a00;
+  --color-status-wait-bg: #fff4d6;
+
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -91,7 +106,7 @@ html, body {
 
 :root {
   --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --foreground: #0b162a;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -100,13 +115,13 @@ html, body {
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted: #f3f6fb;
+  --muted-foreground: #5b6578;
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: #e3e9f2;
+  --input: #c9d2df;
   --ring: oklch(34.16% 0.115 266.68);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);

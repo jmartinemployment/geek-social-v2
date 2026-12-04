@@ -1,33 +1,27 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RunLive } from "@/components/run/RunLive";
-import { RunOutputs } from "@/components/run/RunOutputs";
-import { Timeline } from "@/components/run/Timeline";
-import { RunStatus } from "@/components/run-status";
-import { Time } from "@/components/Time";
-import { ErrorNote, PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
+import { BriefColumn, OutColumn, PiecesColumn, ProjectColumn, type RunScreen } from "@/components/run/RunColumns";
+import { articleOf, readRunOutputs } from "@/components/run/RunOutputs";
+import { PageFrame, ReadFailed, Skeleton, Workspace } from "@/components/ui";
+import type { Read } from "@/lib/geekapi/runs/outputs";
 import { runName } from "@/lib/geekapi/runs/names";
+import type { RagPage } from "@/lib/geekapi/runs/types";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
-import { sourceTypeWords, stepWords } from "@/lib/words";
 
 export const metadata: Metadata = { title: "Run" };
 
-export default function Run({ params }: PageProps<"/runs/[id]">) {
+export default function Run({ params, searchParams }: PageProps<"/runs/[id]">) {
   return (
-    <Suspense
-      fallback={
-        <PageFrame title="Run">
-          <Skeleton lines={8} />
-        </PageFrame>
-      }
-    >
-      <RunBody params={params} />
+    <Suspense fallback={<Skeleton lines={8} />}>
+      <RunBody params={params} searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function RunBody({ params }: { params: PageProps<"/runs/[id]">["params"] }) {
+async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]">["params"]; searchParams: PageProps<"/runs/[id]">["searchParams"] }) {
   const { id } = await params;
+  const query = await searchParams;
   const workspace = await requireWorkspace();
   if (!workspace.ok) {
     return (
@@ -46,32 +40,47 @@ async function RunBody({ params }: { params: PageProps<"/runs/[id]">["params"] }
     );
   }
   const run = read.value;
-  // A run from a published page writes no article; any other may have one once its pieces are written.
-  const article = run.ragPageId ? null : await outcome(() => renderApi.article(id));
+  const projectId = run.sourceType === "rag_project" ? run.ragProjectId : null;
+  const pageId = run.ragPageId;
+
+  const [project, pages, article] = await Promise.all([
+    projectId ? outcome(() => renderApi.ragProject(projectId)) : Promise.resolve(null),
+    projectId && pageId ? outcome(() => renderApi.ragPages(projectId)) : Promise.resolve(null),
+    // A run from a published page writes no article; any other may have one once its pieces are written.
+    pageId ? Promise.resolve(null) : outcome(() => renderApi.article(id)),
+  ]);
+
+  let startPage: Read<RagPage> | null = null;
+  if (pages) {
+    if (!pages.ok) startPage = { ok: false, error: `The page this run started from could not be read: ${pages.error.message}` };
+    else {
+      const found = pages.value.find((page) => page.id === pageId);
+      startPage = found
+        ? { ok: true, value: found }
+        : { ok: false, error: "The page this run started from is no longer one of the project's long-form pages in Content Creator." };
+    }
+  }
+
+  const screen: RunScreen = {
+    run,
+    project,
+    startPage,
+    outputs: readRunOutputs(run),
+    article: articleOf(article),
+    steps,
+    picked: typeof query.piece === "string" ? query.piece : null,
+  };
 
   return (
-    <PageFrame
-      title={runName(run)}
-      intro={
-        <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>{sourceTypeWords(run.sourceType)}</span>
-          <span>
-            Started <Time value={run.createdAt} />
-          </span>
-          <RunStatus status={run.status} step={run.currentStep} />
-        </span>
-      }
-    >
+    <Workspace>
+      <h1 className="sr-only">{runName(run)}</h1>
       <RunLive runId={run.id} status={run.status} currentStep={run.currentStep} />
-      {run.status === "failed" ? (
-        <ErrorNote
-          message={`The run failed${run.failureStep ? ` at "${stepWords(run.failureStep)}"` : ""}: ${run.errorMessage ?? "GeekAPI recorded no reason."}`}
-        />
-      ) : null}
-      <Panel title="What the agents did">
-        {steps.ok ? <Timeline runId={run.id} initial={steps.value} /> : <ReadFailed what="The run's timeline" error={steps.error} />}
-      </Panel>
-      <RunOutputs run={run} article={article} />
-    </PageFrame>
+      <div className="flex flex-col lg:flex-row">
+        <ProjectColumn screen={screen} />
+        <BriefColumn screen={screen} />
+        <PiecesColumn screen={screen} />
+        <OutColumn screen={screen} />
+      </div>
+    </Workspace>
   );
 }

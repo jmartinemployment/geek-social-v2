@@ -7,6 +7,7 @@ import type {
   AgentRunStep,
   ArticleView,
   Cta,
+  ProjectBriefView,
   CtaInput,
   DraftEdit,
   MediaView,
@@ -75,6 +76,8 @@ export function runsApi(send: Send) {
       readAccepted(await send(`${base}/media/${id(mediaId)}/saved`, json({ libraryName }))),
 
     ragProjects: async () => (await readAnswer<{ projects: RagProject[] }>(await send(`${base}/rag-projects`))).projects,
+    /** The project and its Content Creator brief, read-only; not_found (404) for a project that is not the person's. */
+    ragProject: async (projectId: string) => readAnswer<ProjectBriefView>(await send(`${base}/rag-projects/${id(projectId)}`)),
     ragPages: async (projectId: string) =>
       (await readAnswer<{ pages: RagPage[] }>(await send(`${base}/rag-projects/${id(projectId)}/pages`))).pages,
   };

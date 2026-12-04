@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { MediaRow } from "@/app/(app)/uploads/MediaRow";
 import { UploadForm } from "@/app/(app)/uploads/UploadForm";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { Notice, PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
+import { Notice, PageFrame, Panel, ReadFailed, Skeleton, tableClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
@@ -17,51 +17,96 @@ export default function MediaServer() {
   return (
     <PageFrame
       title="Media Server"
-      intro="Staging: the files runs work on and posts send. Each stays until it is in your Media Library and nothing waiting needs it. A file still needed, or not yet in your library, cannot be deleted."
+      intro="The files your posts go out with: the videos you send, the clips cut from them, and the carousels' PDFs. Each stays until it is in your Media Library and nothing waiting needs it."
     >
       <Panel title="Send a file">
         <UploadForm />
       </Panel>
-      <Panel title="Your files">
-        <Suspense fallback={<Skeleton lines={4} />}>
-          <MediaList />
-        </Suspense>
-      </Panel>
+      <Suspense
+        fallback={
+          <Panel title="On the server">
+            <Skeleton lines={4} />
+          </Panel>
+        }
+      >
+        <MediaList />
+      </Suspense>
     </PageFrame>
   );
 }
 
 async function MediaList() {
   const workspace = await requireWorkspace();
-  if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
+  if (!workspace.ok) {
+    return (
+      <Panel title="On the server">
+        <ReadFailed what="Your workspace" error={workspace.error} />
+      </Panel>
+    );
+  }
   const [media, unsaved] = await Promise.all([outcome(() => renderApi.media()), outcome(() => renderApi.unsavedMedia())]);
   if (!media.ok) {
-    if (media.error.code === "not_configured") {
-      return <Notice tone="info">The media server is not set up yet. Staging opens once it is.</Notice>;
-    }
-    return <ReadFailed what="Your files" error={media.error} />;
+    return (
+      <Panel title="On the server">
+        {media.error.code === "not_configured" ? (
+          <Notice tone="info">The media server is not set up yet. Staging opens once it is.</Notice>
+        ) : (
+          <ReadFailed what="Your files" error={media.error} />
+        )}
+      </Panel>
+    );
   }
-  if (!unsaved.ok) return <ReadFailed what="Which files are in your Media Library" error={unsaved.error} />;
+  if (!unsaved.ok) {
+    return (
+      <Panel title="On the server">
+        <ReadFailed what="Which files are in your Media Library" error={unsaved.error} />
+      </Panel>
+    );
+  }
   const notInLibrary = new Set(unsaved.value.media.map((item) => item.mediaId));
 
   const { usedBytes, quotaBytes } = media.value;
+  const share = quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 100;
   return (
-    <div className="space-y-4">
+    <Panel
+      title="On the server"
+      actions={
+        <span className="font-semibold">
+          {bytesWords(usedBytes)} of {bytesWords(quotaBytes)}
+        </span>
+      }
+      flush
+      help="A file still needed by a run, a draft or a post, or not yet in your Media Library, cannot be deleted."
+    >
       <LiveRefresh events={["MediaStored", "MediaMade"]} />
-      <p className="text-sm text-muted-foreground">
-        {bytesWords(usedBytes)} of {bytesWords(quotaBytes)} in use.
-      </p>
+      <div className="h-1.5 bg-line" role="meter" aria-label="Space in use" aria-valuemin={0} aria-valuemax={quotaBytes} aria-valuenow={usedBytes}>
+        <div className="h-full bg-orange" style={{ width: `${Math.max(share, usedBytes > 0 ? 1 : 0)}%` }} />
+      </div>
       {media.value.media.length === 0 ? (
-        <Notice tone="info">No files yet.</Notice>
+        <div className="p-5">
+          <Notice tone="info">No files yet.</Notice>
+        </div>
       ) : (
-        <ul className="divide-y divide-border">
-          {media.value.media.map((item) => (
-            <li key={item.mediaId} className="py-4 first:pt-0 last:pb-0">
-              <MediaRow item={item} inLibrary={!notInLibrary.has(item.mediaId)} />
-            </li>
-          ))}
-        </ul>
+        <table className={`${tableClass.table} min-w-[48rem]`}>
+          <thead>
+            <tr>
+              <th className={tableClass.head}>File</th>
+              <th className={tableClass.head}>Kind</th>
+              <th className={tableClass.head}>Size</th>
+              <th className={tableClass.head}>Added</th>
+              <th className={tableClass.head}>Media Library</th>
+              <th className={tableClass.head}>
+                <span className="sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {media.value.media.map((item) => (
+              <MediaRow key={item.mediaId} item={item} inLibrary={!notInLibrary.has(item.mediaId)} />
+            ))}
+          </tbody>
+        </table>
       )}
-    </div>
+    </Panel>
   );
 }

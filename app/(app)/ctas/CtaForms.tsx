@@ -3,21 +3,35 @@
 import { useActionState, useState, useTransition } from "react";
 import { createCta, deleteCta, updateCta } from "@/app/(app)/ctas/actions";
 import { useToast } from "@/components/Toaster";
-import { Badge, ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
+import { Badge, ErrorNote, buttonClass, fieldClass, labelClass, tableClass } from "@/components/ui";
 import type { Cta } from "@/lib/geekapi/runs/types";
 
 function CtaFields({ cta, idPrefix }: { cta?: Cta; idPrefix: string }) {
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-3.5">
       <div className="space-y-1">
         <label htmlFor={`${idPrefix}-label`} className={labelClass}>
-          Label
+          Words on the link
         </label>
-        <input id={`${idPrefix}-label`} name="label" required maxLength={120} defaultValue={cta?.label} className={fieldClass} placeholder="Take the close-speed assessment" />
+        <input id={`${idPrefix}-label`} name="label" required maxLength={120} defaultValue={cta?.label} className={fieldClass} placeholder="Book a call" />
+      </div>
+      <div className="space-y-1">
+        <label htmlFor={`${idPrefix}-purpose`} className={labelClass}>
+          When to use it
+        </label>
+        <textarea
+          id={`${idPrefix}-purpose`}
+          name="purpose"
+          rows={3}
+          maxLength={500}
+          defaultValue={cta?.purpose}
+          className={fieldClass}
+          placeholder="Who it is for, so a run knows when it fits"
+        />
       </div>
       <div className="space-y-1">
         <label htmlFor={`${idPrefix}-targetUrl`} className={labelClass}>
-          Address
+          Goes to
         </label>
         <input
           id={`${idPrefix}-targetUrl`}
@@ -30,15 +44,9 @@ function CtaFields({ cta, idPrefix }: { cta?: Cta; idPrefix: string }) {
           placeholder="https://"
         />
       </div>
-      <div className="space-y-1 md:col-span-2">
-        <label htmlFor={`${idPrefix}-purpose`} className={labelClass}>
-          What it is for <span className="font-normal text-muted-foreground">(the article&apos;s agent reads this to choose one)</span>
-        </label>
-        <textarea id={`${idPrefix}-purpose`} name="purpose" rows={2} maxLength={500} defaultValue={cta?.purpose} className={fieldClass} />
-      </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" name="isActive" defaultChecked={cta?.isActive ?? true} />
-        On: articles may close on it
+        <input type="checkbox" name="isActive" defaultChecked={cta?.isActive ?? true} className="size-4 accent-orange" />
+        On: a run may close an article on it
       </label>
     </div>
   );
@@ -61,13 +69,13 @@ export function NewCtaForm() {
       <CtaFields idPrefix="new" />
       {result && !result.ok ? <ErrorNote message={result.error} /> : null}
       <button type="submit" disabled={pending} className={buttonClass.primary}>
-        {pending ? "Adding…" : "Add CTA"}
+        {pending ? "Adding…" : "Add the CTA"}
       </button>
     </form>
   );
 }
 
-/** One CTA in the library: shown, edited in place, or deleted after a second click. */
+/** One CTA in the library, as a row of its table: shown, edited in place, or deleted after a second click. */
 export function CtaRow({ cta }: { cta: Cta }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -85,18 +93,22 @@ export function CtaRow({ cta }: { cta: Cta }) {
 
   if (editing) {
     return (
-      <form action={submit} className="space-y-4">
-        <CtaFields cta={cta} idPrefix={cta.id} />
-        {result && !result.ok ? <ErrorNote message={result.error} /> : null}
-        <div className="flex gap-2">
-          <button type="submit" disabled={pending} className={buttonClass.primary}>
-            {pending ? "Saving…" : "Save"}
-          </button>
-          <button type="button" onClick={() => setEditing(false)} className={buttonClass.secondary}>
-            Cancel
-          </button>
-        </div>
-      </form>
+      <tr>
+        <td colSpan={4} className={tableClass.cell}>
+          <form action={submit} className="max-w-xl space-y-4">
+            <CtaFields cta={cta} idPrefix={cta.id} />
+            {result && !result.ok ? <ErrorNote message={result.error} /> : null}
+            <div className="flex gap-2">
+              <button type="submit" disabled={pending} className={buttonClass.primary}>
+                {pending ? "Saving…" : "Save"}
+              </button>
+              <button type="button" onClick={() => setEditing(false)} className={buttonClass.secondary}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </td>
+      </tr>
     );
   }
 
@@ -109,19 +121,19 @@ export function CtaRow({ cta }: { cta: Cta }) {
     });
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 font-semibold">
-            {cta.label}
-            <Badge tone={cta.isActive ? "good" : "neutral"}>{cta.isActive ? "On" : "Off"}</Badge>
-          </p>
-          <a href={cta.targetUrl} target="_blank" rel="noreferrer" className="break-all text-xs text-brand-ocean-blue underline">
-            {cta.targetUrl}
-          </a>
-          {cta.purpose ? <p className="mt-1 text-sm text-muted-foreground">{cta.purpose}</p> : null}
-        </div>
-        <div className="flex shrink-0 gap-2">
+    <tr className="last:[&>td]:border-b-0">
+      <td className={tableClass.cell}>
+        <span className="block font-bold">{cta.label}</span>
+        <Badge tone={cta.isActive ? "good" : "neutral"}>{cta.isActive ? "On" : "Paused"}</Badge>
+      </td>
+      <td className={tableClass.cell}>{cta.purpose ? cta.purpose : <span className="text-soft">Not said</span>}</td>
+      <td className={tableClass.cell}>
+        <a href={cta.targetUrl} target="_blank" rel="noreferrer" className="break-all text-brand-ocean-blue underline">
+          {cta.targetUrl.replace(/^https?:\/\//, "")}
+        </a>
+      </td>
+      <td className={`${tableClass.cell} text-right`}>
+        <div className="flex flex-wrap justify-end gap-2">
           <button type="button" onClick={() => setEditing(true)} className={buttonClass.secondary}>
             Edit
           </button>
@@ -140,8 +152,12 @@ export function CtaRow({ cta }: { cta: Cta }) {
             </button>
           )}
         </div>
-      </div>
-      {deleteError ? <ErrorNote message={deleteError} /> : null}
-    </div>
+        {deleteError ? (
+          <div className="mt-2 text-left">
+            <ErrorNote message={deleteError} />
+          </div>
+        ) : null}
+      </td>
+    </tr>
   );
 }

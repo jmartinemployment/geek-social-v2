@@ -120,6 +120,37 @@ export interface RagProject {
   createdAtUtc: string;
 }
 
+/**
+ * GET api/geek-content-creator/rag-projects/{id}: the project and its Content Creator brief as GeekAPI reads it (ProjectBrief.ViewOf),
+ * read-only. Each field carries its label on Content Creator's form and its value in the brief's own words, null when left empty.
+ * `unfinished` names the fields still to fill in; `refusal` is what a run from the project would be refused with, null when one may
+ * start. An unreadable brief has no fields and says so in `refusal`.
+ */
+export interface ProjectBriefView {
+  id: string;
+  name: string;
+  siteUrl: string | null;
+  partnerUrls: string[];
+  competitorUrls: string[];
+  readable: boolean;
+  fields: BriefField[];
+  eeat: string[];
+  failures: BriefFailure[];
+  unfinished: string[];
+  refusal: string | null;
+}
+
+export interface BriefField {
+  label: string;
+  value: string | null;
+}
+
+/** One of the operator's evidence rows: where the reader's work goes wrong, and what fixes it. */
+export interface BriefFailure {
+  problem: string;
+  remedy: string;
+}
+
 /** GET api/geek-content-creator/rag-projects/{id}/pages: a published long-form page a run may start from. */
 export interface RagPage {
   id: string;
@@ -144,7 +175,7 @@ export interface ArticleView {
 
 /** POST api/geek-content-creator/agent-runs. */
 export type StartRequest =
-  | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string; ragPageId: string | null }
+  | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string | null; ragPageId: string | null }
   | { sourceType: "text"; sourceTitle: string | null; sourceText: string }
   | { sourceType: "video"; sourceMediaId: string; sourceTitle: string | null };
 

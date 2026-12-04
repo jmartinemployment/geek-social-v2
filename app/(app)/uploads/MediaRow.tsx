@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { deleteMedia } from "@/app/(app)/uploads/actions";
 import { Time } from "@/components/Time";
 import { useToast } from "@/components/Toaster";
-import { Badge, ErrorNote, buttonClass } from "@/components/ui";
+import { Badge, ErrorNote, buttonClass, tableClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 
@@ -27,23 +27,32 @@ export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: bool
     });
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="flex flex-wrap items-center gap-2 font-semibold">
-            <span className="break-all">{item.name}</span>
-            <Badge tone="neutral">{label(item)}</Badge>
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {bytesWords(item.bytes)} · arrived <Time value={item.createdAt} />
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {inLibrary
-              ? "In your Media Library. Kept here until nothing waiting needs it."
-              : "Not in your Media Library yet. The Geek-Social-v2 app saves it there, and it cannot be deleted here until it has."}
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2">
+    <tr className="last:[&>td]:border-b-0">
+      <td className={tableClass.cell}>
+        <span className="break-all font-bold">{item.name}</span>
+        {error ? (
+          <div className="mt-2">
+            <ErrorNote message={error} />
+          </div>
+        ) : null}
+      </td>
+      <td className={tableClass.cell}>{label(item)}</td>
+      <td className={tableClass.cell}>{bytesWords(item.bytes)}</td>
+      <td className={tableClass.cell}>
+        <Time value={item.createdAt} />
+      </td>
+      <td className={tableClass.cell}>
+        {inLibrary ? (
+          <Badge tone="good">Saved</Badge>
+        ) : (
+          <>
+            <Badge tone="warn">Not yet</Badge>
+            <p className="mt-1 text-xs text-soft">The Geek-Social-v2 app saves it there; until then it cannot be deleted.</p>
+          </>
+        )}
+      </td>
+      <td className={`${tableClass.cell} text-right`}>
+        <div className="flex justify-end gap-2">
           {confirming ? (
             <>
               <button type="button" onClick={remove} disabled={deleting} className={buttonClass.danger}>
@@ -59,9 +68,8 @@ export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: bool
             </button>
           )}
         </div>
-      </div>
-      {error ? <ErrorNote message={error} /> : null}
-    </div>
+      </td>
+    </tr>
   );
 }
 

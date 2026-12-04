@@ -21,7 +21,7 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
           </>
         }
       />
-      <main className="flex-1">{children}</main>
+      <main className="flex-1 bg-ground">{children}</main>
     </LiveProvider>
   );
 }

@@ -71,7 +71,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
     });
 
   return (
-    <article className="space-y-3 rounded-lg border border-border bg-background p-4 shadow-xs">
+    <article id={`draft-${draft.id}`} className="scroll-mt-20 space-y-3 border border-line bg-white p-4 target:border-2 target:border-orange">
       <WordsShown words={draft} />
 
       {posts.length > 0 ? (
@@ -129,7 +129,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
 /** A post whose draft is not listed: the words it was scheduled with, and its state. */
 export function OrphanPost({ post, scheduling }: { post: Post; scheduling: Scheduling }) {
   return (
-    <article className="space-y-3 rounded-lg border border-border bg-background p-4 shadow-xs">
+    <article className="space-y-3 border border-line bg-white p-4">
       <WordsShown words={post} />
       <ul>
         <PostLine post={post} scheduling={scheduling} />

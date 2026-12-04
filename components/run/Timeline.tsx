@@ -116,7 +116,7 @@ function LogCard({ log }: { log: AgentRunStep }) {
   const tokens = (log.promptTokens ?? 0) + (log.completionTokens ?? 0);
 
   return (
-    <article className="rounded-lg border border-border bg-background p-4">
+    <article className="rounded-[3px] border border-line bg-white p-3">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className="font-mono text-xs text-muted-foreground">#{log.seq}</span>
         <h3 className="font-semibold text-brand-maastricht-blue">{agentWords(log.agentName)}</h3>
