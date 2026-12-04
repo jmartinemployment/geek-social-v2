@@ -5,7 +5,7 @@ import { agentWords, pageTypeWords, stepWords, runStatusWords } from "@/lib/word
 test("a known code has its words", () => {
   assert.equal(runStatusWords("waiting_for_vps"), "Waiting for the media server");
   assert.equal(agentWords("channel_qa_judge"), "Judge");
-  assert.equal(stepWords("planner_insertion"), "Adding drafts to the planner");
+  assert.equal(stepWords("planner_insertion"), "Making the carousel PDF and adding the drafts");
 });
 
 test("a code nobody wrote words for is shown as unrecognised, with the code itself", () => {

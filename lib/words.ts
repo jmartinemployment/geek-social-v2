@@ -38,7 +38,7 @@ export const stepWords = lookup(
     parallel_generation: "Writing the pieces",
     vps_ffmpeg_slicing: "Cutting the clips",
     channel_qa_agent: "Checking the pieces",
-    planner_insertion: "Adding drafts to the planner",
+    planner_insertion: "Making the carousel PDF and adding the drafts",
     done: "Done",
   },
   "step",
