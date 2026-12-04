@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Signed out" };
@@ -11,9 +10,9 @@ export default function SignedOut() {
       <h1 className="text-2xl font-bold text-brand-maastricht-blue">You are signed out</h1>
       <p className="mt-2 text-sm text-muted-foreground">Your sign-in to Geek-Social-v2 has ended on this browser.</p>
       <div className="mt-6">
-        <Link href="/api/auth/login" className={buttonClass.primary}>
+        <a href="/api/auth/login" className={buttonClass.primary}>
           Sign in again
-        </Link>
+        </a>
       </div>
     </main>
   );

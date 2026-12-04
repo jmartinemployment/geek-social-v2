@@ -1,37 +1,74 @@
-import Image from "next/image";
-import Link from "next/link";
-import { buttonClass } from "@/components/ui";
+import { SiteNavbar } from "@/components/SiteNavbar";
 
-/** The public front door: what this is, and the way in. The app's own pages are behind sign-in (lib/site-areas.ts); this is not. */
+const TITLE = (
+  <>
+    One source. <span className="text-[#C83803]">Every channel.</span>
+  </>
+);
+
+const SUMMARY =
+  "Geek-Social-v2 turns a page, a piece of writing or a video into a long-form article, a LinkedIn post, a LinkedIn carousel and a " +
+  "video script, or Shorts cut from your video. Agents write each piece; code checks every limit, quote and link before a draft " +
+  "reaches your planner.";
+
+/**
+ * Sign in and sign up, as the hero's buttons: the style guide's primary button, and an outlined one beside it. They are plain links,
+ * not <Link>: each is a route that sends the browser on to GeekOAuth, which a prefetch cannot follow.
+ */
+function WayIn() {
+  return (
+    <div className="flex flex-wrap gap-3 pt-6">
+      <a href="/api/auth/login" className="btn btn-primary">
+        Sign in
+      </a>
+      <a href="/api/auth/register" className="btn border border-white/40 text-white hover:bg-white/10">
+        Create an account
+      </a>
+    </div>
+  );
+}
+
+/**
+ * The public front door, the site's marketing space, drawn to the Geek @ Your Spot style guide: the white navbar, a navy hero filling
+ * the screen with a Sora heading and Figtree text, and the navy footer. The hero is written twice, a phone block and a desktop block,
+ * as the guide's sections are. The app's pages are behind sign-in (lib/site-areas.ts) and behind the navbar's Dashboard item; this is
+ * not.
+ */
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col bg-brand-maastricht-blue text-white">
-      <header className="bg-white">
-        <div className="mx-auto flex h-16 w-full max-w-6xl items-center px-4">
-          <Image src="/GeekAtYourSpot.svg" alt="Geek @ Your Spot logo" width={116} height={48} priority />
-        </div>
-      </header>
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col justify-center px-4 py-16">
-        <h1 className="text-4xl font-extrabold leading-tight sm:text-5xl">
-          One source. <span className="text-[#c83803]">Every channel.</span>
-        </h1>
-        <p className="mt-4 max-w-2xl text-lg text-brand-frost-aqua">
-          Geek-Social-v2 turns a page, a piece of writing or a video into a long-form article, a LinkedIn post, a LinkedIn carousel
-          and a video script, or Shorts cut from your video. Agents write each piece; code checks every limit, quote and link before a
-          draft reaches your planner.
-        </p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <Link href="/api/auth/login" className={buttonClass.primary}>
+    <div className="flex flex-1 flex-col font-(family-name:--font-figtree)">
+      <SiteNavbar
+        end={
+          <a href="/api/auth/login" className="btn btn-primary">
             Sign in
-          </Link>
-          <Link href="/api/auth/register" className="inline-flex items-center rounded-md border border-white/40 px-4 py-2 text-sm font-semibold text-white hover:bg-white/10">
-            Create an account
-          </Link>
-        </div>
-      </div>
-      <footer className="border-t border-white/10 py-6 text-xs text-brand-frost-aqua">
-        <div className="mx-auto w-full max-w-6xl px-4">&copy; Geek @ Your Spot LLC</div>
+          </a>
+        }
+      />
+      <main className="flex-1">
+        <section className="min-h-screen bg-[#0B162A] lg:hidden">
+          <div className="container grid min-h-screen grid-cols-1 place-items-center">
+            <div className="col-span-full">
+              <h1 className="font-(family-name:--font-sora) text-[9vw] font-black leading-[0.95] text-white shadow-text sm:text-6xl md:text-7xl">{TITLE}</h1>
+              <p className="pt-3 text-xl text-white shadow-text">{SUMMARY}</p>
+              <WayIn />
+            </div>
+          </div>
+        </section>
+
+        <section className="hidden min-h-screen bg-[#0B162A] lg:block">
+          <div className="container grid min-h-screen grid-cols-12 place-items-center gap-x-4">
+            <div className="col-span-7">
+              <h1 className="font-(family-name:--font-sora) text-[4rem] font-black leading-[0.95] text-white shadow-text">{TITLE}</h1>
+              <p className="pt-3 text-2xl text-white shadow-text">{SUMMARY}</p>
+              <WayIn />
+            </div>
+            <div className="col-span-5" />
+          </div>
+        </section>
+      </main>
+      <footer className="bg-[#0B162A] text-white">
+        <div className="container border-t border-white/5 py-4 text-xs">&copy; Geek @ Your Spot LLC</div>
       </footer>
-    </main>
+    </div>
   );
 }

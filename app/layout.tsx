@@ -20,6 +20,22 @@ const jetbrainsMono = localFont({
   style: "normal",
 });
 
+// The Geek @ Your Spot style guide's two: Sora carries every heading of the site's own pages and its navbar, Figtree everything else
+// there. The app's pages keep Inter.
+const sora = localFont({
+  variable: "--font-sora",
+  src: "../node_modules/@fontsource-variable/sora/files/sora-latin-wght-normal.woff2",
+  weight: "100 800",
+  style: "normal",
+});
+
+const figtree = localFont({
+  variable: "--font-figtree",
+  src: "../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
+  weight: "300 900",
+  style: "normal",
+});
+
 export const metadata: Metadata = {
   title: { default: "Geek-Social-v2", template: "%s | Geek-Social-v2" },
   description: "Turn one source into an article, a LinkedIn post, a carousel and a video script or Shorts, checked before they reach your planner.",
@@ -31,7 +47,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} ${sora.variable} ${figtree.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <ToastProvider>{children}</ToastProvider>
       </body>

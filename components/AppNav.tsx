@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-/** The app's sections. The current one is marked for the eye and for a screen reader. */
+/** The app's sections, behind the navbar's Dashboard item. The current one is marked for the eye and for a screen reader. */
 export const APP_SECTIONS = [
   { href: "/runs", label: "Runs", matches: (path: string) => path === "/runs" || /^\/runs\/(?!new)/.test(path) },
   { href: "/runs/new", label: "New run", matches: (path: string) => path.startsWith("/runs/new") },
@@ -14,30 +14,32 @@ export const APP_SECTIONS = [
   { href: "/accounts", label: "Accounts", matches: (path: string) => path.startsWith("/accounts") },
 ] as const;
 
-/** The sections with the current one marked. It reads the address, so the layout renders it inside <Suspense>. */
-export function AppNav() {
-  return <AppNavLinks pathname={usePathname()} />;
+/** The sections with the current one marked. It reads the address, so the navbar renders it inside <Suspense>. */
+export function DashboardLinks({ onNavigate }: { onNavigate: () => void }) {
+  return <DashboardLinkList pathname={usePathname()} onNavigate={onNavigate} />;
 }
 
-/** The sections. With no address (the static shell, before the address is known) none is marked. */
-export function AppNavLinks({ pathname }: { pathname: string | null }) {
+/** The sections. With no address (the static shell, before the address is known) none is marked. Choosing one closes the menu. */
+export function DashboardLinkList({ pathname, onNavigate }: { pathname: string | null; onNavigate: () => void }) {
   return (
-    <nav aria-label="Sections" className="flex flex-wrap gap-1">
+    <ul className="m-0 grid list-none grid-cols-1 gap-1 p-0 sm:grid-cols-2 lg:grid-cols-4">
       {APP_SECTIONS.map((section) => {
         const current = pathname !== null && section.matches(pathname);
         return (
-          <Link
-            key={section.href}
-            href={section.href}
-            aria-current={current ? "page" : undefined}
-            className={`rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
-              current ? "bg-[#c83803] text-white" : "text-brand-maastricht-blue hover:bg-muted"
-            }`}
-          >
-            {section.label}
-          </Link>
+          <li key={section.href}>
+            <Link
+              href={section.href}
+              aria-current={current ? "page" : undefined}
+              onClick={onNavigate}
+              className={`block rounded px-3 py-2 text-base font-semibold no-underline transition-colors ${
+                current ? "bg-[#C83803] text-white" : "text-black hover:text-[#8C2703]"
+              }`}
+            >
+              {section.label}
+            </Link>
+          </li>
         );
       })}
-    </nav>
+    </ul>
   );
 }

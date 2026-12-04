@@ -12,8 +12,10 @@
     "test": "node --import ./test/hooks.mjs --import tsx --test \"lib/**/*.test.ts\" \"lib/**/*.test.tsx\" \"app/**/*.test.ts\" \"components/**/*.test.tsx\" \"test/**/*.test.ts\" proxy.test.ts"
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "5.3.0",
     "@fontsource-variable/inter": "5.3.0",
     "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@fontsource-variable/sora": "5.3.0",
     "@microsoft/signalr": "10.0.11",
     "jose": "6.2.17",
     "next": "16.4.6",
