@@ -1,7 +1,7 @@
 /** The app's sections, in the order the dashboard lists them. The navbar's Dashboard item leads to that list. */
 export const APP_SECTIONS = [
-  { href: "/runs", label: "Runs", about: "Your runs, and what each one made." },
-  { href: "/runs/new", label: "New run", about: "Start a run." },
+  // Runs and New run are one screen: it opens on a new run, and "Open an earlier run" at its top opens any other.
+  { href: "/runs/new", label: "Runs", about: "Start a run, or open an earlier one and see what it made." },
   { href: "/planner", label: "Planner", about: "Your drafts and posts, and when each one goes out." },
   { href: "/library", label: "Media Library", about: "Where your original files are kept." },
   { href: "/uploads", label: "Media Server", about: "Files waiting to be posted." },

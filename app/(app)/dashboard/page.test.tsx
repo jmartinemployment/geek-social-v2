@@ -6,14 +6,13 @@ import Dashboard from "@/app/(app)/dashboard/page";
 
 afterEach(cleanup);
 
-test("the dashboard lists every section of the app, in order, each a link to its page", () => {
+test("the dashboard lists every section of the app, in order, each a link to its page, and Runs is the one run screen", () => {
   render(<Dashboard />);
 
   assert.deepEqual(
     screen.getAllByRole("link").map((link) => [link.querySelector("span")?.textContent, link.getAttribute("href")]),
     [
-      ["Runs", "/runs"],
-      ["New run", "/runs/new"],
+      ["Runs", "/runs/new"],
       ["Planner", "/planner"],
       ["Media Library", "/library"],
       ["Media Server", "/uploads"],

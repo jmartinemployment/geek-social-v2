@@ -7,6 +7,7 @@ import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared
 import { LiveContext } from "@/components/LiveProvider";
 import { RunScreen, type NewRunScreen, type RunStateScreen } from "@/components/run/RunScreen";
 import { briefAddress } from "@/lib/content-creator";
+import type { EarlierRun } from "@/lib/earlier-runs";
 import type { AgentRun, AgentRunDraft, Cta, ProjectBriefView, RagPage } from "@/lib/geekapi/runs/types";
 
 afterEach(cleanup);
@@ -14,9 +15,10 @@ afterEach(cleanup);
 /** The live stream stands still: no message arrives, so the run log shows what it was given. */
 const still = { state: { kind: "live" as const }, subscribe: () => () => {}, reconnect: () => {} };
 const replaced: string[] = [];
+const pushed: string[] = [];
 const router = {
   replace: (href: string) => replaced.push(href),
-  push: () => {},
+  push: (href: string) => pushed.push(href),
   refresh: () => {},
   prefetch: () => {},
   back: () => {},
@@ -40,10 +42,42 @@ const BRIEF: ProjectBriefView = {
   refusal: null,
 };
 
+const PILLAR_ADDRESS = "https://juniperledger.example/month-end-close";
+
 const PAGES: RagPage[] = [
-  { id: "page-1", type: "pillar", name: "Month-end close for service businesses", writtenAt: "2026-11-20T00:00:00Z" },
-  { id: "page-2", type: "blog", name: "Close your books in five days", writtenAt: "2026-11-22T00:00:00Z" },
+  { id: "page-1", type: "pillar", name: "Month-end close for service businesses", writtenAt: "2026-11-20T00:00:00Z", address: PILLAR_ADDRESS, noAddress: null },
+  {
+    id: "page-2",
+    type: "blog",
+    name: "Close your books in five days",
+    writtenAt: "2026-11-22T00:00:00Z",
+    address: "https://juniperledger.example/blog/five-day-close",
+    noAddress: null,
+  },
 ];
+
+const NO_ADDRESS =
+  'The crawl of your site holds no one page that is "What a bookkeeper does each month", so the short pieces would have nothing to link to. Crawl the site again once the page is published, then start the run.';
+const UNCRAWLED: RagPage = {
+  id: "page-3",
+  type: "blog",
+  name: "What a bookkeeper does each month",
+  writtenAt: "2026-11-24T00:00:00Z",
+  address: null,
+  noAddress: NO_ADDRESS,
+};
+
+/** The workspace's runs as "Open an earlier run" lists them, newest first. */
+const EARLIER: EarlierRun[] = [
+  { id: "run-2", createdAt: "2026-12-05T10:30:00Z", start: "A video", title: "Cash flow Q&A for contractors", state: "In progress" },
+  { id: "run-1", createdAt: "2026-12-04T09:00:00Z", start: "The brief", title: null, state: "Completed" },
+];
+
+/** A time as the picker says it in the browser: the viewer's own time zone, as <Time> says it. */
+const localTime = (iso: string) =>
+  new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+
+const picker = () => screen.getByRole("combobox", { name: "Open an earlier run" }) as HTMLSelectElement;
 
 const CTA: Cta = {
   id: "cta-1",
@@ -73,6 +107,7 @@ const columns = () => screen.getAllByRole("heading", { level: 2 }).map((heading)
 
 const NEW: NewRunScreen = {
   mode: "new",
+  earlier: { ok: true, value: EARLIER },
   ragAccess: true,
   demo: true,
   projects: { ok: true, value: [{ id: "project-1", name: "Juniper Ledger", topic: "Month-end close", status: "active", startDate: "2026-11-01", createdAtUtc: "2026-11-01T00:00:00Z" }] },
@@ -169,6 +204,72 @@ test("a project with no published page says its short pieces carry no link, and 
   assert.ok(writeOffered());
 });
 
+test("New run has Open an earlier run above the columns: New run chosen, then the workspace's runs newest first, each opened when chosen", () => {
+  pushed.length = 0;
+  shown(NEW);
+  assert.equal(picker().value, "");
+  assert.equal(picker().closest("section"), null);
+  assert.deepEqual(
+    within(picker()).getAllByRole("option").map((option) => option.textContent),
+    [
+      "New run",
+      `${localTime("2026-12-05T10:30:00Z")} · A video · Cash flow Q&A for contractors · In progress`,
+      `${localTime("2026-12-04T09:00:00Z")} · The brief · Completed`,
+    ],
+  );
+  fireEvent.change(picker(), { target: { value: "run-1" } });
+  assert.deepEqual(pushed, ["/runs/run-1"]);
+});
+
+test("runs that could not be read are said where the picker would be, never shown as none", () => {
+  shown({ ...NEW, earlier: { ok: false, error: { message: "GeekAPI is down", status: 503, code: "store_unavailable" } } });
+  screen.getByText("Your runs could not be read: GeekAPI is down");
+  assert.equal(screen.queryByRole("combobox", { name: "Open an earlier run" }), null);
+  assert.deepEqual(columns(), ["Project", "Brief", "Pieces"]);
+});
+
+test("Short pieces link to shows the chosen page's address under the select, as drawn", () => {
+  shown(NEW);
+  const project = within(column("Project"));
+  assert.equal(project.queryByText(PILLAR_ADDRESS), null);
+  fireEvent.change(project.getByRole("combobox", { name: "Short pieces link to" }), { target: { value: "page-1" } });
+  project.getByText(PILLAR_ADDRESS);
+});
+
+test("a page with no address cannot be picked to link to or to start from, and says why in GeekAPI's words", () => {
+  shown({ ...NEW, pages: { ok: true, value: [...PAGES, UNCRAWLED] } });
+  const project = within(column("Project"));
+  const link = project.getByRole("combobox", { name: "Short pieces link to" });
+  const uncrawled = within(link).getByRole("option", { name: "What a bookkeeper does each month (Blog): no address" }) as HTMLOptionElement;
+  assert.equal(uncrawled.disabled, true);
+  assert.equal((within(link).getByRole("option", { name: "Month-end close for service businesses (Pillar)" }) as HTMLOptionElement).disabled, false);
+  project.getByText(NO_ADDRESS);
+
+  tick("Text post");
+  tick("LinkedIn Page");
+  fireEvent.change(link, { target: { value: "page-3" } });
+  assert.equal(project.queryByText(/^https:/), null);
+  footerSays("Choose the page the short pieces link to, or None.");
+  assert.equal(writeOffered(), null);
+
+  fireEvent.click(project.getByRole("button", { name: "A page" }));
+  const start = project.getByRole("combobox", { name: "Page to start from" });
+  assert.equal((within(start).getByRole("option", { name: "What a bookkeeper does each month (Blog): no address" }) as HTMLOptionElement).disabled, true);
+  project.getByText(NO_ADDRESS);
+  fireEvent.change(start, { target: { value: "page-1" } });
+  project.getByText(PILLAR_ADDRESS);
+  assert.ok(writeOffered());
+});
+
+test("a project none of whose pages has an address cannot start a run from a page, and says so before Write the pieces", () => {
+  shown({ ...NEW, pages: { ok: true, value: [UNCRAWLED] } });
+  fireEvent.click(within(column("Project")).getByRole("button", { name: "A page" }));
+  tick("Text post");
+  tick("LinkedIn Page");
+  footerSays("No page of this project has an address in the crawl of your site, so a run cannot start from one. Each page says why under Page to start from.");
+  assert.equal(writeOffered(), null);
+});
+
 // ----- A run -----
 
 const GRAPHIC = (n: number, violator: string) => ({
@@ -261,6 +362,7 @@ const DRAFTS: AgentRunDraft[] = [
 function runScreen(change: Partial<RunStateScreen> = {}, run: Partial<AgentRun> = {}): RunStateScreen {
   return {
     mode: "run",
+    earlier: { ok: true, value: EARLIER },
     run: { ...RUN, ...run },
     project: { ok: true, value: BRIEF },
     pages: { ok: true, value: PAGES },
@@ -299,6 +401,15 @@ test("a run is the same screen in its run state: four columns, and the choices i
   project.getByText("juniperledger.example");
 });
 
+test("on a run's page, Open an earlier run has that run chosen, and New run opens a new one", () => {
+  pushed.length = 0;
+  shown(runScreen());
+  assert.equal(picker().value, "run-1");
+  assert.equal(picker().closest("section"), null);
+  fireEvent.change(picker(), { target: { value: "" } });
+  assert.deepEqual(pushed, ["/runs/new"]);
+});
+
 test("Pieces has a row per kind with its count, its places and its state", () => {
   shown(runScreen());
   assert.deepEqual(rowTexts(), [
@@ -325,7 +436,43 @@ test("the open kind pages through its pieces, read-only, and each graphic names 
   assert.equal(within(open).queryAllByRole("textbox").length, 0);
 });
 
-test("What goes out shows the open text post on each place it goes, each with its link at the end", () => {
+test("What goes out shows every piece on every place it goes at once, whichever piece is open, as drawn", () => {
+  const cards = () =>
+    within(column("What goes out"))
+      .getAllByRole("article")
+      .map((card) => card.getAttribute("aria-label"));
+  const every = [
+    "LinkedIn Page: text post 1",
+    "Facebook Page: text post 1",
+    "LinkedIn Page: text post 2",
+    "Facebook Page: text post 2",
+    "LinkedIn Page: graphic 1",
+    "Facebook Page: graphic 1",
+    "Instagram: graphic 1",
+    "Meta ads: graphic 1",
+    "LinkedIn Page: graphic 2",
+    "Facebook Page: graphic 2",
+    "Instagram: graphic 2",
+    "Meta ads: graphic 2",
+    "LinkedIn Page: carousel 1",
+  ];
+  shown(runScreen());
+  assert.deepEqual(cards(), every);
+  cleanup();
+  shown(runScreen({ piece: "carousel", n: 1 }));
+  assert.deepEqual(cards(), every);
+
+  const out = within(column("What goes out"));
+  within(out.getByRole("article", { name: "LinkedIn Page: graphic 1" })).getByText("Links to the page");
+  within(out.getByRole("article", { name: "Facebook Page: text post 2" })).getByText("Links to the page");
+  within(out.getByRole("article", { name: "Instagram: graphic 1" })).getByText("Link in bio");
+  within(out.getByRole("article", { name: "Meta ads: graphic 2" })).getByText("CTA linked");
+  within(out.getByRole("article", { name: "LinkedIn Page: carousel 1" })).getByText("1 of 1");
+  out.getByText("Article: not written.");
+  out.getByText("The video script is not posted: copy it from the planner to record.");
+});
+
+test("What goes out shows every text post on each place it goes, each with its link at the end", () => {
   shown(runScreen({ piece: "text_post", n: 1 }));
   const out = within(column("What goes out"));
   const linkedIn = within(out.getByRole("article", { name: "LinkedIn Page: text post 1" }));
@@ -336,7 +483,24 @@ test("What goes out shows the open text post on each place it goes, each with it
   facebook.getByText("Still closing in week three?");
   facebook.getByRole("link", { name: LINK });
   assert.equal(facebook.queryByText(/^#/), null);
+  within(out.getByRole("article", { name: "LinkedIn Page: text post 2" })).getByText("Second post.");
+  within(out.getByRole("article", { name: "Facebook Page: text post 2" })).getByText("Second post on Facebook.");
   out.getByText("The video script is not posted: copy it from the planner to record.");
+});
+
+test("every graphic's file loads lazily, and a card says so when its graphic's draft is missing or doubled", () => {
+  shown(runScreen());
+  const out = within(column("What goes out"));
+  const images = out.getAllByRole("img");
+  assert.equal(images.length, 5);
+  assert.ok(images.every((image) => image.getAttribute("loading") === "lazy"));
+  within(out.getByRole("article", { name: "LinkedIn Page: graphic 2" })).getByText(/^Its draft is not among your newest drafts in the planner/);
+  cleanup();
+
+  shown(runScreen({ drafts: { ok: true, value: [...DRAFTS, { ...DRAFTS[0], id: "g1-li-again" }] } }));
+  within(within(column("What goes out")).getByRole("article", { name: "LinkedIn Page: graphic 1" })).getByText(
+    "More than one draft holds these same words, so which file is this graphic's cannot be told.",
+  );
 });
 
 test("without a published page each piece says it has no link", () => {
@@ -345,7 +509,9 @@ test("without a published page each piece says it has no link", () => {
     runScreen({ pages: { ok: true, value: [] }, piece: "text_post" }, { contentBrief: noLink, pieces: { ...(RUN.pieces as object), linkPageId: null } }),
   );
   const out = within(column("What goes out"));
-  assert.equal(out.getAllByText("No link: this project has no published page.").length, 2);
+  // Two text posts on LinkedIn and Facebook, and two graphics on LinkedIn and Facebook: Instagram's link is the bio's.
+  assert.equal(out.getAllByText("No link: this project has no published page.").length, 8);
+  assert.equal(within(out.getByRole("article", { name: "LinkedIn Page: text post 1" })).getByText("No link").className.includes("text-soft"), true);
   within(column("Project")).getByText("No link: this project has no published page.");
 });
 

@@ -87,3 +87,51 @@ test("a draft or a post answer without its link is refused with the field named,
   assert.equal((await publishingApi(answering([{ ...post, linkUrl: "https://juniperledger.example/blog" }])).posts())[0].linkUrl, "https://juniperledger.example/blog");
   await assert.rejects(publishingApi(answering([post])).posts(), refusedNaming("0.linkUrl"));
 });
+
+const PAGE = { id: "page-1", type: "pillar", name: "Month-end close for service businesses", writtenAt: "2026-11-20T00:00:00Z" };
+const NO_ADDRESS =
+  'The crawl of your site holds no one page that is "Close your books in five days", so the short pieces would have nothing to link to. Crawl the site again once the page is published, then start the run.';
+
+test("a project's pages are read with each one's address, or why it has none", async () => {
+  const pages = await runsApi(
+    answering({
+      pages: [
+        { ...PAGE, address: "https://juniperledger.example/month-end-close", noAddress: null },
+        { ...PAGE, id: "page-2", type: "blog", name: "Close your books in five days", address: null, noAddress: NO_ADDRESS },
+      ],
+    }),
+  ).ragPages("project-1");
+  assert.deepEqual(
+    pages.map((page) => [page.id, page.address, page.noAddress]),
+    [
+      ["page-1", "https://juniperledger.example/month-end-close", null],
+      ["page-2", null, NO_ADDRESS],
+    ],
+  );
+});
+
+test("a page answered without its address is refused with the field named, and one with neither or both is refused, never read as no link", async () => {
+  await assert.rejects(runsApi(answering({ pages: [{ ...PAGE, noAddress: null }] })).ragPages("project-1"), refusedNaming("pages.0.address"));
+  await assert.rejects(
+    runsApi(answering({ pages: [{ ...PAGE, address: null, noAddress: null }] })).ragPages("project-1"),
+    refusedNaming("pages.0"),
+  );
+  await assert.rejects(
+    runsApi(answering({ pages: [{ ...PAGE, address: "https://juniperledger.example/month-end-close", noAddress: NO_ADDRESS }] })).ragPages("project-1"),
+    refusedNaming("pages.0"),
+  );
+});
+
+test("a failed address lookup is GeekAPI's refusal of the whole answer, with its own sentence and code", async () => {
+  const refusing = async () =>
+    new Response(JSON.stringify({ error: "Where the page is published could not be read just now (HttpRequestException). Nothing was changed.", code: "store_unavailable" }), {
+      status: 503,
+    });
+  await assert.rejects(runsApi(refusing).ragPages("project-1"), (err: unknown) => {
+    assert.ok(err instanceof ApiError);
+    assert.equal(err.status, 503);
+    assert.equal(err.code, "store_unavailable");
+    assert.equal(err.message, "Where the page is published could not be read just now (HttpRequestException). Nothing was changed.");
+    return true;
+  });
+});

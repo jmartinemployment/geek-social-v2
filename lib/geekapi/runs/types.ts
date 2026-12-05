@@ -162,12 +162,18 @@ export interface BriefFailure {
   remedy: string;
 }
 
-/** GET api/geek-content-creator/rag-projects/{id}/pages: a published long-form page a run may start from. */
+/**
+ * GET api/geek-content-creator/rag-projects/{id}/pages: a long-form page a run may start from or link its short pieces to, with its
+ * address found as a run's start finds it. Exactly one of `address` and `noAddress` is set: a page the crawl of the site holds no one
+ * page for has no address, and `noAddress` says why in the words a start from it would be refused with.
+ */
 export interface RagPage {
   id: string;
   type: string;
   name: string;
   writtenAt: string;
+  address: string | null;
+  noAddress: string | null;
 }
 
 export interface ChosenCta {

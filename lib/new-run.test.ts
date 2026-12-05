@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Cta, ProjectBriefView } from "@/lib/geekapi/runs/types";
+import type { Cta, ProjectBriefView, RagPage } from "@/lib/geekapi/runs/types";
 import { NO_LINK, readiness, type NewRunFacts, type PieceChoice } from "@/lib/new-run";
 
 const finished: ProjectBriefView = {
@@ -16,7 +16,17 @@ const finished: ProjectBriefView = {
   unfinished: [],
   refusal: null,
 };
-const page = { id: "page-1", type: "pillar", name: "Month-end close", writtenAt: "2026-11-20T00:00:00Z" };
+const page: RagPage = {
+  id: "page-1",
+  type: "pillar",
+  name: "Month-end close",
+  writtenAt: "2026-11-20T00:00:00Z",
+  address: "https://juniperledger.example/month-end-close",
+  noAddress: null,
+};
+const NO_ADDRESS =
+  'The crawl of your site holds no one page that is "Close your books", so the short pieces would have nothing to link to. Crawl the site again once the page is published, then start the run.';
+const unlinked: RagPage = { ...page, id: "page-2", name: "Close your books", address: null, noAddress: NO_ADDRESS };
 const cta = (id: string, isActive: boolean): Cta => ({
   id,
   workspaceId: "ws-1",
@@ -111,6 +121,18 @@ test("a run from the brief asks which page the short pieces link to, or None, wh
   assert.equal(readiness("brief", facts(), choice({ linkPage: "" })), "Choose the page the short pieces link to, or None.");
   assert.equal(readiness("brief", facts(), choice({ linkPage: NO_LINK })), null);
   assert.equal(readiness("brief", facts(), choice({ linkPage: "page-gone" })), "Choose the page the short pieces link to, or None.");
+});
+
+test("a page with no address in the crawl cannot be linked to or started from, as GeekAPI would refuse it", () => {
+  const both = facts({ pages: { ok: true, value: [page, unlinked] } });
+  assert.equal(readiness("brief", both, choice({ linkPage: "page-2" })), "Choose the page the short pieces link to, or None.");
+  assert.equal(readiness("brief", both, choice({ linkPage: "page-1" })), null);
+  assert.equal(readiness("page", both, choice()), null);
+  assert.equal(
+    readiness("page", facts({ pages: { ok: true, value: [unlinked] } }), choice()),
+    "No page of this project has an address in the crawl of your site, so a run cannot start from one. Each page says why under Page to start from.",
+  );
+  assert.equal(readiness("brief", facts({ pages: { ok: true, value: [unlinked] } }), choice({ linkPage: NO_LINK })), null);
 });
 
 test("graphics sent to an ad place need an active CTA for the ads", () => {

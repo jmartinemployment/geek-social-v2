@@ -29,6 +29,12 @@ export const offeredKinds = (start: Start): Kind[] => KINDS.filter((kind) => kin
 /** "None" under "Short pieces link to": the run's short pieces carry no link. */
 export const NO_LINK = "none";
 
+/**
+ * Whether a page can be written from or linked to: the crawl of the site holds its address. GeekAPI refuses a start from a page with
+ * none, or one whose short pieces link to it, with the reason the page carries.
+ */
+export const hasAddress = (page: RagPage): boolean => page.address !== null;
+
 /** What the person has ticked: each kind with its count as typed, the places, the page the short pieces link to, and the ads' CTA. */
 export interface PieceChoice {
   counts: Partial<Record<Kind, string>>;
@@ -77,6 +83,9 @@ function sourceReadiness(start: Start, facts: NewRunFacts): string | null {
         : "The project's pages could not be read, so the page the short pieces link to cannot be chosen.";
     }
     if (start === "page" && facts.pages.value.length === 0) return "This project has no published long-form page yet. Start from the brief instead.";
+    if (start === "page" && !facts.pages.value.some(hasAddress)) {
+      return "No page of this project has an address in the crawl of your site, so a run cannot start from one. Each page says why under Page to start from.";
+    }
     return null;
   }
   if (start === "video" && facts.videos === null) return "Your uploads could not be read, so a video cannot be chosen.";
@@ -122,8 +131,9 @@ export function piecesRefusal(start: Start, facts: NewRunFacts, choice: PieceCho
   }
 
   if (start === "brief" && facts.pages?.ok && facts.pages.value.length > 0) {
-    const pageIds = facts.pages.value.map((page) => page.id);
-    if (choice.linkPage !== NO_LINK && !pageIds.includes(choice.linkPage)) return "Choose the page the short pieces link to, or None.";
+    // Only a page with an address can be linked to: GeekAPI refuses a start whose page the crawl holds no one page for.
+    const linkable = facts.pages.value.filter(hasAddress).map((page) => page.id);
+    if (choice.linkPage !== NO_LINK && !linkable.includes(choice.linkPage)) return "Choose the page the short pieces link to, or None.";
   }
 
   if (ticked.includes("graphic") && choice.places.some(isAdPlace)) {

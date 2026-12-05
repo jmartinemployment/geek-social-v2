@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { RunScreen } from "@/components/run/RunScreen";
 import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
+import { earlierRuns } from "@/lib/earlier-runs";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { kindsOf, runPiecesOf, writesArticle } from "@/lib/run-pieces";
 
@@ -19,9 +20,9 @@ export default function Run({ params, searchParams }: PageProps<"/runs/[id]">) {
 }
 
 /**
- * Reads what the run screen shows of a run: the run and its log; for a project run, the project's brief and its published pages (the
- * page it starts from or links to); its article when it writes one; the drafts once a run with graphics is complete, for the files
- * they were drawn into; and the CTA library when its ads name a CTA.
+ * Reads what the run screen shows of a run: the run and its log; the workspace's runs, for "Open an earlier run"; for a project run,
+ * the project's brief and its published pages (the page it starts from or links to); its article when it writes one; the drafts once
+ * a run with graphics is complete, for the files they were drawn into; and the CTA library when its ads name a CTA.
  */
 async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]">["params"]; searchParams: PageProps<"/runs/[id]">["searchParams"] }) {
   const { id } = await params;
@@ -35,7 +36,11 @@ async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]
     );
   }
 
-  const [read, steps] = await Promise.all([outcome(() => renderApi.run(id)), outcome(() => renderApi.steps(id, null))]);
+  const [read, steps, runs] = await Promise.all([
+    outcome(() => renderApi.run(id)),
+    outcome(() => renderApi.steps(id, null)),
+    outcome(() => renderApi.runs()),
+  ]);
   if (!read.ok) {
     return (
       <PageFrame title="Run">
@@ -61,6 +66,7 @@ async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]
   return (
     <RunScreen
       mode="run"
+      earlier={runs.ok ? { ok: true, value: earlierRuns(runs.value, run) } : runs}
       run={run}
       project={project}
       pages={pages}

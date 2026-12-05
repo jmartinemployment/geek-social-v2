@@ -71,6 +71,25 @@ export const draftSchema = z.object({
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /**
+ * A project's long-form page as GeekAPI answers it, with its address or why it has none. Both must be in the answer and exactly one of
+ * them set: a page with neither (or both) is refused, never read as a page with no link.
+ */
+export const ragPageSchema = z
+  .object({
+    id: z.string().min(1),
+    type: z.string().min(1),
+    name: z.string(),
+    writtenAt: z.string().min(1),
+    address: z.string().min(1).nullable(),
+    noAddress: z.string().min(1).nullable(),
+  })
+  .refine((page) => (page.address === null) !== (page.noAddress === null), {
+    message: "a page has either its address or the reason it has none",
+  }) satisfies z.ZodType<RagPage>;
+
+const ragPagesSchema = z.object({ pages: z.array(ragPageSchema) });
+
+/**
  * GeekAPI's api/geek-content-creator routes: Content Creator's multi-agent runs, the drafts they write, the CTA library, RAG
  * projects and media. Each method is one call, resolving to what the route promises or throwing the ApiError that says why
  * not. The workspace is never sent: GeekAPI finds it from the token's subject.
@@ -136,7 +155,11 @@ export function runsApi(send: Send) {
     ragProjects: async () => (await readAnswer<{ projects: RagProject[] }>(await send(`${base}/rag-projects`))).projects,
     /** The project and its Content Creator brief, read-only; not_found (404) for a project that is not the person's. */
     ragProject: async (projectId: string) => readAnswer<ProjectBriefView>(await send(`${base}/rag-projects/${id(projectId)}`)),
+    /**
+     * The project's long-form pages, each with its address or why it has none. A failed address lookup fails the whole answer, with
+     * GeekAPI's own sentence and code.
+     */
     ragPages: async (projectId: string) =>
-      (await readAnswer<{ pages: RagPage[] }>(await send(`${base}/rag-projects/${id(projectId)}/pages`))).pages,
+      (await readChecked(await send(`${base}/rag-projects/${id(projectId)}/pages`), ragPagesSchema, "the project's pages")).pages,
   };
 }

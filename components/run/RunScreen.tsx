@@ -18,22 +18,21 @@ import {
   TextPostBody,
   articleOf,
   readRunOutputs,
-  scriptSpoken,
-  spokenSeconds,
   type RunOutputs,
 } from "@/components/run/RunOutputs";
 import { RunLive } from "@/components/run/RunLive";
 import { Timeline } from "@/components/run/Timeline";
 import { RunStatus } from "@/components/run-status";
-import { Time } from "@/components/Time";
+import { Time, useTimeWords } from "@/components/Time";
 import { Badge, Column, ErrorNote, Notice, ReadFailed, Workspace, buttonClass, counted, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
 import type { Outcome } from "@/lib/api-error";
 import { bytesWords } from "@/lib/bytes";
 import { briefAddress } from "@/lib/content-creator";
+import { earlierRunWords, type EarlierRun } from "@/lib/earlier-runs";
 import { runName } from "@/lib/geekapi/runs/names";
 import { writtenPieces, type Read, type StoredBrief, type StoredGraphic, type WrittenPieces } from "@/lib/geekapi/runs/outputs";
 import type { AgentRun, AgentRunDraft, AgentRunStep, ArticleView, Cta, MediaView, ProjectBriefView, RagPage, RagProject } from "@/lib/geekapi/runs/types";
-import { NO_LINK, START_HELP, START_WORDS, offeredKinds, readiness, wholeNumber, type PieceChoice, type Start } from "@/lib/new-run";
+import { NO_LINK, START_HELP, START_WORDS, hasAddress, offeredKinds, readiness, wholeNumber, type PieceChoice, type Start } from "@/lib/new-run";
 import {
   AD_PLACES,
   GRAPHIC_SIZES,
@@ -73,13 +72,16 @@ import { kindWords, pageTypeWords, placeWords, platformWords, stepWords } from "
  * The one run screen (plans/screens.md, Stage 2 item 8; drawings 1-content.png and 2-new-run.png), in two states. New (`/runs/new`):
  * the Project column chooses what the run starts from, the Brief column shows the project's Content Creator brief read-only and asks
  * what to make and where it goes, and Write the pieces is offered once nothing GeekAPI would refuse is left. Run (`/runs/[id]`): the same
- * columns with the run's choices read-only, the Pieces it wrote with its log, and What goes out, the open piece on each place it goes.
- * Everything here is read from GeekAPI through the page; nothing is edited here (a piece is a draft in the planner, the brief is
- * Content Creator's).
+ * columns with the run's choices read-only, the Pieces it wrote with its log, and What goes out, every piece on every place it goes.
+ * Runs and New run are this one screen, so there is no list of runs: "Open an earlier run", above the columns in both states, opens any
+ * of them. Everything here is read from GeekAPI through the page; nothing is edited here (a piece is a draft in the planner, the brief
+ * is Content Creator's).
  */
 
 export interface NewRunScreen {
   mode: "new";
+  /** The workspace's runs, newest first, for "Open an earlier run". */
+  earlier: Outcome<EarlierRun[]>;
   ragAccess: boolean;
   /** Whether the workspace is the demo account's, which may start project runs but is not the RAG owner. */
   demo: boolean;
@@ -93,6 +95,8 @@ export interface NewRunScreen {
 
 export interface RunStateScreen {
   mode: "run";
+  /** The workspace's runs, newest first, this one among them, for "Open an earlier run". */
+  earlier: Outcome<EarlierRun[]>;
   run: AgentRun;
   /** The project and its brief; null for a run that did not start from a project. */
   project: Outcome<ProjectBriefView> | null;
@@ -122,6 +126,47 @@ const COLUMN = {
 } as const;
 
 const subLabel = "text-xs font-semibold tracking-[.02em] text-soft";
+
+// ----- Open an earlier run -----
+
+/** The picker's value for New run; a run's value is its id. */
+const NEW_RUN = "";
+
+/**
+ * "Open an earlier run", above the columns in both states: New run, then the workspace's runs newest first, each labelled by when it
+ * started, what it started from, the words it was given and its state. Choosing one opens it; on a run's page that run is the one
+ * chosen. Runs that could not be read are said in place, never shown as none.
+ */
+function EarlierRuns({ earlier, current }: { earlier: Outcome<EarlierRun[]>; current: string | null }) {
+  const router = useRouter();
+  const timeWords = useTimeWords();
+  const open = (value: string) => router.push(value === NEW_RUN ? "/runs/new" : `/runs/${encodeURIComponent(value)}`);
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-[22px] py-2.5 text-sm">
+      {earlier.ok ? (
+        <>
+          <label htmlFor="earlier-run" className="font-semibold text-navy">
+            Open an earlier run
+          </label>
+          <select id="earlier-run" value={current ?? NEW_RUN} onChange={(event) => open(event.target.value)} className={`${fieldClass} w-auto max-w-full`}>
+            <option value={NEW_RUN}>New run</option>
+            {earlier.value.map((run) => (
+              <option key={run.id} value={run.id}>
+                {earlierRunWords(run, timeWords(run.createdAt))}
+              </option>
+            ))}
+          </select>
+          {earlier.value.length === 0 ? <span className="text-soft">No runs yet.</span> : null}
+        </>
+      ) : (
+        <>
+          <span className="font-semibold text-navy">Open an earlier run</span>
+          <ReadFailed what="Your runs" error={earlier.error} />
+        </>
+      )}
+    </div>
+  );
+}
 
 function Entry({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -437,6 +482,7 @@ function NewRun(props: NewRunScreen) {
         }
       >
         <h1 className="sr-only">New run</h1>
+        <EarlierRuns earlier={props.earlier} current={null} />
         <div className="flex flex-col lg:flex-row">
           <Column title="Project" className={COLUMN.project}>
             {fromProject ? <ProjectChoice projects={props.projects} projectId={props.projectId} onProject={chooseProject} /> : null}
@@ -545,31 +591,72 @@ function ProjectChoice({ projects, projectId, onProject }: { projects: Outcome<R
   );
 }
 
+/** A page as the page selects offer it: its name and type, and, when the crawl holds no address for it, that it has none. */
+function PageOption({ page }: { page: RagPage }) {
+  return (
+    <option value={page.id} disabled={!hasAddress(page)}>
+      {page.name} ({pageTypeWords(page.type)}){hasAddress(page) ? "" : ": no address"}
+    </option>
+  );
+}
+
+/** The chosen page's address, as drawing 2 shows it under the select: where its short pieces link, as the crawl of the site holds it. */
+function PageAddress({ page }: { page: RagPage }) {
+  return <p className="break-all text-xs text-soft">{page.address}</p>;
+}
+
+/**
+ * Why each page with no address cannot be chosen, in the words GeekAPI would refuse the start with: the crawl of the site holds no one
+ * page that is it.
+ */
+function NoAddresses({ pages }: { pages: RagPage[] }) {
+  const missing = pages.flatMap((page) => (page.noAddress === null ? [] : [{ id: page.id, why: page.noAddress }]));
+  if (missing.length === 0) return null;
+  return (
+    <Notice tone="warn">
+      <ul className="grid gap-1 text-xs">
+        {missing.map((page) => (
+          <li key={page.id}>{page.why}</li>
+        ))}
+      </ul>
+    </Notice>
+  );
+}
+
+/** "Page to start from": one of the project's published pages, with its address once chosen. A page with no address cannot be chosen. */
 function PageChoice({ pages }: { pages: Outcome<RagPage[]> | null }) {
+  const [value, setValue] = useState("");
   if (!pages) return null;
   if (!pages.ok) return <ErrorNote message={`The project's pages could not be read: ${pages.error.message}`} />;
   if (pages.value.length === 0) return null;
+  const chosen = pages.value.find((page) => page.id === value && hasAddress(page)) ?? null;
   return (
     <div className="space-y-1">
       <label htmlFor="ragPageId" className={labelClass}>
         Page to start from
       </label>
-      <select id="ragPageId" name="ragPageId" required defaultValue="" className={fieldClass}>
+      <select id="ragPageId" name="ragPageId" required value={value} onChange={(e) => setValue(e.target.value)} className={fieldClass}>
         <option value="" disabled>
           Choose a page
         </option>
         {pages.value.map((page) => (
-          <option key={page.id} value={page.id}>
-            {page.name} ({pageTypeWords(page.type)})
-          </option>
+          <PageOption key={page.id} page={page} />
         ))}
       </select>
-      <p className="text-xs text-soft">Short pieces link to this page, at the address the crawl of your site found for it.</p>
+      {chosen ? (
+        <PageAddress page={chosen} />
+      ) : (
+        <p className="text-xs text-soft">Short pieces link to this page, at the address the crawl of your site holds for it.</p>
+      )}
+      <NoAddresses pages={pages.value} />
     </div>
   );
 }
 
-/** "Short pieces link to": one of the project's published pages, or none. A project with no published page says so instead. */
+/**
+ * "Short pieces link to": one of the project's published pages, or none, with the chosen page's address under it (drawing 2). A page
+ * with no address cannot be chosen and says why. A project with no published page says so instead.
+ */
 function LinkChoice({ pages, value, onChange }: { pages: Outcome<RagPage[]> | null; value: string; onChange: (page: string) => void }) {
   if (!pages) return null;
   if (!pages.ok) return <ErrorNote message={`The project's pages could not be read: ${pages.error.message}`} />;
@@ -580,6 +667,7 @@ function LinkChoice({ pages, value, onChange }: { pages: Outcome<RagPage[]> | nu
       </Entry>
     );
   }
+  const chosen = pages.value.find((page) => page.id === value && hasAddress(page)) ?? null;
   return (
     <div className="space-y-1">
       <label htmlFor="linkPageId" className={labelClass}>
@@ -590,16 +678,16 @@ function LinkChoice({ pages, value, onChange }: { pages: Outcome<RagPage[]> | nu
           Choose a page
         </option>
         {pages.value.map((page) => (
-          <option key={page.id} value={page.id}>
-            {page.name} ({pageTypeWords(page.type)})
-          </option>
+          <PageOption key={page.id} page={page} />
         ))}
         <option value={NO_LINK}>None: the short pieces carry no link</option>
       </select>
-      <p className="text-xs text-soft">
-        Its address is the one the crawl of your site found for it, read when the run starts. Each text post and graphic carries it; an ad
-        points to its CTA.
-      </p>
+      {chosen ? (
+        <PageAddress page={chosen} />
+      ) : (
+        <p className="text-xs text-soft">Each text post and graphic carries the chosen page&apos;s address; an ad points to its CTA.</p>
+      )}
+      <NoAddresses pages={pages.value} />
     </div>
   );
 }
@@ -733,11 +821,12 @@ function RunState(props: RunStateScreen) {
     <Workspace footer={<RunFooter view={view} />}>
       <h1 className="sr-only">{runName(run)}</h1>
       <RunLive runId={run.id} status={run.status} currentStep={run.currentStep} />
+      <EarlierRuns earlier={props.earlier} current={run.id} />
       <div className="flex flex-col lg:flex-row">
         <ProjectColumn view={view} />
         <BriefColumn view={view} />
         <PiecesColumn view={view} rows={rows} open={open} />
-        <OutColumn view={view} open={open} />
+        <OutColumn view={view} rows={rows} />
       </div>
     </Workspace>
   );
@@ -1065,16 +1154,41 @@ function OpenPiece({ view, row }: { view: RunView; row: Row }) {
 
 // ----- What goes out -----
 
-function OutCard({ place, note, children }: { place: string; note?: string; children: React.ReactNode }) {
+/** The note in a card's header (drawing 1's "Links to the blog post", "CTA linked", "1 of 7"), coloured for what it says. */
+interface CardNote {
+  words: string;
+  tone: "good" | "soft" | "bad";
+}
+
+const NOTE_TONE: Record<CardNote["tone"], string> = { good: "text-status-good", soft: "text-soft", bad: "text-status-bad" };
+
+/** One piece on one place, titled as drawing 1 titles it: "LinkedIn Page: graphic 1". */
+function OutCard({ place, note, children }: { place: string; note?: CardNote; children: React.ReactNode }) {
   return (
     <article aria-label={place} className="border border-line bg-white">
       <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-2 text-[13px]">
         <b>{place}</b>
-        {note ? <span className="text-xs font-semibold text-status-good">{note}</span> : null}
+        {note ? <span className={`text-xs font-semibold ${NOTE_TONE[note.tone]}`}>{note.words}</span> : null}
       </header>
       <div className="grid gap-2 px-3 py-2.5 text-sm">{children}</div>
     </article>
   );
+}
+
+/**
+ * Where the run's text posts and social graphics link. The address is kept with the run's brief, so a brief that cannot be read, or a
+ * run with pieces and no brief, is said as a fault, never as "no link".
+ */
+function linkOf(view: RunView, pieces: RunPieces): LinkState {
+  if (!view.outputs.brief.ok) return { kind: "fault", reason: `The link is kept with the run's brief, which cannot be read: ${view.outputs.brief.error}` };
+  if (view.brief === null) return { kind: "fault", reason: "The link is kept with the run's brief, and this run has no brief stored." };
+  return linkState(view.run, pieces, view.brief.link, view.projectPages);
+}
+
+/** A card's link note: that its piece links to the page, or that it carries no link (a fault in the bad colour). */
+function linkNote(link: LinkState): CardNote {
+  if (link.kind === "link") return { words: "Links to the page", tone: "good" };
+  return { words: "No link", tone: link.kind === "fault" ? "bad" : "soft" };
 }
 
 /** Where the drafts the run left in the planner stand, for finding the file a graphic was drawn into. */
@@ -1114,6 +1228,7 @@ function GraphicFile({ now, graphic, place, size, number }: { now: DraftsNow; gr
   const draft = graphicDraft(now.drafts, graphic, place, size);
   if (!draft.ok) return <ErrorNote message={draft.error} />;
   const address = `/api/drafts/${encodeURIComponent(draft.value.id)}/graphic.jpg`;
+  // What goes out shows every graphic at every size, so each is fetched only as it scrolls into view.
   return (
     <figure className="grid gap-1">
       <Image
@@ -1122,6 +1237,7 @@ function GraphicFile({ now, graphic, place, size, number }: { now: DraftsNow; gr
         width={size.width}
         height={size.height}
         unoptimized
+        loading="lazy"
         className="h-auto w-full border border-line"
       />
       <figcaption className="flex justify-between gap-2 text-xs text-soft">
@@ -1136,19 +1252,35 @@ function GraphicFile({ now, graphic, place, size, number }: { now: DraftsNow; gr
   );
 }
 
-function OutColumn({ view, open }: { view: RunView; open: Row | null }) {
+/**
+ * What goes out (drawing 1): every piece the run has written, on every place it goes, each card titled with its place and number and
+ * noted with where it links. A kind not written yet says so; one that cannot be read says why. The video scripts go nowhere, so they
+ * have no card: they are copied out to record.
+ */
+function OutColumn({ view, rows }: { view: RunView; rows: Row[] }) {
   const { run, pieces } = view;
   const scripts = pieces.ok ? (pieces.value.counts.video_script ?? 0) : 0;
+  const goesOut = rows.filter((row) => row.key !== "brief" && row.key !== "video_script");
+  const anyWritten = goesOut.some((row) => row.state === "written");
   return (
     <Column title="What goes out" className={COLUMN.out}>
-      {open === null ? (
+      {anyWritten ? null : (
         <div className="py-8 text-center">
           <h3 className="font-heading text-lg font-extrabold text-navy">Nothing written yet</h3>
           <p className="mt-2 text-sm text-soft">Each piece appears here on every place it goes, once the run has written it.</p>
         </div>
-      ) : (
-        <OutCards view={view} row={open} />
       )}
+      {goesOut.map((row) => {
+        if (row.state === "unreadable") return <ErrorNote key={row.key} message={`${row.name} cannot be shown: ${row.error ?? "it could not be read."}`} />;
+        if (row.state !== "written") {
+          return anyWritten ? (
+            <p key={row.key} className="text-sm text-soft">
+              {row.name}: {PIECE_STATE_WORDS[row.state].toLowerCase()}.
+            </p>
+          ) : null;
+        }
+        return <OutCards key={row.key} view={view} row={row} />;
+      })}
       {scripts > 0 ? (
         <p className="text-sm text-soft">
           {scripts === 1 ? "The video script is not posted" : "The video scripts are not posted"}: copy {scripts === 1 ? "it" : "them"} from the
@@ -1169,14 +1301,14 @@ function OutColumn({ view, open }: { view: RunView; open: Row | null }) {
   );
 }
 
+/** Every piece of one written kind on every place it goes, piece by piece. */
 function OutCards({ view, row }: { view: RunView; row: Row }) {
-  const { run, pieces, written, article, brief } = view;
-  if (row.state !== "written") return <p className="text-sm text-soft">{row.name} shows here on every place it goes once the run has written it.</p>;
-  if (row.key === "brief") return <p className="text-sm text-soft">The run&apos;s brief is what its pieces are written from; it does not go out. Pick a piece to see it here.</p>;
+  const { pieces, written, article } = view;
+  if (row.key === "brief") return null;
   if (row.key === "article") {
     if (!article.ok || !article.value) return null;
     return (
-      <OutCard place="LinkedIn: article" note="Copied out">
+      <OutCard place="LinkedIn: article" note={{ words: "Copied out", tone: "soft" }}>
         <p className="font-semibold">{article.value.title}</p>
         <p className="text-xs text-soft">
           {article.value.words} words{article.value.cta ? `, closing on ${article.value.cta.label}` : ""}. Copied from the planner into
@@ -1187,120 +1319,151 @@ function OutCards({ view, row }: { view: RunView; row: Row }) {
   }
   if (!pieces.ok) return null;
   const kind = row.key;
-  const { n } = pieceNumber(view, kind);
-  const i = n - 1;
-  const link = brief ? linkState(run, pieces.value, brief.link, view.projectPages) : null;
-  const linkLine = link ? <LinkLine state={link} /> : null;
   const places = placesOf(pieces.value, kind);
 
   if (kind === "text_post" && written.textPosts) {
-    const post = written.textPosts[i];
+    const link = linkOf(view, pieces.value);
     return (
       <>
-        {places.map((place) => {
-          const version = place === "linkedin" ? post.linkedin : place === "facebook" ? post.facebook : null;
-          const tags = place === "linkedin" && post.linkedin ? post.linkedin.hashtags : null;
-          return (
-            <OutCard key={place} place={`${placeWords(place)}: text post ${n}`}>
-              {version ? (
-                <>
-                  <p className="whitespace-pre-wrap">{version.text}</p>
-                  {tags ? <Hashtags tags={tags} /> : null}
-                  {linkLine}
-                </>
-              ) : (
-                <ErrorNote message={`No ${placeWords(place)} version of this text post was written.`} />
-              )}
-            </OutCard>
-          );
-        })}
+        {written.textPosts.flatMap((post, i) =>
+          places.map((place) => {
+            const version = place === "linkedin" ? post.linkedin : place === "facebook" ? post.facebook : null;
+            const tags = place === "linkedin" && post.linkedin ? post.linkedin.hashtags : null;
+            return (
+              <OutCard key={`${i}-${place}`} place={`${placeWords(place)}: text post ${i + 1}`} note={version ? linkNote(link) : undefined}>
+                {version ? (
+                  <>
+                    <p className="whitespace-pre-wrap">{version.text}</p>
+                    {tags ? <Hashtags tags={tags} /> : null}
+                    <LinkLine state={link} />
+                  </>
+                ) : (
+                  <ErrorNote message={`No ${placeWords(place)} version of this text post was written.`} />
+                )}
+              </OutCard>
+            );
+          }),
+        )}
       </>
     );
   }
 
   if (kind === "graphic" && written.graphics) {
-    const graphic = written.graphics[i];
+    const link = linkOf(view, pieces.value);
     const now = draftsNow(view);
-    const adsCta = brief?.adsCta ?? null;
     return (
       <>
-        {SOCIAL_GRAPHIC_PLACES.filter((place) => places.includes(place)).map((place) => {
-          const caption = graphic.captions?.[place] ?? null;
-          return (
-            <OutCard key={place} place={`${placeWords(place)}: graphic ${n}`}>
-              {caption ? <p className="whitespace-pre-wrap">{caption}</p> : <ErrorNote message={`No ${placeWords(place)} caption was written.`} />}
-              <GraphicFile now={now} graphic={graphic} place={place} size={GRAPHIC_SIZES[place][0]} number={n} />
-              {place === "instagram" ? <p className="text-xs text-soft">Instagram links no caption: its link is the one in your bio.</p> : linkLine}
-            </OutCard>
-          );
-        })}
-        {AD_PLACES.filter((place) => places.includes(place)).map((place) => (
-          <OutCard key={place} place={`${placeWords(place)}: graphic ${n}`} note="The ad">
-            <AdWords graphic={graphic} place={place} />
-            <div className="grid grid-cols-2 gap-2">
-              {GRAPHIC_SIZES[place].map((size) => (
-                <GraphicFile key={`${size.width}x${size.height}`} now={now} graphic={graphic} place={place} size={size} number={n} />
-              ))}
-            </div>
-            {adsCta ? (
-              <p className="text-sm">
-                Points to {adsCta.label}:{" "}
-                <a href={adsCta.targetUrl} target="_blank" rel="noreferrer" className="break-all text-brand-ocean-blue underline">
-                  {adsCta.targetUrl}
-                </a>
-              </p>
-            ) : (
-              <ErrorNote message="The ads' CTA was not kept with the run's brief." />
-            )}
-            <p className="text-xs text-soft">
-              Not posted: its words and its files are copied into {place === "meta_ads" ? "Meta Ads Manager" : "Google Ads"} from the planner.
-            </p>
-          </OutCard>
+        {written.graphics.map((graphic, i) => (
+          <GraphicCards key={i} view={view} graphic={graphic} number={i + 1} places={places} link={link} now={now} />
         ))}
       </>
     );
   }
 
   if (kind === "carousel" && written.carousels) {
-    const carousel = written.carousels[i];
     return (
-      <OutCard place={`${placeWords("linkedin")}: carousel ${n}`} note={`1 of ${carousel.slides.length}`}>
-        <div className="grid min-h-40 place-items-center bg-navy px-4 py-6 text-center text-white">
-          <div>
-            <p className="font-heading text-xl font-extrabold">{carousel.title}</p>
-            <p className="mt-2 text-xs">A PDF of {counted(carousel.slides.length, "slide")}</p>
-          </div>
-        </div>
-        <p className="text-xs text-soft">No link: a carousel goes out as its PDF.</p>
-      </OutCard>
-    );
-  }
-
-  if (kind === "video_script" && written.scripts) {
-    const script = written.scripts[i];
-    return (
-      <OutCard place={`Video script ${n}`} note="Copied out">
-        <p className="font-semibold">{script.hook}</p>
-        <p className="text-xs text-soft">About {spokenSeconds(scriptSpoken(script))} s spoken. The video script is not posted: it is copied from the planner to record.</p>
-      </OutCard>
+      <>
+        {written.carousels.flatMap((carousel, i) =>
+          places.map((place) => (
+            <OutCard key={`${i}-${place}`} place={`${placeWords(place)}: carousel ${i + 1}`} note={{ words: `1 of ${carousel.slides.length}`, tone: "soft" }}>
+              <div className="grid min-h-40 place-items-center bg-navy px-4 py-6 text-center text-white">
+                <div>
+                  <p className="font-heading text-xl font-extrabold">{carousel.title}</p>
+                  <p className="mt-2 text-xs">A PDF of {counted(carousel.slides.length, "slide")}</p>
+                </div>
+              </div>
+              <p className="text-xs text-soft">No link: a carousel goes out as its PDF.</p>
+            </OutCard>
+          )),
+        )}
+      </>
     );
   }
 
   if (kind === "short_video" && written.shorts) {
-    const short = written.shorts[i];
     return (
       <>
-        {places.map((place) => (
-          <OutCard key={place} place={`${placeWords(place)}: Short ${n}`}>
-            <p className="font-semibold">{short.title}</p>
-            <p>{short.caption}</p>
-            <p className="text-xs text-soft">No link: a Short goes out with its caption.</p>
-          </OutCard>
-        ))}
+        {written.shorts.flatMap((short, i) =>
+          places.map((place) => (
+            <OutCard key={`${i}-${place}`} place={`${placeWords(place)}: Short ${i + 1}`} note={{ words: "No link", tone: "soft" }}>
+              <p className="font-semibold">{short.title}</p>
+              <p>{short.caption}</p>
+              <p className="text-xs text-soft">No link: a Short goes out with its caption.</p>
+            </OutCard>
+          )),
+        )}
       </>
     );
   }
   return null;
+}
+
+/**
+ * One graphic on every place it goes: on each social place with its caption, its file and its link (Instagram's link is the one in the
+ * bio); on each ad place as the ad, with its ad words, its files at that place's sizes and the CTA it points to.
+ */
+function GraphicCards({
+  view,
+  graphic,
+  number,
+  places,
+  link,
+  now,
+}: {
+  view: RunView;
+  graphic: StoredGraphic;
+  number: number;
+  places: Place[];
+  link: LinkState;
+  now: DraftsNow;
+}) {
+  const adsCta = view.brief?.adsCta ?? null;
+  return (
+    <>
+      {SOCIAL_GRAPHIC_PLACES.filter((place) => places.includes(place)).map((place) => {
+        const caption = graphic.captions?.[place] ?? null;
+        const instagram = place === "instagram";
+        return (
+          <OutCard
+            key={place}
+            place={`${placeWords(place)}: graphic ${number}`}
+            note={instagram ? { words: "Link in bio", tone: "soft" } : linkNote(link)}
+          >
+            {caption ? <p className="whitespace-pre-wrap">{caption}</p> : <ErrorNote message={`No ${placeWords(place)} caption was written.`} />}
+            <GraphicFile now={now} graphic={graphic} place={place} size={GRAPHIC_SIZES[place][0]} number={number} />
+            {instagram ? <p className="text-xs text-soft">Instagram links no caption: its link is the one in your bio.</p> : <LinkLine state={link} />}
+          </OutCard>
+        );
+      })}
+      {AD_PLACES.filter((place) => places.includes(place)).map((place) => (
+        <OutCard
+          key={place}
+          place={`${placeWords(place)}: graphic ${number}`}
+          note={adsCta ? { words: "CTA linked", tone: "good" } : { words: "No CTA", tone: "bad" }}
+        >
+          <AdWords graphic={graphic} place={place} />
+          <div className="grid grid-cols-2 gap-2">
+            {GRAPHIC_SIZES[place].map((size) => (
+              <GraphicFile key={`${size.width}x${size.height}`} now={now} graphic={graphic} place={place} size={size} number={number} />
+            ))}
+          </div>
+          {adsCta ? (
+            <p className="text-sm">
+              Points to {adsCta.label}:{" "}
+              <a href={adsCta.targetUrl} target="_blank" rel="noreferrer" className="break-all text-brand-ocean-blue underline">
+                {adsCta.targetUrl}
+              </a>
+            </p>
+          ) : (
+            <ErrorNote message="The ads' CTA was not kept with the run's brief." />
+          )}
+          <p className="text-xs text-soft">
+            Not posted: its words and its files are copied into {place === "meta_ads" ? "Meta Ads Manager" : "Google Ads"} from the planner.
+          </p>
+        </OutCard>
+      ))}
+    </>
+  );
 }
 
 function AdWords({ graphic, place }: { graphic: StoredGraphic; place: Place }) {
