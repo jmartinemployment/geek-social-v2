@@ -8,7 +8,7 @@ import { writeTransaction } from "@/lib/session";
  * Starts sign-up without ever handling a password here. The browser goes to GeekOAuth's /Account/Register carrying the full
  * /connect/authorize request as its returnUrl, so once the person has registered and signed in at GeekOAuth, OpenIddict
  * issues the code back to /api/auth/callback with this request's PKCE challenge, state and nonce unchanged. A new account
- * lands on /welcome, where its workspace is made.
+ * lands on /welcome, which makes its workspace.
  */
 export async function GET(request: NextRequest) {
   const returnTo = safeReturnTo(request.nextUrl.searchParams.get("returnTo") ?? "/welcome");

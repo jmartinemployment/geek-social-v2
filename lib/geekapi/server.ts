@@ -36,7 +36,7 @@ export async function outcome<T>(read: () => Promise<T>): Promise<Outcome<T>> {
 }
 
 /**
- * The signed-in person's workspace, read once per render. A person with none is sent to /welcome to make it; any other
+ * The signed-in person's workspace, read once per render. A person with none is sent to /welcome, which makes it; any other
  * refusal is returned for the page to say. Called inside a page's <Suspense> boundary, because it reads the request.
  */
 export const requireWorkspace = cache(async (): Promise<Outcome<WorkspaceView>> => {
