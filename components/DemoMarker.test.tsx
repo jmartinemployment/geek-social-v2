@@ -2,29 +2,18 @@ import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { cleanup, render, screen } from "@testing-library/react";
-import { DemoBar, DemoPill } from "@/components/DemoMarker";
+import { DemoPill } from "@/components/DemoMarker";
 
 afterEach(cleanup);
 
-test("the demo account's workspace shows the Demo account pill and the bar saying nothing it schedules is published", () => {
-  render(
-    <>
-      <DemoPill demo />
-      <DemoBar demo />
-    </>,
-  );
+test("the demo account's workspace shows the Demo account pill and no bar under the navbar", () => {
+  render(<DemoPill demo />);
   screen.getByText("Demo account", { selector: "span" });
-  const bar = screen.getByRole("note", { name: "Demo account" });
-  assert.match(bar.textContent ?? "", /^This is the demo account\. Nothing it schedules is published/);
+  assert.equal(screen.queryByRole("note"), null);
 });
 
-test("any other workspace shows neither", () => {
-  const { container } = render(
-    <>
-      <DemoPill demo={false} />
-      <DemoBar demo={false} />
-    </>,
-  );
+test("any other workspace shows no pill", () => {
+  const { container } = render(<DemoPill demo={false} />);
   assert.equal(container.innerHTML, "");
   assert.equal(screen.queryByText("Demo account"), null);
 });

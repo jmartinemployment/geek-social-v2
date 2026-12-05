@@ -142,7 +142,7 @@ export function SiteFooter() {
         </div>
       </div>
       <div className="container mt-5 hidden flex-col justify-center pt-5 lg:flex">
-        <div className="my-5 grid grid-cols-12 gap-4 py-5">
+        <div className="container my-5 grid grid-cols-12 gap-4 py-5">
           <div className="col-span-3">
             <Brand />
           </div>

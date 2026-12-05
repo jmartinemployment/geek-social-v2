@@ -1,4 +1,4 @@
-/** The app's sections, in the order the dashboard lists them. The navbar's Dashboard item leads to that list. */
+/** The app's sections, in the order the dashboard and the sidebar list them. The navbar's Dashboard item leads to the dashboard. */
 export const APP_SECTIONS = [
   // Runs and New run are one screen: it opens on a new run, and "Open an earlier run" at its top opens any other.
   { href: "/runs/new", label: "Runs", about: "Start a run, or open an earlier one and see what it made." },

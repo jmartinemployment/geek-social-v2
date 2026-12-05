@@ -1,4 +1,4 @@
-import { DemoBar, DemoPill } from "@/components/DemoMarker";
+import { DemoPill } from "@/components/DemoMarker";
 import { requireWorkspace } from "@/lib/geekapi/server";
 
 /**
@@ -13,9 +13,4 @@ async function isDemo(): Promise<boolean> {
 /** The navbar's "Demo account" pill. It reads the request, so the layout places it inside a <Suspense> boundary. */
 export async function DemoPillMark() {
   return <DemoPill demo={await isDemo()} />;
-}
-
-/** The bar under the navbar in the demo account. It reads the request, so the layout places it inside a <Suspense> boundary. */
-export async function DemoBarMark() {
-  return <DemoBar demo={await isDemo()} />;
 }
