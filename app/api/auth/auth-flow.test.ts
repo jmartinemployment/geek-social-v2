@@ -127,9 +127,9 @@ test("a sign-up completes through the same callback and lands on /welcome to mak
   assert.ok(hasSession(answered));
 });
 
-test("a return path outside this app becomes the app's first page", async () => {
+test("a return path outside this app becomes the dashboard", async () => {
   const { answered } = await signIn("login", "https://evil.example/steal");
-  assert.equal(answered.headers.get("location"), `${APP}/runs`);
+  assert.equal(answered.headers.get("location"), `${APP}/dashboard`);
 });
 
 test("a callback whose state is not the one this browser started is refused, and says so", async () => {

@@ -60,6 +60,7 @@ export const config = {
   // renewal: /api/auth/callback in particular sets the session cookies itself.
   matcher: [
     "/welcome/:path*",
+    "/dashboard/:path*",
     "/runs/:path*",
     "/planner/:path*",
     "/ctas/:path*",

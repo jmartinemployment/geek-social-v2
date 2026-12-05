@@ -7,7 +7,7 @@ import { SiteNavbar } from "@/components/SiteNavbar";
 import { buttonClass } from "@/components/ui";
 
 /**
- * The signed-in app's frame: the site's navbar, whose Dashboard item holds the app's sections, with the live connection's state and
+ * The signed-in app's frame: the site's navbar (Home, and Dashboard, which leads to the app's sections), with the live connection's state and
  * sign-out at its end; in the demo account, its pill in the navbar and its bar under it; and, inside the Geek-Social-v2 app, the
  * saving of new files into the Media Library. It reads no session itself, so it is part of the static shell; each page reads the
  * session and its data inside its own <Suspense> boundary, and so do the demo account's two marks.

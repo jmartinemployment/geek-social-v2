@@ -1,5 +1,5 @@
-/** Where a person lands after signing in when no safe place was asked for: their runs, not the public home page. */
-export const DEFAULT_RETURN_TO = "/runs";
+/** Where a person lands after signing in when no safe place was asked for: the dashboard, not the public home page. */
+export const DEFAULT_RETURN_TO = "/dashboard";
 
 /**
  * Where to send a person after sign-in: a path inside this app, or the app's own first page.

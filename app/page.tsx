@@ -31,7 +31,7 @@ function WayIn() {
 /**
  * The public front door, the site's marketing space, drawn to the Geek @ Your Spot style guide: the white navbar, a navy hero filling
  * the screen with a Sora heading and Figtree text, and the navy footer. The hero is written twice, a phone block and a desktop block,
- * as the guide's sections are. The app's pages are behind sign-in (lib/site-areas.ts) and behind the navbar's Dashboard item; this is
+ * as the guide's sections are. The app's pages are behind sign-in (lib/site-areas.ts) and listed on the dashboard the navbar leads to; this is
  * not.
  */
 export default function Home() {

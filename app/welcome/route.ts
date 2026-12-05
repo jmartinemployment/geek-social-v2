@@ -9,7 +9,7 @@ import { readSession } from "@/lib/session";
 /**
  * Where a signed-in person without a workspace is sent: by every page (requireWorkspace) and by a sign-up's return. An account has
  * exactly one workspace and nothing about it is chosen, so nothing is asked: it is made here, named after the account, and the person
- * goes on to start a run. One who already has a workspace goes to their runs.
+ * goes on to start a run. One who already has a workspace goes to the dashboard.
  */
 export async function GET() {
   const session = await readSession(await cookies());
@@ -17,7 +17,7 @@ export async function GET() {
 
   try {
     await routeApi.workspace();
-    return to("/runs");
+    return to("/dashboard");
   } catch (err) {
     if (!(err instanceof ApiError && err.code === "not_found")) return failed(err);
   }
