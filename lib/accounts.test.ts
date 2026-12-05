@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { accessEndsAt, instantOf, isAccountPlatform, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
+import { accessEndsAt, copiedOut, instantOf, isAccountPlatform, isPublishable, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
 
 const NOW = new Date("2026-12-14T09:00:00").getTime();
 
@@ -48,4 +48,13 @@ test("a published post's address comes from its network's id only where the id g
   assert.equal(publishedAddress("linkedin", "javascript:alert(1)"), null);
   assert.equal(publishedAddress("youtube", "../evil"), null);
   assert.equal(publishedAddress("linkedin", null), null);
+});
+
+test("a graphic is published like a text post, and a draft for an ad place is refused in GeekAPI's own words", () => {
+  assert.equal(isPublishable("graphic"), true);
+  assert.equal(isPublishable("short_script"), false);
+  assert.equal(copiedOut("meta_ads"), "An ad for Meta is not posted: copy its words and its files into Meta Ads Manager.");
+  assert.equal(copiedOut("google_ads"), "An ad for Google is not posted: copy its words and its files into Google Ads.");
+  assert.equal(copiedOut("facebook"), null);
+  assert.equal(networkOf("meta_ads"), null);
 });

@@ -36,6 +36,8 @@ export interface Post {
   youTubePrivacy: string | null;
   youTubeMadeForKids: boolean | null;
   youTubeAlteredContent: boolean | null;
+  /** The draft's link, copied with it: each network is sent it in its own way (Instagram not at all: its caption points to the bio). */
+  linkUrl: string | null;
 }
 
 /** A YouTube Short's three answers, asked when it is scheduled and never assumed. */

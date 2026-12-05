@@ -9,6 +9,7 @@ import { Notice, PageFrame, Panel, ReadFailed, Skeleton, buttonClass, counted } 
 import type { Outcome } from "@/lib/api-error";
 import type { AccountsView, Post } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import { copiedOut } from "@/lib/accounts";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { POST_STATUSES } from "@/lib/words";
 
@@ -29,8 +30,14 @@ export default function Planner({ searchParams }: PageProps<"/planner">) {
   );
 }
 
+/** The drafts a run copies out rather than posts: its article, its scripts, and its ads (a graphic on Meta ads or Google ads). */
+const isCopiedOut = (draft: AgentRunDraft) => draft.postType === "article" || draft.postType === "short_script" || copiedOut(draft.platform) !== null;
+
 async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner">["searchParams"] }) {
-  const view = (await searchParams).view === "list" ? "list" : "calendar";
+  const query = await searchParams;
+  const view = query.view === "list" ? "list" : "calendar";
+  // A run's footer opens the list at its copy-out drafts: Copy the ads and the script.
+  const copyRun = view === "list" && typeof query.copy === "string" && query.copy ? query.copy : null;
   const workspace = await requireWorkspace();
   if (!workspace.ok) {
     return (
@@ -78,7 +85,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
   return (
     <PageFrame
       title="Planner"
-      intro="A run's drafts land here once every piece has passed. Schedule a post, a carousel or a Short through one or more of your connected accounts; an article or a script is copied out. Unscheduling deletes the post and keeps the draft."
+      intro="A run's drafts land here once every piece has passed. Schedule a text post, a graphic, a carousel or a Short through one or more of your connected accounts; an article, a script and an ad are copied out. Unscheduling deletes the post and keeps the draft."
       actions={
         <>
           <Link href="/planner" className={buttonClass.onNavy}>
@@ -90,19 +97,46 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
         </>
       }
     >
-      <Board drafts={drafts} posts={posts} accounts={accounts} />
+      {copyRun ? (
+        <Notice tone="info">
+          This run&apos;s pieces to copy out: its article, its scripts and its ads.{" "}
+          <Link href="/planner?view=list" className="font-semibold underline">
+            Every draft
+          </Link>
+        </Notice>
+      ) : null}
+      {copyRun ? (
+        <Board
+          {...copyOutOf(copyRun, drafts, posts)}
+          accounts={accounts}
+          empty="This run has no draft to copy out in the planner: each was deleted, or is older than your newest 200."
+        />
+      ) : (
+        <Board drafts={drafts} posts={posts} accounts={accounts} empty="No drafts yet. A run's drafts appear here when it completes." />
+      )}
     </PageFrame>
   );
+}
+
+/** One run's copy-out drafts, and the posts of those drafts (none: none of them is ever scheduled). */
+function copyOutOf(runId: string, drafts: Outcome<AgentRunDraft[]>, posts: Outcome<Post[]>): { drafts: Outcome<AgentRunDraft[]>; posts: Outcome<Post[]> } {
+  if (!drafts.ok) return { drafts, posts };
+  const chosen = drafts.value.filter((draft) => draft.runId === runId && isCopiedOut(draft));
+  const ids = new Set(chosen.map((draft) => draft.id));
+  return { drafts: { ok: true, value: chosen }, posts: posts.ok ? { ok: true, value: posts.value.filter((post) => post.draftId !== null && ids.has(post.draftId)) } : posts };
 }
 
 function Board({
   drafts,
   posts,
   accounts,
+  empty,
 }: {
   drafts: Outcome<AgentRunDraft[]>;
   posts: Outcome<Post[]>;
   accounts: Outcome<AccountsView>;
+  /** What the board says when it lists no draft. */
+  empty: string;
 }) {
   if (!drafts.ok) return <ReadFailed what="Your drafts" error={drafts.error} />;
   if (!posts.ok) return <ReadFailed what="Your posts" error={posts.error} />;
@@ -127,7 +161,7 @@ function Board({
     <>
       <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"]} />
       {!accounts.ok && accounts.error.code !== "not_configured" ? <ReadFailed what="Your accounts" error={accounts.error} /> : null}
-      {drafts.value.length === 0 ? <Notice tone="info">No drafts yet. A run&apos;s drafts appear here when it completes.</Notice> : null}
+      {drafts.value.length === 0 ? <Notice tone="info">{empty}</Notice> : null}
       {drafts.value.length > 0 ? (
         <p className="text-sm text-soft">
           {counted(drafts.value.length, "draft")}. Posts: {count("scheduled")} scheduled, {count("publishing")} being sent,{" "}

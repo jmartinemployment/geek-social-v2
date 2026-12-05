@@ -1,5 +1,6 @@
 import "server-only";
-import { readAccepted, readAnswer } from "@/lib/api-error";
+import { z } from "zod";
+import { readAccepted, readAnswer, readChecked } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
 import type {
   AgentRun,
@@ -19,6 +20,57 @@ import type {
 import type { TicketRequest } from "@/lib/upload/ticket";
 
 /**
+ * A run as GeekAPI answers it. Its stored outputs are the agents' and are read in place (outputs.ts); `pieces` is read there too
+ * (run-pieces.ts), but it must be in the answer: null is a run made before the choice existed, so a GeekAPI that does not send it at
+ * all is refused here, never read as an old run.
+ */
+export const agentRunSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  method: z.string().min(1),
+  sourceType: z.string().min(1),
+  ragProjectId: z.string().nullable(),
+  ragAngle: z.string().nullable(),
+  ragPageId: z.string().nullable(),
+  sourceMediaId: z.string().nullable(),
+  sourceText: z.string().nullable(),
+  sourceTitle: z.string().nullable(),
+  status: z.string().min(1),
+  currentStep: z.string().min(1),
+  contentBrief: z.unknown(),
+  editorialOutputs: z.unknown(),
+  videoOutputs: z.unknown(),
+  qaReport: z.unknown(),
+  pieces: z.record(z.string(), z.unknown()).nullable(),
+  derivedMediaIds: z.array(z.string()),
+  failureStep: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  workerLockId: z.string().nullable(),
+  lockedUntil: z.string().nullable(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  completedAt: z.string().nullable(),
+}) satisfies z.ZodType<AgentRun>;
+
+/** A draft as GeekAPI answers it, its link with it: a GeekAPI that does not send `linkUrl` is refused, never read as "no link". */
+export const draftSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  runId: z.string().nullable(),
+  method: z.string().min(1),
+  platform: z.string().min(1),
+  postType: z.string().min(1),
+  title: z.string().nullable(),
+  bodyText: z.string(),
+  mediaId: z.string().nullable(),
+  carouselSlides: z.unknown(),
+  hashtags: z.unknown(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  linkUrl: z.string().nullable(),
+}) satisfies z.ZodType<AgentRunDraft>;
+
+/**
  * GeekAPI's api/geek-content-creator routes: Content Creator's multi-agent runs, the drafts they write, the CTA library, RAG
  * projects and media. Each method is one call, resolving to what the route promises or throwing the ApiError that says why
  * not. The workspace is never sent: GeekAPI finds it from the token's subject.
@@ -33,25 +85,31 @@ export function runsApi(send: Send) {
   const base = "/api/geek-content-creator";
 
   return {
-    runs: async (limit = 200) => readAnswer<AgentRun[]>(await send(`${base}/agent-runs?limit=${limit}`)),
-    run: async (runId: string) => readAnswer<AgentRun>(await send(`${base}/agent-runs/${id(runId)}`)),
-    startRun: async (request: StartRequest) => readAnswer<AgentRun>(await send(`${base}/agent-runs`, json(request))),
+    runs: async (limit = 200) => readChecked(await send(`${base}/agent-runs?limit=${limit}`), z.array(agentRunSchema), "your runs"),
+    run: async (runId: string) => readChecked(await send(`${base}/agent-runs/${id(runId)}`), agentRunSchema, "the run"),
+    startRun: async (request: StartRequest) => readChecked(await send(`${base}/agent-runs`, json(request)), agentRunSchema, "the new run"),
     steps: async (runId: string, after: number | null) =>
       readAnswer<AgentRunStep[]>(
         await send(`${base}/agent-runs/${id(runId)}/steps?limit=200${after === null ? "" : `&after=${after}`}`),
       ),
     article: async (runId: string) => readAnswer<ArticleView>(await send(`${base}/agent-runs/${id(runId)}/article`)),
 
-    drafts: async (limit = 200) => readAnswer<AgentRunDraft[]>(await send(`${base}/drafts?limit=${limit}`)),
-    draft: async (draftId: string) => readAnswer<AgentRunDraft>(await send(`${base}/drafts/${id(draftId)}`)),
-    /** A post already scheduled from the draft keeps the copy it was scheduled with. */
+    drafts: async (limit = 200) => readChecked(await send(`${base}/drafts?limit=${limit}`), z.array(draftSchema), "your drafts"),
+    draft: async (draftId: string) => readChecked(await send(`${base}/drafts/${id(draftId)}`), draftSchema, "the draft"),
+    /** A post already scheduled from the draft keeps the copy it was scheduled with. A graphic's or an ad's words are refused. */
     editDraft: async (draftId: string, edit: DraftEdit) =>
-      readAnswer<AgentRunDraft>(await send(`${base}/drafts/${id(draftId)}`, json(edit, "PATCH"))),
+      readChecked(await send(`${base}/drafts/${id(draftId)}`, json(edit, "PATCH")), draftSchema, "the edited draft"),
     /** Refused (409) while a post from the draft is scheduled or being sent. */
     deleteDraft: async (draftId: string) => readAccepted(await send(`${base}/drafts/${id(draftId)}`, { method: "DELETE" })),
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (draftId: string) => {
       const response = await send(`${base}/drafts/${id(draftId)}/carousel.pdf`);
+      if (!response.ok) await readAnswer(response);
+      return response;
+    },
+    /** A graphic draft's JPEG (one size of one graphic, for a social place or an ad) as the media server holds it. A refusal throws. */
+    graphicJpeg: async (draftId: string) => {
+      const response = await send(`${base}/drafts/${id(draftId)}/graphic.jpg`);
       if (!response.ok) await readAnswer(response);
       return response;
     },

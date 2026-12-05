@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { deleteDraft } from "@/app/(app)/planner/actions";
@@ -7,6 +8,7 @@ import { PostLine, ScheduleDraft, type Scheduling } from "@/app/(app)/planner/Sc
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, buttonClass, counted } from "@/components/ui";
+import { copiedOut } from "@/lib/accounts";
 import { errorText } from "@/lib/errors";
 import { hashtagsSchema, readStored, slidesSchema } from "@/lib/geekapi/runs/outputs";
 import type { Post } from "@/lib/geekapi/publishing/types";
@@ -16,13 +18,28 @@ import { UNDER_WAY_POST_STATUSES, platformWords, postTypeWords } from "@/lib/wor
 const EXCERPT = 360;
 
 /** The words a draft or a post holds: a draft's are the run's, a post's are the copy made when it was scheduled. */
-type Words = Pick<AgentRunDraft, "postType" | "platform" | "title" | "bodyText" | "carouselSlides" | "hashtags">;
+type Words = Pick<AgentRunDraft, "postType" | "platform" | "title" | "bodyText" | "carouselSlides" | "hashtags" | "linkUrl">;
+
+/** Whether a draft of this kind carries a link (a text post, a graphic, an ad): the others never have one. */
+const carriesLink = (postType: string) => postType === "authority_post" || postType === "graphic";
+
+/**
+ * The text a draft copies out as: its words, then its link where its place takes one (Instagram links no caption; an ad's link is the
+ * CTA it points to), then a LinkedIn post's tags.
+ */
+export function copyText(words: Words, hashtags: string[] | null): string {
+  const link = !carriesLink(words.postType) || !words.linkUrl || words.platform === "instagram" ? "" : copiedOut(words.platform) ? `\nLink: ${words.linkUrl}` : `\n\n${words.linkUrl}`;
+  const tags = hashtags && hashtags.length > 0 ? `\n\n${hashtags.map((tag) => `#${tag}`).join(" ")}` : "";
+  return `${words.bodyText}${link}${tags}`;
+}
 
 /**
  * One draft on the planner, with the posts scheduled from it. An article and a script are copied out, never published from
  * here (LinkedIn has no API for writing an article, and a script is recorded first). A carousel downloads as its PDF. A
- * Short shows its title and its caption, which copies out; its clip is on the media server and goes out with it. A LinkedIn
- * post, a carousel and a Short are scheduled through a connected account, and may be scheduled through several.
+ * Short shows its title and its caption, which copies out; its clip is on the media server and goes out with it. A graphic shows its
+ * picture and its caption; on Meta ads or Google ads it is the ad, one draft per size, whose file downloads and whose words copy out,
+ * and it is never scheduled. A text post, a carousel, a social graphic and a Short are scheduled through a connected account, and may
+ * be scheduled through several. A text post and a graphic show the link code set on them.
  */
 export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; posts: Post[]; scheduling: Scheduling }) {
   const toast = useToast();
@@ -32,6 +49,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
   const [copying, setCopying] = useState(false);
   const underWay = posts.some((post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status));
   const hashtags = draft.postType === "authority_post" ? readStored(hashtagsSchema, draft.hashtags, "Its hashtags") : null;
+  const graphicAddress = draft.postType === "graphic" ? `/api/drafts/${encodeURIComponent(draft.id)}/graphic.jpg` : null;
 
   async function copy() {
     setCopying(true);
@@ -51,8 +69,8 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
         ]);
         toast.success("The article is copied with its headings and links. Paste it into your editor.");
       } else {
-        const tags = hashtags?.ok && hashtags.value ? `\n\n${hashtags.value.map((tag) => `#${tag}`).join(" ")}` : "";
-        await navigator.clipboard.writeText(`${draft.bodyText}${tags}`);
+        if (hashtags && !hashtags.ok) throw new Error(hashtags.error);
+        await navigator.clipboard.writeText(copyText(draft, hashtags?.ok ? hashtags.value : null));
         toast.success("Copied.");
       }
     } catch (err) {
@@ -72,7 +90,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
 
   return (
     <article id={`draft-${draft.id}`} className="scroll-mt-20 space-y-3 border border-line bg-white p-4 target:border-2 target:border-orange">
-      <WordsShown words={draft} />
+      <WordsShown words={draft} graphicAddress={graphicAddress} />
 
       {posts.length > 0 ? (
         <section className="space-y-2 rounded-md bg-muted p-3">
@@ -102,9 +120,16 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
               Download PDF
             </a>
           ) : (
-            <button type="button" onClick={() => void copy()} disabled={copying} className={buttonClass.secondary}>
-              {copying ? "Copying…" : "Copy"}
-            </button>
+            <>
+              {graphicAddress ? (
+                <a href={graphicAddress} className={buttonClass.secondary} download>
+                  Download the graphic
+                </a>
+              ) : null}
+              <button type="button" onClick={() => void copy()} disabled={copying} className={buttonClass.secondary}>
+                {copying ? "Copying…" : copiedOut(draft.platform) ? "Copy the words" : "Copy"}
+              </button>
+            </>
           )}
           {underWay ? null : confirming ? (
             <>
@@ -130,7 +155,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
 export function OrphanPost({ post, scheduling }: { post: Post; scheduling: Scheduling }) {
   return (
     <article className="space-y-3 border border-line bg-white p-4">
-      <WordsShown words={post} />
+      <WordsShown words={post} graphicAddress={null} />
       <ul>
         <PostLine post={post} scheduling={scheduling} />
       </ul>
@@ -138,18 +163,50 @@ export function OrphanPost({ post, scheduling }: { post: Post; scheduling: Sched
   );
 }
 
-function WordsShown({ words }: { words: Words }) {
+/** Where a text post's or a graphic's link stands: the address, or why there is none on its place. */
+function LinkShown({ words }: { words: Words }) {
+  if (!carriesLink(words.postType)) return null;
+  if (words.platform === "instagram") return <p className="text-xs text-soft">Instagram links no caption: its link is the one in your bio.</p>;
+  if (!words.linkUrl) return <p className="text-xs text-soft">No link: its run set none on it.</p>;
+  return (
+    <p className="text-sm">
+      <span className="text-soft">{copiedOut(words.platform) ? "Points to: " : "Link: "}</span>
+      <a href={words.linkUrl} target="_blank" rel="noopener noreferrer" className="break-all text-brand-ocean-blue underline">
+        {words.linkUrl}
+      </a>
+    </p>
+  );
+}
+
+/**
+ * The words a draft or post holds, as it goes out: its kind and place, its title, its picture when it is a graphic (`graphicAddress`,
+ * the draft's own file; a post whose draft is not listed shows none), its words (an ad's laid out to copy), a LinkedIn post's tags, and
+ * its link.
+ */
+function WordsShown({ words, graphicAddress }: { words: Words; graphicAddress: string | null }) {
   const hashtags = words.postType === "authority_post" ? readStored(hashtagsSchema, words.hashtags, "Its hashtags") : null;
   const slides = words.postType === "carousel_pdf" ? readStored(slidesSchema, words.carouselSlides, "Its slides") : null;
-  const long = words.bodyText.length > EXCERPT;
+  const ad = copiedOut(words.platform) !== null;
+  const long = !ad && words.bodyText.length > EXCERPT;
 
   return (
     <>
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-brand-maastricht-blue">{postTypeWords(words.postType)}</h3>
         <Badge tone="neutral">{platformWords(words.platform)}</Badge>
+        {ad ? <span className="text-xs font-semibold text-soft">The ad, copied out</span> : null}
       </header>
       {words.title ? <p className="text-sm font-semibold">{words.title}</p> : null}
+      {graphicAddress ? (
+        <Image
+          src={graphicAddress}
+          alt={`${ad ? "The ad's file" : "The graphic"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
+          width={1080}
+          height={1080}
+          unoptimized
+          className="h-auto w-full border border-line"
+        />
+      ) : null}
 
       {slides ? (
         slides.ok ? (
@@ -157,6 +214,8 @@ function WordsShown({ words }: { words: Words }) {
         ) : (
           <p className="text-sm text-red-700">{slides.error}</p>
         )
+      ) : ad ? (
+        <p className="whitespace-pre-wrap rounded-[3px] border border-line bg-ground px-3 py-2 text-sm">{words.bodyText}</p>
       ) : long ? (
         <details className="text-sm">
           <summary className="cursor-pointer whitespace-pre-wrap">{words.bodyText.slice(0, EXCERPT)}…</summary>
@@ -179,6 +238,7 @@ function WordsShown({ words }: { words: Words }) {
           <p className="text-sm text-red-700">{hashtags.error}</p>
         )
       ) : null}
+      <LinkShown words={words} />
     </>
   );
 }

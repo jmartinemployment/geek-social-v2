@@ -38,7 +38,7 @@ export const stepWords = lookup(
     parallel_generation: "Writing the pieces",
     vps_ffmpeg_slicing: "Cutting the clips",
     channel_qa_agent: "Checking the pieces",
-    planner_insertion: "Making the carousel PDF and adding the drafts",
+    planner_insertion: "Drawing the graphics and the carousel PDFs, and adding the drafts",
     done: "Done",
   },
   "step",
@@ -50,6 +50,9 @@ export const agentWords = lookup(
     rag_brief_agent: "Brief from the RAG library",
     source_brief_agent: "Brief from the source",
     article_agent: "Article",
+    text_post_agent: "Text posts",
+    graphic_agent: "Graphics",
+    // A run written before Stage 2 logged its one LinkedIn post under this name; its log still reads it.
     linkedin_post_agent: "LinkedIn post",
     carousel_agent: "Carousel",
     script_agent: "Script",
@@ -98,22 +101,64 @@ export const NOT_SENT_REASON = "Not sent: demo account. Nothing was published.";
 export const postTypeWords = lookup(
   {
     article: "Article",
-    authority_post: "LinkedIn post",
+    authority_post: "Text post",
     carousel_pdf: "LinkedIn carousel",
     short_video: "Short",
     short_script: "Video script",
+    graphic: "Graphic",
   },
   "post type",
 );
 
+/** The place a draft is written for. Meta ads and Google ads are drafts only: an ad is copied out, never posted. */
 export const platformWords = lookup(
   {
     linkedin: "LinkedIn",
     youtube: "YouTube",
     facebook: "Facebook",
     instagram: "Instagram",
+    meta_ads: "Meta ads",
+    google_ads: "Google ads",
   },
   "platform",
+);
+
+/** The short pieces a run is asked to make (GeekAPI's AgentRunPieceKinds), as the run screen's Content type names them. */
+export const kindWords = lookup(
+  {
+    text_post: "Text post",
+    graphic: "Graphic",
+    carousel: "Carousel",
+    video_script: "Video script",
+    short_video: "Short video",
+  },
+  "kind",
+);
+
+/** Where a run's pieces go (GeekAPI's AgentRunPlaces), as the run screen's Where it goes names them. */
+export const placeWords = lookup(
+  {
+    linkedin: "LinkedIn Page",
+    facebook: "Facebook Page",
+    instagram: "Instagram",
+    youtube: "YouTube",
+    meta_ads: "Meta ads",
+    google_ads: "Google ads",
+  },
+  "place",
+);
+
+/** The shape that breaks into a graphic to catch the eye (SocialGraphicRenderer.Violators), which graphics take in turn. */
+export const violatorWords = lookup(
+  {
+    starburst: "Starburst",
+    ribbon: "Ribbon",
+    badge: "Badge",
+    "speech-bubble": "Speech bubble",
+    arrow: "Arrow",
+    "check-mark": "Check mark",
+  },
+  "violator",
 );
 
 /** The kinds of account GeekAPI connects (SocialAccountPlatforms). */

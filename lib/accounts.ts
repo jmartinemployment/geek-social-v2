@@ -34,23 +34,23 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
   linkedin_organization: {
     button: "Connect a LinkedIn Page",
     host: "LinkedIn",
-    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Posts and carousels go out as the Page.",
+    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Text posts, graphics and carousels go out as the Page.",
   },
   linkedin_member: {
     button: "Connect your LinkedIn profile",
     host: "LinkedIn",
-    explains: "Sends you to LinkedIn to sign in, then back here. Posts and carousels go out as you.",
+    explains: "Sends you to LinkedIn to sign in, then back here. Text posts, graphics and carousels go out as you.",
   },
   facebook: {
     button: "Connect a Facebook Page",
     host: "Facebook",
-    explains: "Sends you to Facebook to sign in, then back here. Shorts go out to the Page as Reels.",
+    explains: "Sends you to Facebook to sign in, then back here. Text posts and graphics go out to the Page, and Shorts as Reels.",
   },
   instagram: {
     button: "Connect an Instagram account",
     host: "Facebook",
     explains:
-      "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Shorts go out as Reels.",
+      "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Graphics go out as posts, and Shorts as Reels.",
   },
   youtube: {
     button: "Connect a YouTube channel",
@@ -59,10 +59,25 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
   },
 };
 
-/** The kinds of post GeekAPI publishes. An article and a video script are copied out instead. */
-export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "short_video"] as const;
+/** The kinds of post GeekAPI publishes (PostTypes.Publishable). An article and a video script are copied out instead. */
+export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "short_video", "graphic"] as const;
 
 export const isPublishable = (postType: string) => (PUBLISHABLE_POST_TYPES as readonly string[]).includes(postType);
+
+/**
+ * Why a draft for this place is never scheduled, in GeekAPI's own words (PostPlatforms.CopiedOut), or null when it may be. A graphic on
+ * Meta ads or Google ads is the ad: its words and its files are copied into the ad manager by hand, so no post is ever one.
+ */
+export function copiedOut(platform: string): string | null {
+  switch (platform) {
+    case "meta_ads":
+      return "An ad for Meta is not posted: copy its words and its files into Meta Ads Manager.";
+    case "google_ads":
+      return "An ad for Google is not posted: copy its words and its files into Google Ads.";
+    default:
+      return null;
+  }
+}
 
 /** Meta prepares a Reel half an hour before its time, so a Reel is scheduled at least that far ahead (GeekAPI's ReelLead). */
 export const REEL_LEAD_MINUTES = 30;

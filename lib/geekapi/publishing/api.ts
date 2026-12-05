@@ -28,6 +28,33 @@ const socialAccountSchema = z.object({
   demo: z.boolean(),
 }) satisfies z.ZodType<SocialAccount>;
 
+/** A post as GeekAPI answers it, its link with it: a GeekAPI that does not send `linkUrl` is refused, never read as "no link". */
+const postSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  draftId: z.string().nullable(),
+  platform: z.string().min(1),
+  postType: z.string().min(1),
+  title: z.string().nullable(),
+  bodyText: z.string(),
+  mediaId: z.string().nullable(),
+  carouselSlides: z.unknown(),
+  hashtags: z.unknown(),
+  status: z.string().min(1),
+  scheduledFor: z.string().min(1),
+  publishedAt: z.string().nullable(),
+  errorMessage: z.string().nullable(),
+  createdAt: z.string().min(1),
+  updatedAt: z.string().min(1),
+  accountId: z.string().nullable(),
+  platformPostId: z.string().nullable(),
+  preparedAt: z.string().nullable(),
+  youTubePrivacy: z.string().nullable(),
+  youTubeMadeForKids: z.boolean().nullable(),
+  youTubeAlteredContent: z.boolean().nullable(),
+  linkUrl: z.string().nullable(),
+}) satisfies z.ZodType<Post>;
+
 const accountsViewSchema = z.object({
   accounts: z.array(socialAccountSchema),
   platforms: z.array(z.object({ platform: z.string().min(1), configured: z.boolean(), problem: z.string().nullable() })),
@@ -49,14 +76,14 @@ export function publishingApi(send: Send) {
   const accounts = "/api/publishing/accounts";
 
   return {
-    posts: async (limit = 200) => readAnswer<Post[]>(await send(`${posts}?limit=${limit}`)),
+    posts: async (limit = 200) => readChecked(await send(`${posts}?limit=${limit}`), z.array(postSchema), "your posts"),
     /**
      * Copies a draft into a post, sent through the account at its time. GeekAPI checks every rule (the account's network, a
      * time ahead, a Reel half an hour ahead, YouTube's answers, one post under way per draft and account).
      */
-    schedule: async (request: ScheduleRequest) => readAnswer<Post>(await send(posts, json(request))),
+    schedule: async (request: ScheduleRequest) => readChecked(await send(posts, json(request)), postSchema, "the scheduled post"),
     /** Deletes a scheduled post (unscheduling it) or a failed one; the draft stays. Refused (409) for one being sent or sent. */
-    deletePost: async (postId: string) => readAnswer<Post>(await send(`${posts}/${id(postId)}`, { method: "DELETE" })),
+    deletePost: async (postId: string) => readChecked(await send(`${posts}/${id(postId)}`, { method: "DELETE" }), postSchema, "the removed post"),
 
     accounts: async () => readChecked(await send(accounts), accountsViewSchema, "your accounts"),
     /**

@@ -6,7 +6,7 @@ import { deletePost, schedulePost } from "@/app/(app)/planner/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
-import { accessEndsAt, instantOf, isPublishable, isReel, isYouTubeShort, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
+import { accessEndsAt, copiedOut, instantOf, isPublishable, isReel, isYouTubeShort, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import type { Post, ScheduleRequest, SocialAccount, YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import { NOT_SENT_REASON, UNDER_WAY_POST_STATUSES, accountPlatformWords, platformWords, postStatusWords } from "@/lib/words";
@@ -106,10 +106,12 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
 /**
  * Scheduling a draft: the button that opens the form, or why it cannot be scheduled now. A draft may be scheduled through
  * several accounts, and again after a post of it failed or was unscheduled. An article and a script are never published
- * from here.
+ * from here, and an ad is never posted: it says so in GeekAPI's words, which GeekAPI refuses scheduling one with.
  */
 export function ScheduleDraft({ draft, posts, scheduling }: { draft: AgentRunDraft; posts: Post[]; scheduling: Scheduling }) {
   const [open, setOpen] = useState(false);
+  const notPosted = copiedOut(draft.platform);
+  if (notPosted) return <p className="text-sm text-soft">{notPosted}</p>;
   if (!isPublishable(draft.postType)) return null;
   if (!scheduling.ok) return <p className="text-xs text-muted-foreground">{scheduling.reason}</p>;
   if (open) return <ScheduleForm draft={draft} posts={posts} accounts={scheduling.accounts} onDone={() => setOpen(false)} />;

@@ -5,7 +5,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { RunStatus } from "@/components/run-status";
 import { Time } from "@/components/Time";
 import { ButtonLink, Notice, PageFrame, Panel, ReadFailed, Skeleton, tableClass } from "@/components/ui";
-import { startWords } from "@/components/run/RunColumns";
+import { startWords } from "@/lib/run-pieces";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { runName } from "@/lib/geekapi/runs/names";
 

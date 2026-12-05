@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { RunLive } from "@/components/run/RunLive";
-import { BriefColumn, OutColumn, PiecesColumn, ProjectColumn, type RunScreen } from "@/components/run/RunColumns";
-import { articleOf, readRunOutputs } from "@/components/run/RunOutputs";
-import { PageFrame, ReadFailed, Skeleton, Workspace } from "@/components/ui";
-import type { Read } from "@/lib/geekapi/runs/outputs";
-import { runName } from "@/lib/geekapi/runs/names";
-import type { RagPage } from "@/lib/geekapi/runs/types";
+import { RunScreen } from "@/components/run/RunScreen";
+import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
+import { kindsOf, runPiecesOf, writesArticle } from "@/lib/run-pieces";
 
 export const metadata: Metadata = { title: "Run" };
+
+/** GeekAPI's largest page of drafts: the newest 200, among which a finished run's graphics are found. */
+const DRAFTS_PAGE = 200;
 
 export default function Run({ params, searchParams }: PageProps<"/runs/[id]">) {
   return (
@@ -19,6 +18,11 @@ export default function Run({ params, searchParams }: PageProps<"/runs/[id]">) {
   );
 }
 
+/**
+ * Reads what the run screen shows of a run: the run and its log; for a project run, the project's brief and its published pages (the
+ * page it starts from or links to); its article when it writes one; the drafts once a run with graphics is complete, for the files
+ * they were drawn into; and the CTA library when its ads name a CTA.
+ */
 async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]">["params"]; searchParams: PageProps<"/runs/[id]">["searchParams"] }) {
   const { id } = await params;
   const query = await searchParams;
@@ -41,46 +45,31 @@ async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]
   }
   const run = read.value;
   const projectId = run.sourceType === "rag_project" ? run.ragProjectId : null;
-  const pageId = run.ragPageId;
+  const pieces = runPiecesOf(run);
+  const graphics = pieces.ok && kindsOf(pieces.value).includes("graphic");
+  const ctaId = pieces.ok ? pieces.value.ctaId : null;
 
-  const [project, pages, article] = await Promise.all([
+  const [project, pages, article, drafts, ctas] = await Promise.all([
     projectId ? outcome(() => renderApi.ragProject(projectId)) : Promise.resolve(null),
-    projectId && pageId ? outcome(() => renderApi.ragPages(projectId)) : Promise.resolve(null),
-    // A run from a published page writes no article; any other may have one once its pieces are written.
-    pageId ? Promise.resolve(null) : outcome(() => renderApi.article(id)),
+    projectId ? outcome(() => renderApi.ragPages(projectId)) : Promise.resolve(null),
+    writesArticle(run) ? outcome(() => renderApi.article(id)) : Promise.resolve(null),
+    run.status === "completed" && graphics ? outcome(() => renderApi.drafts(DRAFTS_PAGE)) : Promise.resolve(null),
+    ctaId ? outcome(() => renderApi.ctas()) : Promise.resolve(null),
   ]);
 
-  let startPage: Read<RagPage> | null = null;
-  if (pages) {
-    if (!pages.ok) startPage = { ok: false, error: `The page this run started from could not be read: ${pages.error.message}` };
-    else {
-      const found = pages.value.find((page) => page.id === pageId);
-      startPage = found
-        ? { ok: true, value: found }
-        : { ok: false, error: "The page this run started from is no longer one of the project's long-form pages in Content Creator." };
-    }
-  }
-
-  const screen: RunScreen = {
-    run,
-    project,
-    startPage,
-    outputs: readRunOutputs(run),
-    article: articleOf(article),
-    steps,
-    picked: typeof query.piece === "string" ? query.piece : null,
-  };
-
+  const n = typeof query.n === "string" && /^\d{1,3}$/.test(query.n) ? Number(query.n) : null;
   return (
-    <Workspace>
-      <h1 className="sr-only">{runName(run)}</h1>
-      <RunLive runId={run.id} status={run.status} currentStep={run.currentStep} />
-      <div className="flex flex-col lg:flex-row">
-        <ProjectColumn screen={screen} />
-        <BriefColumn screen={screen} />
-        <PiecesColumn screen={screen} />
-        <OutColumn screen={screen} />
-      </div>
-    </Workspace>
+    <RunScreen
+      mode="run"
+      run={run}
+      project={project}
+      pages={pages}
+      article={article}
+      steps={steps}
+      drafts={drafts}
+      ctas={ctas}
+      piece={typeof query.piece === "string" ? query.piece : null}
+      n={n}
+    />
   );
 }

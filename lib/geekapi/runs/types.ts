@@ -23,6 +23,11 @@ export interface AgentRun {
   editorialOutputs: unknown;
   videoOutputs: unknown;
   qaReport: unknown;
+  /**
+   * What the run was asked to make and where it goes ({counts, places, linkPageId, ctaId}), read through `run-pieces.ts`. Null for a
+   * run started before the choice existed, which made what its source fixed.
+   */
+  pieces: unknown;
   derivedMediaIds: string[];
   failureStep: string | null;
   errorMessage: string | null;
@@ -82,8 +87,9 @@ export interface CarouselSlide {
 
 
 /**
- * A piece a run wrote, kept by Content Creator: a LinkedIn post, a carousel, a Short, an article or a script. Scheduling
- * copies it into a post (Publishing's), so an edit here never reaches a post already scheduled.
+ * A piece a run wrote for one place, kept by Content Creator: a text post, a graphic (on an ad place, the ad, one draft per size), a
+ * carousel, a Short, an article or a script. Scheduling copies it into a post (Publishing's), so an edit here never reaches a post
+ * already scheduled.
  */
 export interface AgentRunDraft {
   id: string;
@@ -100,6 +106,11 @@ export interface AgentRunDraft {
   hashtags: unknown;
   createdAt: string;
   updatedAt: string;
+  /**
+   * The one link code set on it when the run wrote it, kept apart from its words: the page a text post or a social graphic points to,
+   * or the CTA an ad points to. Null when it has none. No edit changes it.
+   */
+  linkUrl: string | null;
 }
 
 /** PATCH api/geek-content-creator/drafts/{id}. */
@@ -173,11 +184,24 @@ export interface ArticleView {
   cta: ChosenCta | null;
 }
 
+/**
+ * What a new run makes and where it goes: each short kind ticked with its count, the places ticked, the published page the short
+ * pieces link to (a project run that does not start from a page), and the CTA the ads point to (only when graphics go to an ad place).
+ */
+export interface PiecesRequest {
+  counts: Record<string, number>;
+  places: string[];
+  linkPageId: string | null;
+  ctaId: string | null;
+}
+
 /** POST api/geek-content-creator/agent-runs. */
-export type StartRequest =
-  | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string | null; ragPageId: string | null }
-  | { sourceType: "text"; sourceTitle: string | null; sourceText: string }
-  | { sourceType: "video"; sourceMediaId: string; sourceTitle: string | null };
+export type StartRequest = PiecesRequest &
+  (
+    | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string | null; ragPageId: string | null }
+    | { sourceType: "text"; sourceTitle: string | null; sourceText: string }
+    | { sourceType: "video"; sourceMediaId: string; sourceTitle: string | null }
+  );
 
 /** One of the workspace's files on the media server: an upload (source) or a clip cut from one (derived). */
 export interface MediaItem {

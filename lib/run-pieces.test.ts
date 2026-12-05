@@ -1,30 +1,70 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { makesSentence, pieceState, piecesFor } from "@/lib/run-pieces";
+import { fixedPieces, kindsOf, linkState, makesSentence, pieceState, placesOf, runPiecesOf, startWords, summarySentence, type RunPieces } from "@/lib/run-pieces";
 
-const keys = (sourceType: string, startsFromPage: boolean) => piecesFor(sourceType, startsFromPage)?.map((piece) => piece.key) ?? null;
+const asked = (pieces: unknown, sourceType = "rag_project") => runPiecesOf({ pieces, sourceType });
 
-test("a run writes an article unless it starts from a page, a post and a carousel always, and a script or a video's Shorts", () => {
-  assert.deepEqual(keys("rag_project", false), ["article", "post", "carousel", "script"]);
-  assert.deepEqual(keys("rag_project", true), ["post", "carousel", "script"]);
-  assert.deepEqual(keys("text", false), ["article", "post", "carousel", "script"]);
-  assert.deepEqual(keys("video", false), ["article", "post", "carousel", "shorts"]);
+test("a run started before it was asked reads as what its source fixed: a post, a carousel, and a script or a video's Shorts", () => {
+  const text = asked(null, "text");
+  assert.ok(text.ok);
+  assert.deepEqual(text.value.counts, { text_post: 1, carousel: 1, video_script: 1 });
+  assert.deepEqual(text.value.places, ["linkedin"]);
+  assert.equal(text.value.fixedBySource, true);
+
+  const video = asked(null, "video");
+  assert.ok(video.ok);
+  assert.deepEqual(kindsOf(video.value), ["text_post", "carousel", "short_video"]);
+  assert.deepEqual(video.value.places, ["linkedin", "youtube"]);
 });
 
-test("a source this app does not know makes nothing it can name, and the sentence says so", () => {
-  assert.equal(piecesFor("podcast", false), null);
-  assert.equal(makesSentence("podcast", false), 'This app does not know what a run from "podcast" makes.');
+test("a run's pieces are read as GeekAPI answers them, and a shape this app does not know is said, not guessed", () => {
+  const read = asked({ counts: { text_post: 6, graphic: 4, carousel: 2 }, places: ["linkedin", "facebook", "instagram", "meta_ads"], linkPageId: "page-1", ctaId: "cta-1" });
+  assert.ok(read.ok);
+  assert.deepEqual(kindsOf(read.value), ["text_post", "graphic", "carousel"]);
+  assert.deepEqual(placesOf(read.value, "graphic"), ["linkedin", "facebook", "instagram", "meta_ads"]);
+  assert.deepEqual(placesOf(read.value, "text_post"), ["linkedin", "facebook"]);
+  assert.deepEqual(placesOf(read.value, "carousel"), ["linkedin"]);
+
+  const email = asked({ counts: { email: 1 }, places: [], linkPageId: null, ctaId: null });
+  assert.equal(email.ok, false);
+  assert.match(email.ok ? "" : email.error, /^What the run was asked to make could not be read/);
+
+  const unknownSource = runPiecesOf({ pieces: null, sourceType: "podcast" });
+  assert.deepEqual(unknownSource, { ok: false, error: 'This app does not know what a run from "podcast" makes.' });
 });
 
-test("the sentence names each piece and what it is written from", () => {
+const pieces = (change: Partial<RunPieces>): RunPieces => ({ counts: {}, places: [], linkPageId: null, ctaId: null, fixedBySource: false, ...change });
+
+test("the sentences say what the run makes, from what, and that its graphics are also its ads", () => {
+  const made = pieces({ counts: { text_post: 6, graphic: 4, carousel: 2 }, places: ["linkedin", "facebook", "meta_ads", "google_ads"] });
+  assert.equal(summarySentence(made), "This run makes 6 text posts, 4 graphics and 2 carousels. The 4 graphics are also the Meta ads and Google ads.");
   assert.equal(
-    makesSentence("rag_project", true),
-    "The run writes a LinkedIn post, a LinkedIn carousel and a video script to record from the page, which is the long-form piece the short pieces link to, and checks every quote and figure before they reach your planner.",
+    makesSentence({ sourceType: "rag_project", ragPageId: null }, made),
+    "The run writes an article, 6 text posts, 4 graphics and 2 carousels from the brief and the project's research, fits each piece to every place it goes, and checks every quote and figure before they reach your planner.",
   );
   assert.equal(
-    makesSentence("video", false),
-    "The run writes an article, a LinkedIn post, a LinkedIn carousel and Shorts from what is said in the video, cuts each Short from it, and checks every quote and figure before they reach your planner.",
+    makesSentence({ sourceType: "video", ragPageId: null }, fixedPieces("video")),
+    "The run writes an article, 1 text post, 1 carousel and 3 to 5 Short videos from what is said in the video, fits each piece to every place it goes, and checks every quote and figure before they reach your planner.",
   );
+  assert.equal(summarySentence(pieces({ counts: { graphic: 1 }, places: ["google_ads"] })), "This run makes 1 graphic. The graphic is also the Google ads.");
+});
+
+test("how a run started is said in the words New run offers", () => {
+  assert.equal(startWords({ sourceType: "rag_project", ragPageId: "page-1" }), "A page");
+  assert.equal(startWords({ sourceType: "rag_project", ragPageId: null }), "The brief");
+  assert.equal(startWords({ sourceType: "video", ragPageId: null }), "A video");
+});
+
+test("a link is the address the brief kept, or says why there is none, and a page run without one is a fault", () => {
+  const asked = pieces({ counts: { text_post: 1 }, places: ["linkedin"] });
+  const brief = { sourceType: "rag_project", ragPageId: null };
+  assert.deepEqual(linkState(brief, asked, "https://juniperledger.example/blog/close", 2), { kind: "link", address: "https://juniperledger.example/blog/close" });
+  assert.deepEqual(linkState(brief, asked, null, 0), { kind: "none", reason: "No link: this project has no published page." });
+  assert.deepEqual(linkState(brief, asked, null, 3), { kind: "none", reason: "No link: no published page was picked for the short pieces to link to." });
+  assert.equal(linkState({ sourceType: "text", ragPageId: null }, asked, null, null).kind, "none");
+  assert.equal(linkState({ sourceType: "rag_project", ragPageId: "page-1" }, asked, null, 2).kind, "fault");
+  assert.equal(linkState(brief, { ...asked, linkPageId: "page-1" }, null, 2).kind, "fault");
+  assert.deepEqual(linkState(brief, fixedPieces("rag_project"), undefined, 2), { kind: "none", reason: "No link: this run was made before pieces carried their link." });
 });
 
 test("a stored piece is written; a missing one waits, is being written, or was not written once the run ended", () => {

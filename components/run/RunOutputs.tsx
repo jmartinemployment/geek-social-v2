@@ -8,14 +8,20 @@ import {
   videoSchema,
   type Read,
   type StoredBrief,
+  type StoredCarousel,
   type StoredEditorial,
+  type StoredGraphic,
   type StoredQaReport,
+  type StoredScript,
+  type StoredShort,
+  type StoredTextPost,
   type StoredVideo,
   type Violation,
 } from "@/lib/geekapi/runs/outputs";
 import type { AgentRun, ArticleView } from "@/lib/geekapi/runs/types";
 import { clockWords } from "@/lib/clock";
-import { agentWords } from "@/lib/words";
+import { AD_PLACES, SOCIAL_GRAPHIC_PLACES, type Place } from "@/lib/run-pieces";
+import { agentWords, placeWords, violatorWords } from "@/lib/words";
 
 /**
  * What a run has produced, read from what it stored, and each piece's body as the run screen shows it. A stored output that cannot
@@ -153,10 +159,7 @@ export function ArticleBody({ view }: { view: ArticleView }) {
   );
 }
 
-type Post = NonNullable<StoredEditorial["post"]>;
-type Carousel = NonNullable<StoredEditorial["carousel"]>;
-type Script = NonNullable<StoredVideo["script"]>;
-type Shorts = NonNullable<StoredVideo["shorts"]>;
+type LinkedInVersion = NonNullable<StoredTextPost["linkedin"]>;
 type Segment = NonNullable<StoredBrief["transcript"]>["segments"][number];
 
 export function Hashtags({ tags }: { tags: string[] }) {
@@ -171,7 +174,7 @@ export function Hashtags({ tags }: { tags: string[] }) {
   );
 }
 
-export function PostBody({ post }: { post: Post }) {
+export function PostBody({ post }: { post: LinkedInVersion }) {
   return (
     <div className="space-y-2">
       <p className={`whitespace-pre-wrap text-sm ${box}`}>{post.text}</p>
@@ -181,7 +184,103 @@ export function PostBody({ post }: { post: Post }) {
   );
 }
 
-export function CarouselBody({ carousel }: { carousel: Carousel }) {
+/** One text post: its version for each place it goes, LinkedIn's with its tags kept apart, Facebook's plain. */
+export function TextPostBody({ post }: { post: StoredTextPost }) {
+  return (
+    <div className="space-y-3">
+      {post.linkedin ? (
+        <section aria-label="LinkedIn version">
+          <h4 className={sub}>{placeWords("linkedin")}</h4>
+          <PostBody post={post.linkedin} />
+        </section>
+      ) : null}
+      {post.facebook ? (
+        <section aria-label="Facebook version">
+          <h4 className={sub}>{placeWords("facebook")}</h4>
+          <p className={`whitespace-pre-wrap text-sm ${box}`}>{post.facebook.text}</p>
+          <p className="mt-2 font-mono text-xs text-soft">{post.facebook.text.length} characters, no tags</p>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function Words({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className={sub}>{label}</dt>
+      <dd className={`mt-1 whitespace-pre-wrap ${box}`}>{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * One graphic's words, read-only: what is drawn on it (the headline with its orange words, the line under it, its violator and the
+ * violator's words), the prompt its picture was made from, and its caption on each social place and its ad words on each ad place it
+ * goes. Its words are not edited: the files are drawn from them.
+ */
+export function GraphicBody({ graphic, places }: { graphic: StoredGraphic; places: readonly Place[] }) {
+  const social = SOCIAL_GRAPHIC_PLACES.filter((place) => places.includes(place));
+  const ads = AD_PLACES.filter((place) => places.includes(place));
+  return (
+    <dl className="grid gap-3 text-sm">
+      <div className="grid grid-cols-2 gap-3">
+        <Words label="Headline">{graphic.headline}</Words>
+        <Words label="Orange words">{graphic.orangeWords}</Words>
+      </div>
+      <Words label="Line under it">{graphic.line}</Words>
+      <div className="grid grid-cols-2 gap-3">
+        <Words label="Violator">{graphic.violator ? violatorWords(graphic.violator) : "None chosen"}</Words>
+        <Words label="Words on it">
+          {graphic.violatorWords ?? <span className="text-soft">None{graphic.violator === "check-mark" ? ": a check mark carries no words" : ""}</span>}
+        </Words>
+      </div>
+      <Words label="Picture">{graphic.picturePrompt}</Words>
+      <p className="-mt-2 text-xs text-soft">Made by the Image Generator from this prompt, with the Robot as its reference.</p>
+      {social.map((place) => {
+        const caption = graphic.captions?.[place] ?? null;
+        return (
+          <Words key={place} label={`Caption on ${placeWords(place)}`}>
+            {caption ?? <span className="text-status-bad">No caption was written for {placeWords(place)}.</span>}
+          </Words>
+        );
+      })}
+      {ads.map((place) => {
+        if (place === "meta_ads") {
+          const meta = graphic.ads?.meta_ads ?? null;
+          return (
+            <Words key={place} label="Meta ads words">
+              {meta ? (
+                <>
+                  Primary text: {meta.primaryText}
+                  {"\n"}Headline: {meta.headline}
+                </>
+              ) : (
+                <span className="text-status-bad">No words were written for the Meta ad.</span>
+              )}
+            </Words>
+          );
+        }
+        const google = graphic.ads?.google_ads ?? null;
+        return (
+          <Words key={place} label="Google ads words">
+            {google ? (
+              <>
+                Headline: {google.headline}
+                {"\n"}Long headline: {google.longHeadline}
+                {"\n"}Description: {google.description}
+              </>
+            ) : (
+              <span className="text-status-bad">No words were written for the Google ad.</span>
+            )}
+          </Words>
+        );
+      })}
+    </dl>
+  );
+}
+
+export function CarouselBody({ carousel }: { carousel: StoredCarousel }) {
   return (
     <div>
       <p className="text-sm font-semibold">
@@ -201,11 +300,11 @@ export function CarouselBody({ carousel }: { carousel: Carousel }) {
   );
 }
 
-export function scriptSpoken(script: Script): string {
+export function scriptSpoken(script: StoredScript): string {
   return [script.hook, ...script.beats.map((beat) => beat.spoken), script.close].join(" ");
 }
 
-export function ScriptBody({ script }: { script: Script }) {
+export function ScriptBody({ script }: { script: StoredScript }) {
   return (
     <div className="space-y-3 text-sm">
       <p className="font-mono text-xs text-soft">About {spokenSeconds(scriptSpoken(script))} s spoken</p>
@@ -230,30 +329,24 @@ export function ScriptBody({ script }: { script: Script }) {
 }
 
 /**
- * A video run's Shorts: each one's title and caption, and where in the video it runs, read off the transcript the run kept with its
+ * One of a video run's Shorts: its title and caption, and where in the video it runs, read off the transcript the run kept with its
  * brief. Once the media server has cut them, each has its clip; until then the Shorts are only chosen.
  */
-export function ShortsBody({ shorts, segments, cut }: { shorts: Shorts; segments: Segment[] | null; cut: boolean }) {
+export function ShortBody({ short, segments, cut }: { short: StoredShort; segments: Segment[] | null; cut: boolean }) {
+  const first = segments?.[short.firstSegment];
+  const last = segments?.[short.lastSegment];
   return (
     <div className="space-y-3 text-sm">
       <p className="text-xs text-soft">{cut ? "Cut from the video, one clip each." : "Chosen from the transcript; the media server cuts them next."}</p>
-      <ol className="space-y-2">
-        {shorts.cuts.map((short, i) => {
-          const first = segments?.[short.firstSegment];
-          const last = segments?.[short.lastSegment];
-          return (
-            <li key={i} className={box}>
-              <p className="font-semibold">{short.title}</p>
-              <p className="mt-1">{short.caption}</p>
-              <p className="mt-1 font-mono text-xs text-soft">
-                {first && last
-                  ? `${clockWords(first.startMs)} to ${clockWords(last.endMs)}, ${Math.round((last.endMs - first.startMs) / 1000)} s`
-                  : `Segments ${short.firstSegment} to ${short.lastSegment}, which the transcript does not have`}
-              </p>
-            </li>
-          );
-        })}
-      </ol>
+      <div className={box}>
+        <p className="font-semibold">{short.title}</p>
+        <p className="mt-1">{short.caption}</p>
+        <p className="mt-1 font-mono text-xs text-soft">
+          {first && last
+            ? `${clockWords(first.startMs)} to ${clockWords(last.endMs)}, ${Math.round((last.endMs - first.startMs) / 1000)} s`
+            : `Segments ${short.firstSegment} to ${short.lastSegment}, which the transcript does not have`}
+        </p>
+      </div>
     </div>
   );
 }
