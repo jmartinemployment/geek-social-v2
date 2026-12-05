@@ -30,7 +30,7 @@ function WayIn() {
 
 /**
  * The public front door, the site's marketing space, drawn to the Geek @ Your Spot style guide: the white navbar, a navy hero filling
- * the screen with a Sora heading and Figtree text, and the navy footer. The hero is written twice, a phone block and a desktop block,
+ * the screen with a Sora heading and Figtree text, and the site's footer (from the root layout). The hero is written twice, a phone block and a desktop block,
  * as the guide's sections are. The app's pages are behind sign-in (lib/site-areas.ts) and listed on the dashboard the navbar leads to; this is
  * not.
  */
@@ -60,9 +60,6 @@ export default function Home() {
           </div>
         </section>
       </main>
-      <footer className="bg-[#0B162A] text-white">
-        <div className="container border-t border-white/5 py-4 text-xs">&copy; Geek @ Your Spot LLC</div>
-      </footer>
     </div>
   );
 }

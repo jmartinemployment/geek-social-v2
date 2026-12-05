@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { ToastProvider } from "@/components/Toaster";
+import { SiteFooter } from "@/components/SiteFooter";
 import "./globals.css";
 
 // Served from the installed @fontsource-variable packages, not fetched from Google Fonts at build time: that request failed
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${jetbrainsMono.variable} ${sora.variable} ${figtree.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <ToastProvider>{children}</ToastProvider>
+        <SiteFooter />
       </body>
     </html>
   );
