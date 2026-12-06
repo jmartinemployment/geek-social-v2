@@ -6,13 +6,13 @@
 | 1. Meta webhook check | Done 5 Dec: no webhook for container status is documented. Decision 3 is now option (c), so no further check is needed. |
 | 2. Guard test | Done, `d9667a35` (GeekBackend, `NoTimerTicksSourceTests`). It refuses a timer outside an approved list, and the list must match exactly. The list now holds only the billing sweep. |
 | 3. Crawl schedules | Done, `514721d7`. One timer per enabled schedule, read at startup a page at a time, claimed by compare-and-set on the due time. The one-minute scan is gone. |
-| 4. Billing sweep and daily report | Daily report done, `3540119c`: each look returns the next time it is due (07:00 New York, ten minutes after a claim another instance holds, a minute after a failure). Billing sweep open, see below. |
+| 4. Billing sweep and daily report | Daily report done, `3540119c`: each look returns the next time it is due (07:00 New York, ten minutes after a claim another instance holds, a minute after a failure). Billing sweep deferred, see below. |
 | 5. Stalled crawl runs | Done, `b5b683b2`. One check per running run, armed by ingest events (create and status for thirty seconds, batches for five minutes) and once at startup. A check reads the store when due. |
 | 6. Instagram status | Option (c), approved 6 Dec: the bounded wait in `InstagramPublisher.WaitUntilFinishedAsync` (one read a minute, at most five minutes) stays as an approved exception. No code change. |
 | 7. Smoke-test harness | Not found in the scratchpad any more, so there is nothing to change. |
 | 8. Verify | 6 Dec: GeekBackend 6845 of 6845 unit tests pass; the media server 94 of 94; Geek-Social-v2 219 of 219. |
 
-**Billing sweep (step 4, open).** `OverageBilling` closes each subscription's period once its end is two hours past
+**Billing sweep (step 4, deferred).** Not applicable at this time, and no implementation timeframe is set. The sweep stays hourly, and its timer stays on the guard's approved list until the work is scheduled. `OverageBilling` closes each subscription's period once its end is two hours past
 (`OverageBilling.CloseAfter`), charges PayPal for the minutes, and suspends tenants. A timer per cycle end needs three things, and
 this is the design the billing owner should review before any change:
 - A way to read each active subscription's next period end, paged. `ListDueAsync` returns only subscriptions already due, and passing a
@@ -103,5 +103,5 @@ Meta's publish call can answer "not ready" itself: error 9007, subcode 2207027, 
 The download report and its response (`plans/media-server.md`, "Fetch outcome"). That path already pushes without polling.
 
 ## Approval
-Approved 6 Dec 2026 on the recommendations in the decisions above (1 yes, 2 option a, 3 option c, 4 yes). The billing sweep is the one
-step still open, pending the design review in the status section.
+Approved 6 Dec 2026 on the recommendations in the decisions above (1 yes, 2 option a, 3 option c, 4 yes). The billing sweep is deferred:
+not applicable at this time, with no implementation timeframe.
