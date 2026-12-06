@@ -54,7 +54,7 @@ the batch from the crawler. This is a separate decision. The crawler's start rou
 
 ## Steps, in order
 1. Approve the decisions below.
-2. Inventory the scheduled posts (see "Existing scheduled posts at deploy").
+2. Done: no scheduled posts exist for a future time (see decision 3).
 3. GeekAPI: add the release route and the send-on-release path, with tests for release, a second release (409), and a not-ready Reel.
 4. GeekAPI: remove post timers, `ReelPrepareWork`, `PrepareLead`, and the post part of the scheduler's startup reload. Update the tests.
 5. Geek-Social-v2: "Release" action in the planner; show times in the person's zone; test the button and the 409 message.
@@ -65,7 +65,7 @@ the batch from the crawler. This is a separate decision. The crawler's start rou
 ## Decisions
 1. Decided (6 Dec 2026): `scheduled` means "waiting for release". No schema change.
 2. Decided (6 Dec 2026): a not-ready Reel becomes `failed` with the reason, and can be released again.
-3. Open: posts already scheduled at deploy. Needs the inventory from step 2, which needs a read of the live database.
+3. Moot (owner confirmed, 6 Dec 2026): no posts are scheduled for a future time, so nothing needs converting at deploy.
 4. Decided (6 Dec 2026): `scheduled_for` stays as a planning note only. It sends nothing.
 5. Crawls: decided, see "Crawls (decided)" below.
 
