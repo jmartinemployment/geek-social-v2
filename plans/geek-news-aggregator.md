@@ -10,15 +10,15 @@
 ## Build status (updated 6 Dec 2026)
 | Part | State |
 |---|---|
-| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`, on `main`. Committed; no upstream is configured, so push status is unknown. 146 unit tests passed on 5 Dec; none touches a database. Not re-run on 6 Dec. |
+| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`, on `main`. Committed; no upstream is configured, so push status is unknown. 146 unit tests pass (re-run 6 Dec); none touches a database. |
 | M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Built and tested against a stand-in consumer. |
-| M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. The crawler's `news` command is committed as `d5696aa` in Geek-Crawler-v2, with no tests yet. See "Resolved by design" below. |
+| M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. The crawler's `news` command is committed as `d5696aa` in Geek-Crawler-v2, with its tests in `afe3631`. See "Resolved by design" below. |
 | M4 Quotes, citations, schedule | Not started (no quote code found on 6 Dec); it follows M3. |
 | M1a Store path | Done on both sides. Aggregator: `GeekApiNewsStore` replaces the direct Postgres store (`21a910e`). GeekBackend on `main`: the `0118` schema and `NewsDbContext` (`95885f12`), `repo/news/` routes (`1f580f6b`), the GeekAPI `api/news` proxy (`60d7d048`), and the `0119` batch queue with its routes (`29421bce`, `3070876a`, `537e48cf`). |
 | Never run | No live `collect` has run, and no SQL has run against any database, as of 5 Dec. I found no sign of either on 6 Dec. |
 
 **Resolved by design: GeekAPI does not start crawls.** The blocker was `GeekCrawlerService.StartCrawlAsync` throwing `InProcessCrawlUnavailableException`. The design that replaced it: GeekAPI queues each batch (`api/news/batches`, with claim and finish routes). The operator's `news` command in Geek-Crawler-v2 claims the batch and starts one `news` crawl per article through `POST /api/geek-crawler/ingest/runs`, sending `newsSource` and `newsBatchId`. Moving crawl control to GeekAPI is separate open work (`Geek-Crawler-v2/plans/move-crawl-reads-to-geekapi.md`, item 4); this design does not need it.
-- The `news` command is committed as `d5696aa` in Geek-Crawler-v2. It typechecks, and the crawler's suite passed (414 tests) on 6 Dec. It has no tests of its own yet. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
+- The `news` command is committed as `d5696aa`, with its tests in `afe3631`, in Geek-Crawler-v2. The crawler's suite passed (440 tests) on 6 Dec. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
 - Section 4's request shape, `NewsSource` on the run, the `news` crawl type and the quote rules stand either way.
 - Under `plans/manual-release.md` (decision 5), an operator releases each batch with the `news` command. GeekAPI receives each batch and queues it; it does not start crawls. See `plans/manual-release.md`, "Crawls (decided)".
 
