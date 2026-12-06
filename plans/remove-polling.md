@@ -4,21 +4,16 @@
 | Step | State |
 |---|---|
 | 1. Meta webhook check | Done 5 Dec: no webhook for container status is documented. Decision 3 is now option (c), so no further check is needed. |
-| 2. Guard test | Done, `d9667a35` (GeekBackend, `NoTimerTicksSourceTests`). It refuses a timer outside an approved list, and the list must match exactly. The list now holds only the billing sweep. |
+| 2. Guard test | Done, `d9667a35` (GeekBackend, `NoTimerTicksSourceTests`). It refuses a timer outside an approved list, and the list must match exactly. The list is empty: the billing sweep was removed (`91939dae`). |
 | 3. Crawl schedules | Done, `514721d7`. One timer per enabled schedule, read at startup a page at a time, claimed by compare-and-set on the due time. The one-minute scan is gone. |
-| 4. Billing sweep and daily report | Daily report done, `3540119c`: each look returns the next time it is due (07:00 New York, ten minutes after a claim another instance holds, a minute after a failure). Billing sweep deferred, see below. |
+| 4. Billing sweep and daily report | Daily report done, `3540119c`: each look returns the next time it is due (07:00 New York, ten minutes after a claim another instance holds, a minute after a failure). Billing sweep removed (`91939dae`), by owner decision on 6 Dec: there is no billing in this version. |
 | 5. Stalled crawl runs | Done, `b5b683b2`. One check per running run, armed by ingest events (create and status for thirty seconds, batches for five minutes) and once at startup. A check reads the store when due. |
 | 6. Instagram status | Option (c), approved 6 Dec: the bounded wait in `InstagramPublisher.WaitUntilFinishedAsync` (one read a minute, at most five minutes) stays as an approved exception. No code change. |
 | 7. Smoke-test harness | Not found in the scratchpad any more, so there is nothing to change. |
 | 8. Verify | 6 Dec: GeekBackend 6845 of 6845 unit tests pass; the media server 94 of 94; Geek-Social-v2 219 of 219. |
 
-**Billing sweep (step 4, deferred).** Not applicable at this time, and no implementation timeframe is set. The sweep stays hourly, and its timer stays on the guard's approved list until the work is scheduled. `OverageBilling` closes each subscription's period once its end is two hours past
-(`OverageBilling.CloseAfter`), charges PayPal for the minutes, and suspends tenants. A timer per cycle end needs three things, and
-this is the design the billing owner should review before any change:
-- A way to read each active subscription's next period end, paged. `ListDueAsync` returns only subscriptions already due, and passing a
-  far-future cutoff at startup would not page.
-- A hook where a period renews, so its timer moves to the new end. Either a PayPal renewal or the close can move it; this is not yet decided.
-- A decision on suspensions: checked per subscription, or on a timer of their own.
+**Billing sweep (step 4, removed).** Removed in `91939dae` by owner decision on 6 Dec 2026. There is no billing in this version, so no
+cycle-end timer is needed. `OverageBilling` and its hourly host are gone, and the guard's approved list is empty.
 
 **Known gap, stalled runs (step 5).** A run is checked by the process that received its last event. If that process stops and no
 other event reaches any process, the run is checked again only at the next startup. The scan it replaces covered that case.
@@ -34,7 +29,7 @@ that wakes the worker, plus one recovery pass at startup.
 |---|---|---|
 | GeekBackend `GeekCrawlerStallRecoveryHostedService` | Every 2 minutes, asks the repository for stalled crawl runs | Polls the database |
 | GeekBackend `GeekCrawlerScheduleHostedService` | Every minute, asks for crawl schedules that are due | Polls the database |
-| GeekBackend `OverageBillingHostedService` | Every hour, runs the end-of-cycle billing sweep | Polls |
+| GeekBackend `OverageBillingHostedService` | Removed in `91939dae` (billing removed by owner decision) | Removed |
 | GeekBackend `VisitorDailyReportHostedService` | Every minute, checks the clock for the daily report's time | Polls |
 | GeekBackend `InstagramPublisher.WaitUntilFinishedAsync` | Reads Instagram's container status repeatedly, waiting between reads | Polls Meta |
 | Smoke-test harness (my script, `scratchpad/media-smoke/smoke.mjs`) | Checks `/health` every 100 ms for up to 10 seconds | Polls (test only) |
@@ -50,7 +45,7 @@ Newer code (3 Dec 2026 commits `46c681c1`, `960f6e9f`, `dc572b9e`) is the Publis
 Meta's publish call can answer "not ready" itself: error 9007, subcode 2207027, "The media is not ready for publishing, please wait for a moment". That reply can replace the separate status read. Reported as intermittent, with no official fix found, so it needs a test on a real Reel before we rely on it. Sources: [Meta developer forum thread](https://developers.secure.facebook.com/community/threads/970313601547191/), [Make community](https://community.make.com/t/getting-media-id-is-not-available-9007-oauthexception-when-posting-jpg-to-instagram-from-wordpress/92873).
 
 ## Replacement pattern
-- **Work with a known time** (crawl schedules, the daily report, the billing cycle end): one timer per item, set when the item is
+- **Work with a known time** (crawl schedules, the daily report): one timer per item, set when the item is
   made or changed, and rebuilt once from the store at startup. This is what `HeldPostScheduler` already does. No sweep.
 - **Work that depends on something happening** (a crawl run going quiet): react to the event that moves the run on. A quiet run is
   the absence of events, so it needs a deadline per run, reset on each progress event. Needs your decision (see below).
@@ -78,7 +73,7 @@ Meta's publish call can answer "not ready" itself: error 9007, subcode 2207027, 
 2. Add a guard test to GeekBackend that fails on `PeriodicTimer`, `setInterval` and polling loops, with a list of approved exceptions.
    This follows the media server's own `rules.test.js`.
 3. Crawl schedules: one timer per schedule, rebuilt at startup, reset when a schedule is created or changed. Tests mirror `HeldPostScheduler`.
-4. Billing sweep and daily report: one timer per cycle end and per report day, rebuilt at startup.
+4. Billing sweep: removed by owner decision (`91939dae`). Daily report: done (`3540119c`).
 5. Stalled crawl runs: a deadline per run, reset on each progress event. One recovery pass at startup.
 6. Instagram status: choose after step 1, from the options in the decisions below.
 7. Smoke-test harness: wait for the server's "listening" log line instead of polling `/health`.
@@ -103,5 +98,5 @@ Meta's publish call can answer "not ready" itself: error 9007, subcode 2207027, 
 The download report and its response (`plans/media-server.md`, "Fetch outcome"). That path already pushes without polling.
 
 ## Approval
-Approved 6 Dec 2026 on the recommendations in the decisions above (1 yes, 2 option a, 3 option c, 4 yes). The billing sweep is deferred:
-not applicable at this time, with no implementation timeframe.
+Approved 6 Dec 2026 on the recommendations in the decisions above (1 yes, 2 option a, 3 option c, 4 yes). The billing sweep is removed,
+not deferred: owner decision on 6 Dec 2026 (`91939dae`). There is no billing in this version.
