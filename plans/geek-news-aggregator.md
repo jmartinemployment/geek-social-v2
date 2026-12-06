@@ -10,12 +10,12 @@
 ## Build status (updated 6 Dec 2026)
 | Part | State |
 |---|---|
-| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`, on `main`. Committed; no upstream is configured, so push status is unknown. 146 unit tests pass (re-run 6 Dec); none touches a database. |
+| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`, on `main`. Pushed 6 Dec (`21a910e`). 146 unit tests pass (re-run 6 Dec); none touches a database. |
 | M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Built and tested against a stand-in consumer. |
-| M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. The crawler's `news` command is committed as `d5696aa` in Geek-Crawler-v2, with its tests in `afe3631`. See "Resolved by design" below. |
+| M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. Pushed 6 Dec: GeekBackend to `537e48cf`, and the crawler's `news` command (`d5696aa`, with tests in `afe3631`, `e09011f` and `1848c56`) in Geek-Crawler-v2. The crawler suite passes 446 tests. Not run live. See "Resolved by design" below. |
 | M4 Quotes, citations, schedule | Not started (no quote code found on 6 Dec); it follows M3. |
-| M1a Store path | Done on both sides. Aggregator: `GeekApiNewsStore` replaces the direct Postgres store (`21a910e`). GeekBackend on `main`: the `0118` schema and `NewsDbContext` (`95885f12`), `repo/news/` routes (`1f580f6b`), the GeekAPI `api/news` proxy (`60d7d048`), and the `0119` batch queue with its routes (`29421bce`, `3070876a`, `537e48cf`). |
-| Never run | No live `collect` has run, and no SQL has run against any database, as of 5 Dec. I found no sign of either on 6 Dec. |
+| M1a Store path | Done on both sides. Aggregator: `GeekApiNewsStore` replaces the direct Postgres store (`21a910e`). GeekBackend on `main`: the `0118` schema and `NewsDbContext` (`95885f12`), `repo/news/` routes (`1f580f6b`), the GeekAPI `api/news` proxy (`60d7d048`), and the `0119` batch queue with its routes (`29421bce`, `3070876a`, `537e48cf`). Pushed 6 Dec; GeekBackend `main` is at `537e48cf`, and its 6818 unit tests pass at that commit. Both Railway services deployed. GeekAPI `/health` returns 200. GeekRepository's migration run is not yet confirmed. |
+| Never run | No live `collect` has run. Migrations 0118 and 0119 were deployed to run when GeekRepository starts (6 Dec); whether they applied is not yet confirmed. The GeekBackend integration tests for the news tables and the batch queue have not run, because no test database has been chosen. |
 
 **Resolved by design: GeekAPI does not start crawls.** The blocker was `GeekCrawlerService.StartCrawlAsync` throwing `InProcessCrawlUnavailableException`. The design that replaced it: GeekAPI queues each batch (`api/news/batches`, with claim and finish routes). The operator's `news` command in Geek-Crawler-v2 claims the batch and starts one `news` crawl per article through `POST /api/geek-crawler/ingest/runs`, sending `newsSource` and `newsBatchId`. Moving crawl control to GeekAPI is separate open work (`Geek-Crawler-v2/plans/move-crawl-reads-to-geekapi.md`, item 4); this design does not need it.
 - The `news` command is committed as `d5696aa`, with its tests in `afe3631`, in Geek-Crawler-v2. The crawler's suite passed (440 tests) on 6 Dec. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
@@ -30,6 +30,22 @@
 - A fourth command, `add-feed`, subscribes to a feed.
 - A `datePublished` with no offset is read as UTC and may be up to 14 hours ahead of now.
 - A wrapper link that answers 200 with a page (Google News) ends `jsonld_missing` or a robots reason, not `unresolved_redirect`.
+
+## Next steps (6 Dec 2026)
+
+Work through these in order. Each gate needs the one before it.
+
+1. **Confirm the migrations ran.** Read GeekRepository's Railway deploy log for `SqlMigrationRunner`: 0118 and 0119 applied, with no critical errors. Then check GeekRepository's `/health`. Its URL is not in the repo, so the owner supplies it. GeekAPI's `/health` already returns 200 with `database: ok`, but that does not show the news tables exist.
+2. **Test the news schema and batch queue against a database.** `GeekBackend.IntegrationTests/NewsBatchQueueIntegrationTests.cs` runs only when `TEST_DATABASE_URL` is set. The owner has ruled out a local Postgres install, so the owner chooses the target. Until then these tests have never run.
+3. **Live check of M3.** Export one verified article from the aggregator, run `npm run news` in Geek-Crawler-v2 on that single line, and check the run and batch rows in GeekAPI. This needs step 1, and the crawler needs `GEEK_API_URL`, `GEEK_BACKEND_API_KEY` and `GEEK_USER_ID`.
+4. **Check the M3 tests against the plan.** The M3 row lists aggregator tests for each GeekAPI answer, including a mixed accepted, duplicate and rejected batch. The aggregator's test list has not been checked against that row.
+5. **M4: quotes, citations and the Railway cron.** Start only after step 3 passes.
+
+**Held, outside this plan**
+- GeekBackend commits `0025da9d`, `79ce6fb6`, `150b012b` and `2b99f309`. They remove post timers, add the release route and drop Reel preparation. Not pushed.
+- Geek-Social-v2 planner: six unpushed commits, including the Release button and the plan updates. Vercel is linked to the project, so a push will likely deploy it.
+
+These go out together, after two decisions: how a Reel release waits for Meta (my recommendation is a bounded status poll), and what happens to failed posts. Until then, production GeekAPI still sends scheduled posts at their time.
 
 ## Stack (recommended: C# / .NET)
 | Choice | Reason |
@@ -78,7 +94,7 @@
 - If GeekAPI cannot be reached, a store call fails and the process exits 1. The run's `failed` row cannot be written either, so the cron's exit status is the only record. A later run does not repair it.
 
 ## 2. Schema `news` (GeekRepository's Postgres, Supabase)
-The tables below are the aggregator's as built. The DDL moves from `Sql/0001_news_schema.sql` to `GeekRepository/Migrations/Sql/` under the next free number (0118 at the last fetch of `GeekBackend`; check when built).
+The tables below are the aggregator's as built. The DDL is `GeekRepository/Migrations/Sql/0118_news_schema.sql` (pushed 6 Dec), and the batch queue is `0119_news_batch_queue.sql`.
 
 **`feeds`**
 | Column | Type | Notes |
