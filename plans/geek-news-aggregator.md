@@ -42,7 +42,15 @@ Work through these in order. Each gate needs the one before it.
 2. **Test the news schema and batch queue against a database.** `GeekBackend.IntegrationTests/NewsBatchQueueIntegrationTests.cs` runs only when `TEST_DATABASE_URL` is set. The owner has ruled out a local Postgres install, so the owner chooses the target. Until then these tests have never run.
 3. **Live check of M3.** Done 6 Dec through GeekAPI (see Build status). The run's report read back as `complete`, `Published`, with no failures.
 4. **Check the M3 tests against the plan.** Done 6 Dec. The mixed accepted, duplicate and rejected batch is tested (`tests/GeekNewsAggregator.Tests/CollectorTests.cs`, `AcceptedAndDuplicatesAreHandedOffAndRejectedIsRefused`). `dotnet test` passes 146 of 146.
-5. **M4: quotes, citations and the Railway cron.** Start only after step 3 passes.
+5. **M4: quotes, citations and the Railway cron.** Step 3 has passed, so M4 can start. It needs decisions first: where the cron runs, and which key it uses.
+
+**Still open at 6 Dec (each needs a decision or access from the owner)**
+- **Refused articles.** 316 articles were refused by GeekAPI with a 500 on verify (a publication date with a non-UTC offset). The fix is in `GeekRepository` (`eeea2945`, pushed) and was deployed after that run. Those 316 rows are still `discovered`, and collect skips URLs it has seen, so they are not re-verified. No route removes them. Decide: add a removal route, or leave them.
+- **Batch claim.** Needs a `geek-crawler-news` caller and key in production. Decide whether to add it.
+- **Failed posts.** The block on rescheduling a failed post's draft is pushed (`4419d109`). It has not been run against the live database. Confirm with one failed post.
+- **Source target.** 43 feeds are subscribed under `ai-news`, with 633 articles verified across 19 publishers. The target is 100 to 200, and most verified volume so far is general tech. More candidates need checking, and each new feed is a production row.
+- **Cleanup.** The aggregator's production key and the `flow-test` and `ai-news` test data are still live. Decide when to remove them.
+- **Database tests.** Step 2 needs a test design that never connects to the database. The plan has no such design yet.
 
 **Outside this plan (pushed 6 Dec)**
 - GeekBackend is pushed to `91939dae`. That includes the post timer removal, the release route and the Reel preparation removal (`0025da9d` to `2b99f309`), and the billing sweep removal (`91939dae`).
