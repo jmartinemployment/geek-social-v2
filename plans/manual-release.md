@@ -62,11 +62,11 @@ the batch from the crawler. This is a separate decision. The crawler's start rou
 7. Live check: release one Reel and one image to a test account. Record what Meta answered in this plan.
 8. Update `plans/remove-polling.md` and `plans/media-server.md` to say that post timers and Reel preparation are gone.
 
-## Decisions needed
-1. Status: keep `scheduled` to mean "waiting for release" (no schema change), or add a new status.
-2. Not-ready Reel: `failed` with the reason and a release again (recommended), or a separate waiting state.
-3. Scheduled posts at deploy: release them all, or keep their timers until they are sent.
-4. Keep `scheduled_for` as a planning note shown to the person, or remove it.
+## Decisions
+1. Decided (6 Dec 2026): `scheduled` means "waiting for release". No schema change.
+2. Decided (6 Dec 2026): a not-ready Reel becomes `failed` with the reason, and can be released again.
+3. Open: posts already scheduled at deploy. Needs the inventory from step 2, which needs a read of the live database.
+4. Decided (6 Dec 2026): `scheduled_for` stays as a planning note only. It sends nothing.
 5. Crawls: decided, see "Crawls (decided)" below.
 
 ## Risks
