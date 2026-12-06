@@ -5,16 +5,16 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { isYouTubeUploadUrl, readRange } from '../publish.js';
-import { writeSidecar } from '../store.js';
+import { readStored, writeSidecar } from '../store.js';
 import { API_KEY, NOW, signToken, startServer } from './helpers.js';
 
 const BYTES = Buffer.from('0123456789abcdef');
 
-async function stored(root, workspaceId, kind = 'derived') {
+async function stored(root, workspaceId, kind = 'derived', contents = BYTES) {
   const mediaId = randomUUID();
   await mkdir(path.join(root, workspaceId), { recursive: true });
-  await writeFile(path.join(root, workspaceId, mediaId), BYTES);
-  await writeSidecar(root, { mediaId, workspaceId, kind, contentType: 'video/mp4', bytes: BYTES.length, name: 'Talk (clip 1).mp4', createdAt: '2026-12-02T00:00:00.000Z' });
+  await writeFile(path.join(root, workspaceId, mediaId), contents);
+  await writeSidecar(root, { mediaId, workspaceId, kind, contentType: 'video/mp4', bytes: contents.length, name: 'Talk (clip 1).mp4', createdAt: '2026-12-02T00:00:00.000Z' });
   return mediaId;
 }
 
@@ -144,6 +144,80 @@ describe('POST /internal/push', () => {
     const dropped = await push({ workspaceId, mediaId, uploadUrl: 'http://127.0.0.1:1/upload/youtube/v3/videos?uploadType=resumable&upload_id=x' });
     assert.equal(dropped.status, 502);
     assert.equal((await dropped.json()).code, 'push_failed');
+  });
+});
+
+describe("what a fetch leaves on the file's record", () => {
+  let server;
+  before(async () => {
+    server = await startServer();
+  });
+  after(() => server.close());
+
+  it('sets the time a whole file went out, and records nothing for a part of one', async () => {
+    const workspaceId = randomUUID();
+    const mediaId = await stored(server.root, workspaceId);
+    const address = new URL(`/m/${fetchToken(workspaceId, mediaId)}`, server.base);
+
+    const part = await fetch(address, { headers: { Range: 'bytes=2-5' } });
+    assert.equal(part.status, 206);
+    await part.arrayBuffer();
+    await server.log.waitFor((line) => line.message === 'A part of a file was fetched.' && line.mediaId === mediaId);
+    assert.equal((await readStored(server.root, workspaceId, mediaId)).lastFetchedAt, undefined);
+
+    const whole = await fetch(address);
+    assert.deepEqual(Buffer.from(await whole.arrayBuffer()), BYTES);
+    await server.log.waitFor((line) => line.message === 'A whole file was fetched.' && line.mediaId === mediaId);
+    const record = await readStored(server.root, workspaceId, mediaId);
+    assert.equal(record.lastFetchedAt, new Date(NOW * 1000).toISOString());
+    assert.equal(record.fetchFailures, undefined);
+    assert.equal(record.bytes, BYTES.length);
+  });
+
+  it('keeps a fetch cut off partway on the record, with its time and reason, and keeps the file', async () => {
+    const workspaceId = randomUUID();
+    // Larger than the socket buffers, so the answer is still being sent when the reader stops.
+    const mediaId = await stored(server.root, workspaceId, 'derived', Buffer.alloc(64 * 1024 * 1024, 1));
+    const address = new URL(`/m/${fetchToken(workspaceId, mediaId)}`, server.base);
+
+    await new Promise((resolve) => {
+      const request = http.get(address, (response) => {
+        response.once('data', () => {
+          request.destroy();
+          resolve();
+        });
+      });
+      request.on('error', () => {}); // stopping the reader is the point of the test
+    });
+    await server.log.waitFor((line) => line.message.startsWith('A fetch was cut off') && line.mediaId === mediaId);
+
+    const record = await readStored(server.root, workspaceId, mediaId);
+    assert.equal(record.lastFetchedAt, undefined);
+    assert.equal(record.fetchFailures.length, 1);
+    assert.equal(record.fetchFailures[0].kind, 'cut_off');
+    assert.equal(record.fetchFailures[0].reason, 'the connection closed before every byte was sent');
+    assert.equal(record.fetchFailures[0].at, new Date(NOW * 1000).toISOString());
+    assert.equal(record.bytes, 64 * 1024 * 1024);
+  });
+
+  it('keeps a refused link on its file\'s record, and says when a fetch names a file that is no longer there', async () => {
+    const workspaceId = randomUUID();
+    const mediaId = await stored(server.root, workspaceId);
+    const expired = fetchToken(workspaceId, mediaId, { iat: NOW - 4000, nbf: NOW - 4000, exp: NOW - 400 });
+
+    assert.equal((await fetch(new URL(`/m/${expired}`, server.base))).status, 401);
+    await server.log.waitFor((line) => line.message === 'A fetch was refused.' && line.reason === 'The fetch token has expired.');
+    const record = await readStored(server.root, workspaceId, mediaId);
+    assert.deepEqual(record.fetchFailures.map((failure) => [failure.kind, failure.reason]), [['refused', 'The fetch token has expired.']]);
+
+    const upload = signToken({ workspace_id: workspaceId, media_id: mediaId }).token;
+    assert.equal((await fetch(new URL(`/m/${upload}`, server.base))).status, 401);
+    assert.equal((await readStored(server.root, workspaceId, mediaId)).fetchFailures.length, 1);
+
+    const gone = randomUUID();
+    assert.equal((await fetch(new URL(`/m/${fetchToken(workspaceId, gone)}`, server.base))).status, 404);
+    const missing = await server.log.waitFor((line) => line.level === 'error' && line.mediaId === gone);
+    assert.equal(missing.message, 'A fetch named a file no longer on the media server.');
   });
 });
 

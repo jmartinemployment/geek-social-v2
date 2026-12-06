@@ -41,7 +41,10 @@ export function isUuid(value) {
   return typeof value === 'string' && UUID.test(value);
 }
 
-/** A token the server refuses, with the reason; the upload answers 401 with it. */
+/**
+ * A token the server refuses, with the reason; the upload answers 401 with it. `claims` is set when GeekAPI signed the token for this
+ * audience and only its times refuse it: the claims then name the file the link was for.
+ */
 export class TokenError extends Error {}
 
 /** GEEK_API_MEDIA_PUBLIC_KEY: base64 SubjectPublicKeyInfo of a P-256 key. Anything else stops the start. */
@@ -104,12 +107,14 @@ function verifiedClaims(token, publicKey, nowSeconds, { noun, audience: expected
   const audience = Array.isArray(claims.aud) && claims.aud.length === 1 ? claims.aud[0] : claims.aud;
   if (audience !== expected) throw new TokenError(expected === AUDIENCE ? `The ${noun} is not for the media server.` : `The ${noun} is not for reading a file.`);
 
+  // The signature and the audience have passed, so a refusal on the times names the file the link was for (TokenError.claims).
   const { exp, iat, nbf } = claims;
-  if (!Number.isInteger(exp) || !Number.isInteger(iat)) throw new TokenError(`The ${noun} has no lifetime.`);
-  if (nowSeconds - SKEW_SECONDS >= exp) throw new TokenError(`The ${noun} has expired.`);
-  if (iat > nowSeconds + SKEW_SECONDS) throw new TokenError(`The ${noun} was issued in the future.`);
-  if (nbf !== undefined && (!Number.isInteger(nbf) || nbf > nowSeconds + SKEW_SECONDS)) throw new TokenError(`The ${noun} is not valid yet.`);
-  if (exp - iat > lifetime + SKEW_SECONDS) throw new TokenError(`The ${noun} lives longer than ${noun === 'upload token' ? 'an' : 'a'} ${noun} may.`);
+  const refused = (message) => Object.assign(new TokenError(message), { claims });
+  if (!Number.isInteger(exp) || !Number.isInteger(iat)) throw refused(`The ${noun} has no lifetime.`);
+  if (nowSeconds - SKEW_SECONDS >= exp) throw refused(`The ${noun} has expired.`);
+  if (iat > nowSeconds + SKEW_SECONDS) throw refused(`The ${noun} was issued in the future.`);
+  if (nbf !== undefined && (!Number.isInteger(nbf) || nbf > nowSeconds + SKEW_SECONDS)) throw refused(`The ${noun} is not valid yet.`);
+  if (exp - iat > lifetime + SKEW_SECONDS) throw refused(`The ${noun} lives longer than ${noun === 'upload token' ? 'an' : 'a'} ${noun} may.`);
   return claims;
 }
 

@@ -17,9 +17,10 @@
 ## Build status (5 Dec 2026)
 | Part | State |
 |---|---|
-| Media server: upload, store, quota, delete, leftovers, `/health` | Built. `npm test` in `geek-social-vps/media`: 91 of 91 pass. Process smoke test on 5 Dec 2026: the real `server.js` with test keys, a scratch folder, `MIN_FREE_BYTES=0` and a stand-in GeekAPI; 13 of 13 pass (health, upload, replay refused, wrong type refused, list with and without key, on-disk files, delete, publish-token refusal, GeekAPI report, SIGTERM). |
+| Media server: upload, store, quota, delete, leftovers, `/health` | Built. `npm test` in `geek-social-vps/media`: 94 of 94 pass. Process smoke test on 5 Dec 2026: the real `server.js` with test keys, a scratch folder, `MIN_FREE_BYTES=0` and a stand-in GeekAPI; 13 of 13 pass (health, upload, replay refused, wrong type refused, list with and without key, on-disk files, delete, publish-token refusal, GeekAPI report, SIGTERM). |
 | Transcription and Shorts jobs, work-mode lock | Built and unit-tested. Not run on the VPS. |
 | Publish routes (`/m/{token}`, YouTube push) | Built and unit-tested. Not run against Meta or YouTube. |
+| Fetch outcome on the file's record (`lastFetchedAt`, `fetchFailures`) | Built and unit-tested (publish.test.js, 3 tests). Reporting to GeekAPI and showing the reason to the person are still open (see Fetch outcome). Not run against Meta. |
 | VPS deploy | Runbook in `geek-social-vps/DEPLOY.md`. **Whether any step has run is unknown from this Mac.** Phase 0's SSH check was not run: the connection to the VPS was blocked by the auto-mode classifier on 5 Dec 2026, so nothing on the VPS was checked or changed. |
 | Docker image and `compose.yml` | Not verified here. The Docker daemon is down, and the `docker compose` plugin is not installed on this Mac. |
 | GeekAPI upload tokens and media routes | Present in `GeekBackend`. Route for the app's `unsaved` list is on `origin/main`. |
@@ -88,8 +89,13 @@ matches only `test/*.test.js`.
 - One Reel fetched through `/m/{token}` by Meta, and one YouTube push.
 - Done when: each one completes on the VPS and the result is recorded here.
 
-## Fetch outcome: event and response (proposed, not built)
-Today the media server logs when a download starts and never when it ends. GeekAPI is not told about downloads.
+## Fetch outcome: event and response (recorded on the media server; not reported to GeekAPI)
+The media server now records each fetch's outcome on the file's sidecar and logs it, as set out below. GeekAPI is not told about
+downloads, and the person does not see the reason yet.
+
+Built: a completed whole-file fetch sets `lastFetchedAt`; a cut-off fetch, or a refused link whose signature checks and which names the
+file, adds `{ at, kind, reason }` to `fetchFailures` (the newest 20 kept). A completed part (a Range request) records nothing. A fetch for a
+file no longer stored is logged as an error. Writes to a file's record and its delete share one per-file lock (store.js).
 
 **Event, success:** a request for a whole file finishes with every byte sent. This is detected on the media server. Meta may ask for parts of a file, so a part is not the whole file.
 
@@ -125,7 +131,9 @@ A post's status still comes from Meta's answer, and GeekAPI does not read the do
 
 **Polling rule** (`GeekBackend/AGENTS.md`, "Realtime progress (no polling)"): nothing here polls. The media server records each event as it happens.
 
-**Tests:** a whole-file download writes the time; a partial or cut-off one does not; one real Reel goes through end to end.
+**Tests:** a whole-file download writes the time; a partial or cut-off one does not; one real Reel goes through end to end. The first two
+are built (publish.test.js, "what a fetch leaves on the file's record"); a cut-off fetch is kept with its reason. The Reel check is still
+open (phase 7).
 
 ## Open questions
 1. Has any DEPLOY.md step run? (Decides whether phases 1 to 4 apply.)

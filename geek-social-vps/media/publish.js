@@ -7,7 +7,7 @@
 
 import { createReadStream } from 'node:fs';
 import https from 'node:https';
-import { mediaPath, scanWorkspace } from './store.js';
+import { mediaPath, recordFetch, scanWorkspace } from './store.js';
 import { isUuid, TokenError, verifyFetchToken } from './token.js';
 
 /** How long a push may go without a byte moving before it is stopped. */
@@ -54,19 +54,67 @@ export function createPublishRoutes({ root, publicKey, nowSeconds, log, send, re
     return (await scanWorkspace(root, workspaceId)).files.find((file) => file.mediaId === mediaId) ?? null;
   }
 
-  /** GET or HEAD /m/{token}. The token is never written to the log. */
+  const isoNow = () => new Date(nowSeconds() * 1000).toISOString();
+
+  /** Writes a fetch's outcome onto the file's record. A failure to write it is logged; the fetch itself has already been answered. */
+  async function note(workspaceId, mediaId, change) {
+    try {
+      if (!(await recordFetch(root, workspaceId, mediaId, change))) {
+        log.error('A fetch was for a file no longer on the media server; nothing was recorded.', { workspaceId, mediaId });
+      }
+    } catch (error) {
+      log.error('A fetch could not be written on the file\'s record.', { workspaceId, mediaId, error: error.message });
+    }
+  }
+
+  /**
+   * Streams bytes start to end of a file to the response. Answers finished when every byte was handed over, or the reason the answer
+   * was cut off: the file could not be read, or the connection closed first.
+   */
+  function streamBytes(res, { file, start, end, mediaId }) {
+    return new Promise((resolve) => {
+      let finished = false;
+      const stream = createReadStream(file, { start, end });
+      stream.on('error', (error) => {
+        log.error('A fetched file could not be read; the answer was cut off.', { mediaId, error: error.message });
+        res.destroy(error);
+        resolve({ finished: false, reason: `the file could not be read (${error.code ?? error.message})` });
+      });
+      res.on('finish', () => {
+        finished = true;
+      });
+      res.on('close', () => {
+        stream.destroy();
+        resolve(finished ? { finished: true } : { finished: false, reason: 'the connection closed before every byte was sent' });
+      });
+      stream.pipe(res);
+    });
+  }
+
+  /**
+   * GET or HEAD /m/{token}. The token is never written to the log. A whole file that goes out sets the file's lastFetchedAt; a part of
+   * one is logged only; a fetch cut off, or a link refused, is kept on the file's record with its reason (store.js, recordFetch).
+   */
   async function fetchFile(req, res, token) {
     let allowed;
     try {
       allowed = verifyFetchToken(token, publicKey, nowSeconds());
     } catch (error) {
       if (!(error instanceof TokenError)) throw error;
+      const named = error.claims;
+      if (isUuid(named?.workspace_id) && isUuid(named?.media_id)) {
+        await note(named.workspace_id, named.media_id, { failure: { at: isoNow(), kind: 'refused', reason: error.message } });
+      }
       log.info('A fetch was refused.', { reason: error.message });
       return send(res, 401, { error: error.message, code: 'unauthorized' });
     }
 
-    const file = await findFile(allowed.workspaceId, allowed.mediaId);
-    if (!file) return send(res, 404, { error: 'The file is no longer on the media server.', code: 'not_found' });
+    const { workspaceId, mediaId } = allowed;
+    const file = await findFile(workspaceId, mediaId);
+    if (!file) {
+      log.error('A fetch named a file no longer on the media server.', { workspaceId, mediaId });
+      return send(res, 404, { error: 'The file is no longer on the media server.', code: 'not_found' });
+    }
 
     const range = readRange(req.headers.range, file.bytes);
     if (range?.invalid) {
@@ -85,17 +133,17 @@ export function createPublishRoutes({ root, publicKey, nowSeconds, log, send, re
     res.writeHead(range ? 206 : 200, headers);
     if (req.method === 'HEAD') return res.end();
 
-    log.info('A file is being fetched.', { workspaceId: allowed.workspaceId, mediaId: allowed.mediaId, range: Boolean(range) });
-    await new Promise((resolve) => {
-      const stream = createReadStream(mediaPath(root, allowed.workspaceId, allowed.mediaId), { start, end });
-      stream.on('error', (error) => {
-        log.error('A fetched file could not be read; the answer was cut off.', { mediaId: allowed.mediaId, error: error.message });
-        res.destroy(error);
-        resolve();
-      });
-      res.on('close', resolve);
-      stream.pipe(res);
-    });
+    log.info('A file is being fetched.', { workspaceId, mediaId, range: Boolean(range) });
+    const outcome = await streamBytes(res, { file: mediaPath(root, workspaceId, mediaId), start, end, mediaId });
+    if (outcome.finished && !range) {
+      await note(workspaceId, mediaId, { fetchedAt: isoNow() });
+      log.info('A whole file was fetched.', { workspaceId, mediaId });
+    } else if (outcome.finished) {
+      log.info('A part of a file was fetched.', { workspaceId, mediaId, bytes: end - start + 1 });
+    } else {
+      await note(workspaceId, mediaId, { failure: { at: isoNow(), kind: 'cut_off', reason: outcome.reason } });
+      log.error('A fetch was cut off; the file is kept, and the attempt is on its record.', { workspaceId, mediaId, reason: outcome.reason });
+    }
   }
 
   /** The answer YouTube gave, read up to a limit: its status and its body as JSON, or null when it is not JSON. */

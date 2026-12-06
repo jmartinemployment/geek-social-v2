@@ -151,19 +151,58 @@ export async function readStored(root, workspaceId, mediaId) {
   return sidecar;
 }
 
+/** One chain of work per stored file, so a record write and a delete of the same file never interleave. */
+const fileChains = new Map();
+
+function withMediaLock(workspaceId, mediaId, work) {
+  const key = `${workspaceId}/${mediaId}`;
+  const run = (fileChains.get(key) ?? Promise.resolve()).then(work);
+  const settled = run.then(() => {}, () => {});
+  fileChains.set(key, settled);
+  void settled.then(() => {
+    if (fileChains.get(key) === settled) fileChains.delete(key);
+  });
+  return run;
+}
+
 /**
  * Deletes a stored file: the sidecar first, so a stop between the two leaves an orphan the next start removes, never a listed file with
  * no data.
  */
-export async function deleteMedia(root, workspaceId, mediaId) {
-  const sidecar = sidecarPath(root, workspaceId, mediaId);
-  const file = mediaPath(root, workspaceId, mediaId);
-  const existed = await Promise.all([sidecar, file].map((target) => stat(target).then(() => true, (error) => {
-    if (error.code === 'ENOENT') return false;
-    throw error;
-  })));
-  if (!existed.some(Boolean)) return false;
-  await rm(sidecar, { force: true });
-  await rm(file, { force: true });
-  return true;
+export function deleteMedia(root, workspaceId, mediaId) {
+  return withMediaLock(workspaceId, mediaId, async () => {
+    const sidecar = sidecarPath(root, workspaceId, mediaId);
+    const file = mediaPath(root, workspaceId, mediaId);
+    const existed = await Promise.all([sidecar, file].map((target) => stat(target).then(() => true, (error) => {
+      if (error.code === 'ENOENT') return false;
+      throw error;
+    })));
+    if (!existed.some(Boolean)) return false;
+    await rm(sidecar, { force: true });
+    await rm(file, { force: true });
+    return true;
+  });
+}
+
+/** The most failed fetches a file's record keeps: the newest, so a link retried for days cannot grow the record without limit. */
+export const FAILURE_LIMIT = 20;
+const REASON_CHARACTERS = 300;
+
+/**
+ * Adds one fetch's outcome to a stored file's record, the sidecar. `fetchedAt` (a whole file went out) sets lastFetchedAt; `failure`
+ * ({ at, kind, reason }) is added to fetchFailures. Answers false when the file is no longer stored, and writes nothing then.
+ */
+export function recordFetch(root, workspaceId, mediaId, { fetchedAt, failure }) {
+  return withMediaLock(workspaceId, mediaId, async () => {
+    const sidecar = await readStored(root, workspaceId, mediaId);
+    if (!sidecar) return false;
+    const record = { ...sidecar };
+    if (fetchedAt) record.lastFetchedAt = fetchedAt;
+    if (failure) {
+      const kept = { ...failure, reason: failure.reason.slice(0, REASON_CHARACTERS) };
+      record.fetchFailures = [...(sidecar.fetchFailures ?? []), kept].slice(-FAILURE_LIMIT);
+    }
+    await writeSidecar(root, record);
+    return true;
+  });
 }
