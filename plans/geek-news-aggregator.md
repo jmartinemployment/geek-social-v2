@@ -15,7 +15,7 @@
 | M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. Pushed 6 Dec: GeekBackend to `537e48cf`, and the crawler's `news` command (`d5696aa`, with tests in `afe3631`, `e09011f` and `1848c56`) in Geek-Crawler-v2. The crawler suite passes 446 tests. Not run live. See "Resolved by design" below. |
 | M4 Quotes, citations, schedule | Not started (no quote code found on 6 Dec); it follows M3. |
 | M1a Store path | Done on both sides. Aggregator: `GeekApiNewsStore` replaces the direct Postgres store (`21a910e`). GeekBackend on `main`: the `0118` schema and `NewsDbContext` (`95885f12`), `repo/news/` routes (`1f580f6b`), the GeekAPI `api/news` proxy (`60d7d048`), and the `0119` batch queue with its routes (`29421bce`, `3070876a`, `537e48cf`). Pushed 6 Dec; GeekBackend `main` is at `537e48cf`, and its 6818 unit tests pass at that commit. Both Railway services deployed. GeekAPI `/health` returns 200. GeekRepository's migration run is not yet confirmed. |
-| Never run | No live `collect` has run. Migrations 0118 and 0119 were deployed to run when GeekRepository starts (6 Dec); whether they applied is not yet confirmed. The GeekBackend integration tests for the news tables and the batch queue have not run, because no test database has been chosen. |
+| Never run | No live `collect` has run. Migrations 0118 and 0119 applied when GeekRepository started on 6 Dec (deploy log `ef803ceb-917a-48d0-9190-ba02492445e2`). The GeekBackend integration tests for the news tables and the batch queue have not run, because no test database has been chosen. |
 
 **Resolved by design: GeekAPI does not start crawls.** The blocker was `GeekCrawlerService.StartCrawlAsync` throwing `InProcessCrawlUnavailableException`. The design that replaced it: GeekAPI queues each batch (`api/news/batches`, with claim and finish routes). The operator's `news` command in Geek-Crawler-v2 claims the batch and starts one `news` crawl per article through `POST /api/geek-crawler/ingest/runs`, sending `newsSource` and `newsBatchId`. Moving crawl control to GeekAPI is separate open work (`Geek-Crawler-v2/plans/move-crawl-reads-to-geekapi.md`, item 4); this design does not need it.
 - The `news` command is committed as `d5696aa`, with its tests in `afe3631`, in Geek-Crawler-v2. The crawler's suite passed (440 tests) on 6 Dec. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
@@ -36,18 +36,17 @@
 Work through these in order. Each gate needs the one before it.
 
 1. **Confirm the migrations ran.** Read GeekRepository's Railway deploy log for `SqlMigrationRunner`: 0118 and 0119 applied, with no critical errors. Then check GeekRepository's `/health`. Its URL is not in the repo, so the owner supplies it. GeekAPI's `/health` already returns 200 with `database: ok`, but that does not show the news tables exist.
-   *6 Dec:* the GeekRepository deploy log (`ef803ceb`, 14:21 UTC) shows `Applying SQL migration 0118_news_schema.sql` and no migration error. No `0119` line appears in the log, so 0119 is not confirmed. GeekRepository's `/health` has not been checked, because its URL is not in the repo.
+   *6 Dec:* the GeekRepository deploy log (`ef803ceb-917a-48d0-9190-ba02492445e2`) shows `Applying SQL migration` for both `0118_news_schema.sql` and `0119_news_batch_queue.sql`, with no critical error. Both are applied. GeekRepository's `/health` has not been checked, because its URL is not in the repo.
 2. **Test the news schema and batch queue against a database.** `GeekBackend.IntegrationTests/NewsBatchQueueIntegrationTests.cs` runs only when `TEST_DATABASE_URL` is set. The owner has ruled out a local Postgres install, so the owner chooses the target. Until then these tests have never run.
 3. **Live check of M3.** Export one verified article from the aggregator, run `npm run news` in Geek-Crawler-v2 on that single line, and check the run and batch rows in GeekAPI. This needs step 1, and the crawler needs `GEEK_API_URL`, `GEEK_BACKEND_API_KEY` and `GEEK_USER_ID`.
 4. **Check the M3 tests against the plan.** Done 6 Dec. The mixed accepted, duplicate and rejected batch is tested (`tests/GeekNewsAggregator.Tests/CollectorTests.cs`, `AcceptedAndDuplicatesAreHandedOffAndRejectedIsRefused`). `dotnet test` passes 146 of 146.
 5. **M4: quotes, citations and the Railway cron.** Start only after step 3 passes.
 
-**Held, outside this plan**
-- GeekBackend commits `0025da9d`, `79ce6fb6`, `150b012b` and `2b99f309`. They remove post timers, add the release route and drop Reel preparation. Not pushed.
-- Geek-Social-v2 planner: pushed 6 Dec (`927d428`, with the Release button). Vercel deploys it. **The Release button calls `POST api/publishing/posts/{id}/release`, which is not on GeekBackend `origin/main`.** The route is in local commit `0025da9d`, and its claim fix is in `2b99f309`. Until GeekAPI ships that route, Release answers 404, and the Planner shows "This post could not be found."
-- GeekBackend has nine unpushed commits: the four above, and five `plans/remove-polling.md` commits (`d9667a35` to `91939dae`).
+**Outside this plan (pushed 6 Dec)**
+- GeekBackend is pushed to `91939dae`. That includes the post timer removal, the release route and the Reel preparation removal (`0025da9d` to `2b99f309`), and the billing sweep removal (`91939dae`).
+- Geek-Social-v2 planner: pushed to `36a818d`, with the Release button. The GeekAPI route it calls, `POST api/publishing/posts/{id}/release`, is now on `origin/main`.
 
-These go out together, after two decisions: how a Reel release waits for Meta (my recommendation is a bounded status poll), and what happens to failed posts. Until then, production GeekAPI still sends scheduled posts at their time.
+Still open: how a Reel release waits for Meta (my recommendation is a bounded status poll), and what happens to failed posts. Production GeekAPI no longer sends scheduled posts at their time, so they go out when released by hand.
 
 ## Stack (recommended: C# / .NET)
 | Choice | Reason |
