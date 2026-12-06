@@ -31,7 +31,7 @@ GeekAPI refuses to start with these half set, so stage all of them, then deploy.
 
 | Variable | Value |
 |---|---|
-| `GEEK_SOCIAL_MEDIA_URL` | `https://media.geekatyourspot.com` |
+| `GEEK_SOCIAL_MEDIA_URL` | `https://geek-media.geekatyourspot.com` |
 | `GEEK_SOCIAL_MEDIA_API_KEY` | key A (sealed) |
 | `GEEK_API_MEDIA_SIGNING_KEY` | the private key from step 1 (sealed) |
 | `GEEK_API_CALLERS` | add `geek-social-media` to the list |
@@ -88,7 +88,7 @@ First compare `Geek-Crawler-Rag/deploy/Caddyfile` (git) with the live `/docker/r
 they differ. Then add:
 
 ```
-media.geekatyourspot.com {
+geek-media.geekatyourspot.com {
 	request_body {
 		max_size 10GB
 	}
@@ -103,7 +103,7 @@ and reload Caddy. Then at Namecheap: an A record, `media` → `2.24.101.90`.
 ## 5. Check
 
 ```
-curl -s https://media.geekatyourspot.com/health                    # {"ok":true}
+curl -s https://geek-media.geekatyourspot.com/health                    # {"ok":true}
 ```
 
 Then on Geek-Social-v2, `/uploads` lists the workspace's files (none yet) instead of "not set up".

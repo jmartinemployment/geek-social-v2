@@ -17,7 +17,7 @@ import { Uploader } from "./uploader.ts";
 
 const SEAGATE = "0A1B2C3D-4E5F-4061-8273-9A8B7C6D5E4F";
 const tokenOf = (n: number) => `eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.file${n}`;
-const fetchUrlOf = (n: number) => `https://media.geekatyourspot.com/m/${tokenOf(n)}`;
+const fetchUrlOf = (n: number) => `https://geek-media.geekatyourspot.com/m/${tokenOf(n)}`;
 
 /** Every file and folder under `root`, hidden ones too, as it is: a file by its size, date and identity, a folder by its date. */
 async function snapshot(root: string, folderTimes = true): Promise<string[]> {

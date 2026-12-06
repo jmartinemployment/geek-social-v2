@@ -7,7 +7,7 @@ const FILE = { id: "6f1c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f00", name: "talk.mp4", byt
 const AD = { id: "7a2d0f1b-2c3d-4e4f-9a5b-6c7d8e9f0a11", name: "spring.png", bytes: 2000, type: "image/png" };
 const TICKET: UploadTicket = {
   mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f",
-  uploadUrl: "https://media.geekatyourspot.com/upload",
+  uploadUrl: "https://geek-media.geekatyourspot.com/upload",
   token: "a.b.c",
   expiresAt: "2026-12-03T18:15:00+00:00",
   maxBytes: 1000,
@@ -132,7 +132,7 @@ test("the library is listed by folder, a listed file is chosen for upload, and a
   assert.deepEqual(await library.list(LOCATION, "Ads"), { kind: "listed", files: [LISTED] });
   assert.deepEqual(await library.choose(LOCATION, LISTED.id), { kind: "chosen", file: AD });
   assert.deepEqual(
-    await library.save(LOCATION, { mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f", fetchUrl: "https://media.geekatyourspot.com/m/a.b.c", folder: "video/shorts", name: "talk - Short 1.mp4", contentType: "video/mp4" }),
+    await library.save(LOCATION, { mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f", fetchUrl: "https://geek-media.geekatyourspot.com/m/a.b.c", folder: "video/shorts", name: "talk - Short 1.mp4", contentType: "video/mp4" }),
     { kind: "saved", libraryName: "video/shorts/talk - Short 1.mp4" },
   );
   assert.deepEqual(did, ["list Ads", `choose ${LISTED.id}`]);
@@ -142,7 +142,7 @@ test("a library answer this page cannot read is an error: an absolute path, a na
   await assert.rejects(findApp(exposed({ list: { kind: "listed", files: [{ ...LISTED, libraryName: "/Volumes/Seagate/library/Ads/spring.png" }] } }).scope)!.library.list(LOCATION, "Ads"), AppAnswerError);
   await assert.rejects(findApp(exposed({ save: { kind: "saved", libraryName: "../elsewhere.mp4" } }).scope)!.library.save(LOCATION, {
     mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f",
-    fetchUrl: "https://media.geekatyourspot.com/m/a.b.c",
+    fetchUrl: "https://geek-media.geekatyourspot.com/m/a.b.c",
     folder: "video",
     name: "x.mp4",
     contentType: "video/mp4",

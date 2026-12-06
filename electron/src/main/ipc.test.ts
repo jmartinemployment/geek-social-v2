@@ -19,14 +19,14 @@ const LISTED_ID = "0123456789abcdef0123456789abcdef";
 const WATCH_ID = "3b241101-e2bb-4255-8caf-4136c566a962";
 const SAVE: SaveRequest = {
   mediaId: "7c9e6679-7425-40de-944b-e07fc1f90ae7",
-  fetchUrl: "https://media.geekatyourspot.com/m/eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl",
+  fetchUrl: "https://geek-media.geekatyourspot.com/m/eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl",
   folder: "video/shorts",
   name: "talk.mp4 (clip 1)",
   contentType: "video/mp4",
 };
 const TICKET: UploadTicket = {
   mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f",
-  uploadUrl: "https://media.geekatyourspot.com/upload",
+  uploadUrl: "https://geek-media.geekatyourspot.com/upload",
   token: "eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl",
   expiresAt: "2026-12-03T18:15:00+00:00",
   maxBytes: 1000,

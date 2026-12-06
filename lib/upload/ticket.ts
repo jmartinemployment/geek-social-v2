@@ -6,7 +6,7 @@ import { z } from "zod";
  */
 
 /** The one address a file is ever sent to. A ticket that names another is refused, and nothing is sent. */
-export const MEDIA_UPLOAD = "https://media.geekatyourspot.com/upload";
+export const MEDIA_UPLOAD = "https://geek-media.geekatyourspot.com/upload";
 
 /** The kinds of file the media server takes: the same nine as GeekAPI's MediaUploadToken.ContentTypes and its token.js. */
 export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;

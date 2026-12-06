@@ -315,7 +315,7 @@ test("a refusal after the go-ahead says the server's sentence, and a body that i
 
 test("nothing is sent to an address that is not the media server's", async () => {
   const open: OpenRequest = () => assert.fail("a request was made");
-  for (const uploadUrl of ["https://evil.example/upload", "https://media.geekatyourspot.com/upload/", "http://media.geekatyourspot.com/upload"]) {
+  for (const uploadUrl of ["https://evil.example/upload", "https://geek-media.geekatyourspot.com/upload/", "http://geek-media.geekatyourspot.com/upload"]) {
     assert.deepEqual(await sendFile(order(open, { uploadUrl }).order), { kind: "failed", why: "The upload address is not the media server's, so nothing was sent." });
   }
 });

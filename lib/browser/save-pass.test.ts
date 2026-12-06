@@ -12,7 +12,7 @@ const SHORT: UnsavedMedia = {
   name: "talk - Short 1.mp4",
   contentType: "video/mp4",
   folder: "video/shorts",
-  fetchUrl: "https://media.geekatyourspot.com/m/a.b.c",
+  fetchUrl: "https://geek-media.geekatyourspot.com/m/a.b.c",
   fetchExpiresAt: "2026-12-03T11:00:00Z",
 };
 const PDF: UnsavedMedia = { ...SHORT, mediaId: "1e0d4b63-8b5f-4a7f-8a2d-3c9a7d2e3f40", kind: "pdf", name: "deck.pdf", contentType: "application/pdf", folder: "Documents" };

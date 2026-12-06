@@ -7,7 +7,7 @@ import type { SendOrder, SendResult } from "./media-upload.ts";
 import { Uploader, type UploaderOptions } from "./uploader.ts";
 
 const FILE: Chosen = { id: "6f1c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f00", path: "/Users/someone/Private/talk.mp4", name: "talk.mp4", bytes: 1000, type: "video/mp4", modifiedMs: 42 };
-const TICKET: UploadTicket = { mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f", uploadUrl: "https://media.geekatyourspot.com/upload", token: "a.b.c", expiresAt: "2026-12-03T18:15:00+00:00", maxBytes: 1000 };
+const TICKET: UploadTicket = { mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f", uploadUrl: "https://geek-media.geekatyourspot.com/upload", token: "a.b.c", expiresAt: "2026-12-03T18:15:00+00:00", maxBytes: 1000 };
 
 function setUp(changes: Partial<UploaderOptions> = {}) {
   const did: string[] = [];
@@ -94,7 +94,7 @@ test("cancel stops the upload under way, and does nothing when none is", async (
 test("a ticket for another address, or for fewer bytes than the file, sends nothing", async () => {
   for (const [ticket, why] of [
     [{ ...TICKET, uploadUrl: "https://evil.example/upload" }, "The upload ticket names an address other than the media server's, so nothing was sent."],
-    [{ ...TICKET, uploadUrl: "http://media.geekatyourspot.com/upload" }, "The upload ticket names an address other than the media server's, so nothing was sent."],
+    [{ ...TICKET, uploadUrl: "http://geek-media.geekatyourspot.com/upload" }, "The upload ticket names an address other than the media server's, so nothing was sent."],
     [{ ...TICKET, maxBytes: 999 }, "The upload ticket does not cover the whole file, so nothing was sent."],
   ] as const) {
     const { uploader, did } = setUp();

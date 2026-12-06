@@ -12,7 +12,7 @@
 - Standing rule: the media server never deletes a stored file on its own. Only the person deletes, through GeekAPI.
 - Postgres rule (`GeekBackend/AGENTS.md`): the media server has no database connection and must not get one. Any product data
   GeekAPI reads for staging is read through a GeekRepository `repo/...` route, never a direct connection from GeekAPI.
-- Public address: `https://media.geekatyourspot.com`, through Caddy (TLS, 10 GB body limit). Caddy is the only way in.
+- Public address: `https://geek-media.geekatyourspot.com`, through Caddy (TLS, 10 GB body limit). Caddy is the only way in.
 
 ## Build status (updated 6 Dec 2026)
 | Part | State |
@@ -75,7 +75,7 @@ matches only `test/*.test.js`.
 ### Phase 4: VPS, Caddy and DNS (DEPLOY.md steps 3 to 5)
 - Create `/srv/geek-social-media` and `workmode`, write `.env` (umask 077), `docker compose up -d --build`, build `words` but do not start it.
 - Caddy: compare `Geek-Crawler-Rag/deploy/Caddyfile` with the live file first. Add the `media.` block. Namecheap A record.
-- Done when: `curl -s https://media.geekatyourspot.com/health` returns `{"ok":true}`, and `/uploads` lists the workspace's files
+- Done when: `curl -s https://geek-media.geekatyourspot.com/health` returns `{"ok":true}`, and `/uploads` lists the workspace's files
   (none yet) instead of "not set up yet".
 
 ### Phase 5: Make the staging page work

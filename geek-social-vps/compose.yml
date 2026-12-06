@@ -28,7 +28,7 @@ services:
     # time on one thread, and only while the media server holds the work-mode lock.
     mem_limit: 768m
     cpus: "1.0"
-    # No published port: Caddy, on the RAG library's network, is the only way in (media.geekatyourspot.com).
+    # No published port: Caddy, on the RAG library's network, is the only way in (geek-media.geekatyourspot.com).
     networks:
       rag:
         aliases:

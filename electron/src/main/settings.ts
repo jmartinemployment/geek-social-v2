@@ -10,7 +10,7 @@ export const DEV_WEBSITE = "http://localhost:3008";
 export const AUTH_ORIGIN = "https://auth.geekatyourspot.com";
 
 /** The one address a file is ever sent to. GeekAPI names it in each upload ticket, and a ticket that names another is refused. */
-export const MEDIA_UPLOAD = "https://media.geekatyourspot.com/upload";
+export const MEDIA_UPLOAD = "https://geek-media.geekatyourspot.com/upload";
 
 /** The media server's origin: the one place a staged file is ever fetched from, to be saved into the Media Library. */
 export const MEDIA_ORIGIN = new URL(MEDIA_UPLOAD).origin;

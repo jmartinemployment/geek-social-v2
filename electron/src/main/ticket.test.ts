@@ -5,7 +5,7 @@ import { ticketProblem, ticketShape } from "./ticket.ts";
 
 const TICKET: UploadTicket = {
   mediaId: "0d9c3a52-7a4e-4f6e-9f1c-2b8f6c1d2e3f",
-  uploadUrl: "https://media.geekatyourspot.com/upload",
+  uploadUrl: "https://geek-media.geekatyourspot.com/upload",
   token: "eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl",
   expiresAt: "2026-12-03T18:15:00+00:00",
   maxBytes: 1000,
@@ -36,7 +36,7 @@ test("a ticket sends a file only to the media server's upload address, and only 
   assert.equal(ticketProblem(TICKET, 1000), null);
   assert.equal(ticketProblem(TICKET, 999), null);
   assert.equal(ticketProblem(TICKET, 1001), "The upload ticket does not cover the whole file, so nothing was sent.");
-  for (const uploadUrl of ["https://evil.example/upload", "http://media.geekatyourspot.com/upload", "https://media.geekatyourspot.com/upload/", "https://media.geekatyourspot.com/internal/push"]) {
+  for (const uploadUrl of ["https://evil.example/upload", "http://geek-media.geekatyourspot.com/upload", "https://geek-media.geekatyourspot.com/upload/", "https://geek-media.geekatyourspot.com/internal/push"]) {
     assert.equal(ticketProblem({ ...TICKET, uploadUrl }, 1000), "The upload ticket names an address other than the media server's, so nothing was sent.", uploadUrl);
   }
 });

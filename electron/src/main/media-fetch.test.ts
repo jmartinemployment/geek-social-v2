@@ -10,7 +10,7 @@ import { folder } from "../test/helpers.ts";
 import { fetchMedia, type FetchOrder, type OpenGet } from "./media-fetch.ts";
 
 const TOKEN = "eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl";
-const FETCH_URL = `https://media.geekatyourspot.com/m/${TOKEN}`;
+const FETCH_URL = `https://geek-media.geekatyourspot.com/m/${TOKEN}`;
 const BYTES = Buffer.alloc(1_500_000, "a short, cut from a talk ");
 
 /** The media server's /m/{token}, as far as a fetch sees it, over plain HTTP. */
@@ -52,11 +52,11 @@ test("nothing is fetched from an address that is not the media server's own /m/{
   const open: OpenGet = () => assert.fail("a request was made");
   for (const fetchUrl of [
     "https://evil.example/m/a.b.c",
-    `http://media.geekatyourspot.com/m/${TOKEN}`,
-    `https://media.geekatyourspot.com/upload`,
-    `https://media.geekatyourspot.com/m/${TOKEN}?x=1`,
-    `https://media.geekatyourspot.com:8443/m/${TOKEN}`,
-    `https://media.geekatyourspot.com/internal/push`,
+    `http://geek-media.geekatyourspot.com/m/${TOKEN}`,
+    `https://geek-media.geekatyourspot.com/upload`,
+    `https://geek-media.geekatyourspot.com/m/${TOKEN}?x=1`,
+    `https://geek-media.geekatyourspot.com:8443/m/${TOKEN}`,
+    `https://geek-media.geekatyourspot.com/internal/push`,
   ]) {
     const fetching = await order(t, open, { fetchUrl });
     assert.deepEqual(await fetchMedia(fetching.order), { kind: "failed", why: "The file's address is not the media server's, so nothing was fetched." }, fetchUrl);

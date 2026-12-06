@@ -93,7 +93,7 @@ test("requests go only to the website and GeekOAuth; hot reload and DevTools onl
   }
   for (const packaged of [true, false]) {
     for (const address of [
-      "https://media.geekatyourspot.com/upload",
+      "https://geek-media.geekatyourspot.com/upload",
       "https://api.geekatyourspot.com/api/workspace",
       "https://fonts.googleapis.com/css",
       "https://evil.example/",

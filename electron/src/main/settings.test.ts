@@ -17,20 +17,20 @@ test("the window opens on the app behind sign-in, not the public home page", () 
 });
 
 test("a file goes only to the media server's upload address, exactly", () => {
-  assert.equal(MEDIA_UPLOAD, "https://media.geekatyourspot.com/upload");
-  assert.equal(isMediaUpload("https://media.geekatyourspot.com/upload"), true);
+  assert.equal(MEDIA_UPLOAD, "https://geek-media.geekatyourspot.com/upload");
+  assert.equal(isMediaUpload("https://geek-media.geekatyourspot.com/upload"), true);
   for (const address of [
-    "http://media.geekatyourspot.com/upload",
-    "https://media.geekatyourspot.com/upload/",
-    "https://media.geekatyourspot.com/upload?x=1",
-    "https://media.geekatyourspot.com/upload#x",
+    "http://geek-media.geekatyourspot.com/upload",
+    "https://geek-media.geekatyourspot.com/upload/",
+    "https://geek-media.geekatyourspot.com/upload?x=1",
+    "https://geek-media.geekatyourspot.com/upload#x",
     "https://MEDIA.geekatyourspot.com/upload",
-    "https://media.geekatyourspot.com:443/upload",
-    "https://media.geekatyourspot.com:8443/upload",
-    "https://media.geekatyourspot.com.evil.example/upload",
-    "https://person:word@media.geekatyourspot.com/upload",
-    "https://media.geekatyourspot.com/internal/slices",
-    "https://media.geekatyourspot.com/upload/../internal",
+    "https://geek-media.geekatyourspot.com:443/upload",
+    "https://geek-media.geekatyourspot.com:8443/upload",
+    "https://geek-media.geekatyourspot.com.evil.example/upload",
+    "https://person:word@geek-media.geekatyourspot.com/upload",
+    "https://geek-media.geekatyourspot.com/internal/slices",
+    "https://geek-media.geekatyourspot.com/upload/../internal",
     "https://evil.example/upload",
     "file:///etc/passwd",
     "not an address",
@@ -42,24 +42,24 @@ test("a file goes only to the media server's upload address, exactly", () => {
 
 test("a staged file is fetched only from the media server's own signed /m/{token} address", () => {
   const token = "eyJhbGciOiJFUzI1NiJ9.eyJtZWRpYV9pZCI6IngifQ.c2lnbmF0dXJl";
-  assert.equal(MEDIA_ORIGIN, "https://media.geekatyourspot.com");
-  assert.equal(isMediaFetch(`https://media.geekatyourspot.com/m/${token}`), true);
+  assert.equal(MEDIA_ORIGIN, "https://geek-media.geekatyourspot.com");
+  assert.equal(isMediaFetch(`https://geek-media.geekatyourspot.com/m/${token}`), true);
   for (const address of [
-    `http://media.geekatyourspot.com/m/${token}`,
+    `http://geek-media.geekatyourspot.com/m/${token}`,
     `https://MEDIA.geekatyourspot.com/m/${token}`,
-    `https://media.geekatyourspot.com:443/m/${token}`,
-    `https://media.geekatyourspot.com:8443/m/${token}`,
-    `https://person:word@media.geekatyourspot.com/m/${token}`,
-    `https://media.geekatyourspot.com.evil.example/m/${token}`,
+    `https://geek-media.geekatyourspot.com:443/m/${token}`,
+    `https://geek-media.geekatyourspot.com:8443/m/${token}`,
+    `https://person:word@geek-media.geekatyourspot.com/m/${token}`,
+    `https://geek-media.geekatyourspot.com.evil.example/m/${token}`,
     `https://evil.example/m/${token}`,
-    `https://media.geekatyourspot.com/m/${token}?download=1`,
-    `https://media.geekatyourspot.com/m/${token}#x`,
-    `https://media.geekatyourspot.com/m/${token}/more`,
-    `https://media.geekatyourspot.com/m/../upload`,
-    "https://media.geekatyourspot.com/m/not-a-token",
-    "https://media.geekatyourspot.com/upload",
-    "https://media.geekatyourspot.com/internal/push",
-    `https://media.geekatyourspot.com/m/${"a".repeat(8400)}.b.c`,
+    `https://geek-media.geekatyourspot.com/m/${token}?download=1`,
+    `https://geek-media.geekatyourspot.com/m/${token}#x`,
+    `https://geek-media.geekatyourspot.com/m/${token}/more`,
+    `https://geek-media.geekatyourspot.com/m/../upload`,
+    "https://geek-media.geekatyourspot.com/m/not-a-token",
+    "https://geek-media.geekatyourspot.com/upload",
+    "https://geek-media.geekatyourspot.com/internal/push",
+    `https://geek-media.geekatyourspot.com/m/${"a".repeat(8400)}.b.c`,
     "file:///etc/passwd",
     "not an address",
     "",
