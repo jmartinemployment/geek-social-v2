@@ -7,28 +7,20 @@
 - Standalone and reusable: core discovery tables remain consumer-agnostic; downstream integrations track delivery separately in `article_deliveries` or consume via CLI/query.
 - Follows `GeekBackend/AGENTS.md`: Postgres is never called directly, all calls go through GeekAPI → GeekRepository → Supabase. An earlier draft of this plan chose Dapper and a direct connection against that rule; that choice is withdrawn.
 
-## Build status (5 Dec 2026)
+## Build status (updated 6 Dec 2026)
 | Part | State |
 |---|---|
-| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`. Committed locally, not pushed. 146 unit tests pass; none touches a database. |
+| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`, on `main`. Committed; no upstream is configured, so push status is unknown. 146 unit tests passed on 5 Dec; none touches a database. Not re-run on 6 Dec. |
 | M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Built and tested against a stand-in consumer. |
-| M3, GeekAPI and crawler side | **Not built: section 4's mechanism does not exist.** See "Blocked" below. |
-| M4 Quotes, citations, schedule | Not started; it follows M3. |
-| M1a Store path | Aggregator side done and committed locally (`21a910e`): `GeekApiNewsStore`, the direct Postgres store removed. GeekBackend side in progress: `repo/news/` routes, `NewsDbContext`, the `0118` SQL file and the GeekAPI proxy. Nothing committed to GeekBackend `main` yet. |
-| Never run | No live `collect` has run, and no SQL has run against any database. |
+| M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. The crawler's `news` command is committed as `d5696aa` in Geek-Crawler-v2, with no tests yet. See "Resolved by design" below. |
+| M4 Quotes, citations, schedule | Not started (no quote code found on 6 Dec); it follows M3. |
+| M1a Store path | Done on both sides. Aggregator: `GeekApiNewsStore` replaces the direct Postgres store (`21a910e`). GeekBackend on `main`: the `0118` schema and `NewsDbContext` (`95885f12`), `repo/news/` routes (`1f580f6b`), the GeekAPI `api/news` proxy (`60d7d048`), and the `0119` batch queue with its routes (`29421bce`, `3070876a`, `537e48cf`). |
+| Never run | No live `collect` has run, and no SQL has run against any database, as of 5 Dec. I found no sign of either on 6 Dec. |
 
-**Blocked: GeekAPI does not start crawls.** `GeekCrawlerService.StartCrawlAsync` throws `InProcessCrawlUnavailableException`
-("GeekAPI does not crawl"); `GeekCrawlerWorker` belongs to the in-process crawler that was made unreachable. Crawls start only on
-the operator's machine: `npm run crawl -- --seed <url> --type <type>`, or the loopback API. Geek-Crawler-v2 then creates its own
-run through `POST /api/geek-crawler/ingest/runs`. So a `news-crawls` endpoint that leaves `pending` runs would leave runs nothing
-crawls. Moving crawl control to GeekAPI is open work in `Geek-Crawler-v2/plans/move-crawl-reads-to-geekapi.md` (item 4).
-- Recommended instead: a `news` command in Geek-Crawler-v2, run on the operator's machine, that reads the aggregator's `export`
-  lines and starts one `news` crawl per article through the existing `ingest/runs` path, sending `newsSource` and `newsBatchId`
-  with the create. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
+**Resolved by design: GeekAPI does not start crawls.** The blocker was `GeekCrawlerService.StartCrawlAsync` throwing `InProcessCrawlUnavailableException`. The design that replaced it: GeekAPI queues each batch (`api/news/batches`, with claim and finish routes). The operator's `news` command in Geek-Crawler-v2 claims the batch and starts one `news` crawl per article through `POST /api/geek-crawler/ingest/runs`, sending `newsSource` and `newsBatchId`. Moving crawl control to GeekAPI is separate open work (`Geek-Crawler-v2/plans/move-crawl-reads-to-geekapi.md`, item 4); this design does not need it.
+- The `news` command is committed as `d5696aa` in Geek-Crawler-v2. It typechecks, and the crawler's suite passed (414 tests) on 6 Dec. It has no tests of its own yet. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
 - Section 4's request shape, `NewsSource` on the run, the `news` crawl type and the quote rules stand either way.
-- Under `plans/manual-release.md` (decision 5), an operator releases each batch with this `news` command. That settles who starts
-  crawls, so GeekAPI does not start crawls. It still receives each batch and queues it. The operator's `news` command claims the queued batch (see `plans/manual-release.md`, "Crawls (decided)"). The command exists in Geek-Crawler-v2 (`src/cli.ts`, `src/news/`), and
-  it typechecks. Its changes are uncommitted in that repo, and it has no tests yet.
+- Under `plans/manual-release.md` (decision 5), an operator releases each batch with the `news` command. GeekAPI receives each batch and queues it; it does not start crawls. See `plans/manual-release.md`, "Crawls (decided)".
 
 **Differences from the tables below, as built**
 - `discovered_articles` also has `resolved_url_hash` (unique; two links to one article verify it once, the second ends
@@ -163,7 +155,7 @@ The tables below are the aggregator's as built. The DDL moves from `Sql/0001_new
 | `author` | Optional. Person, Organization, string or array; names kept in order | — |
 
 ## 4. Geek-Crawler integration contract
-- The crawler's own `POST /crawls` is loopback-only, unauthenticated and due for deletion, so the handoff was planned to go to **GeekAPI**. As written this does not work: see "Blocked" under Build status.
+- The crawler's own `POST /crawls` is loopback-only, unauthenticated and due for deletion, so the handoff was planned to go to **GeekAPI**. As written this does not work: see "Resolved by design" under Build status.
 - **One request per `collect` run and topic; one crawl run per article.** GeekAPI refuses a run with more than one seed ("One crawl covers one URL", `GeekCrawlerService.cs:137`), and so does the crawler (`server.ts`). The batch is kept together by `newsBatchId` (the `collectionRunId`) stored on every run it creates.
 - Consumers are listed in configuration (name, URL, credential, topics). Another app reuses the aggregator by being listed there, or by `export --topic <topic> --since <iso-date>`, which writes verified articles as JSON lines.
 
@@ -174,6 +166,8 @@ The tables below are the aggregator's as built. The DDL moves from `Sql/0001_new
 | New endpoint `POST geek-crawler/news-crawls` | GeekAPI `Controllers/GeekCrawler/GeekCrawlerController.cs`, beside `StartCrawl` (`:69`) |
 | `NewsSource` and `NewsBatchId` stored on each run | `GeekCrawlerRun` (Mongo, `BsonClassMap`), `CreateGeekCrawlerRunCommand` |
 | Store behind GeekAPI (`news` schema) | GeekBackend: `GeekRepository/Controllers/News`, `Data/NewsDbContext.cs`, `Migrations/Sql/0118_news_schema.sql`, GeekAPI `Controllers/News` proxy, caller `geek-news-aggregator` in `GEEK_API_CALLERS`. Aggregator: `GeekApiNewsStore` |
+
+> Superseded in part (6 Dec): the `news-crawls` endpoint and its answers below were not built as written. Their work is the batch queue (`api/news/batches`) and `newsSource` on `ingest/runs`. See Build status.
 
 Request (service credential, per GeekBackend `AGENTS.md`):
 ```json
