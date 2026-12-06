@@ -1,4 +1,27 @@
-# Remove polling: plan (not started, waiting for approval)
+# Remove polling: plan (approved 6 Dec 2026, in progress)
+
+## Status (6 Dec 2026)
+| Step | State |
+|---|---|
+| 1. Meta webhook check | Done 5 Dec: no webhook for container status is documented. Decision 3 is now option (c), so no further check is needed. |
+| 2. Guard test | Done, `d9667a35` (GeekBackend, `NoTimerTicksSourceTests`). It refuses a timer outside an approved list, and the list must match exactly. The list now holds only the billing sweep. |
+| 3. Crawl schedules | Done, `514721d7`. One timer per enabled schedule, read at startup a page at a time, claimed by compare-and-set on the due time. The one-minute scan is gone. |
+| 4. Billing sweep and daily report | Daily report done, `3540119c`: each look returns the next time it is due (07:00 New York, ten minutes after a claim another instance holds, a minute after a failure). Billing sweep open, see below. |
+| 5. Stalled crawl runs | Done, `b5b683b2`. One check per running run, armed by ingest events (create and status for thirty seconds, batches for five minutes) and once at startup. A check reads the store when due. |
+| 6. Instagram status | Option (c), approved 6 Dec: the bounded wait in `InstagramPublisher.WaitUntilFinishedAsync` (one read a minute, at most five minutes) stays as an approved exception. No code change. |
+| 7. Smoke-test harness | Not found in the scratchpad any more, so there is nothing to change. |
+| 8. Verify | 6 Dec: GeekBackend 6845 of 6845 unit tests pass; the media server 94 of 94; Geek-Social-v2 219 of 219. |
+
+**Billing sweep (step 4, open).** `OverageBilling` closes each subscription's period once its end is two hours past
+(`OverageBilling.CloseAfter`), charges PayPal for the minutes, and suspends tenants. A timer per cycle end needs three things, and
+this is the design the billing owner should review before any change:
+- A way to read each active subscription's next period end, paged. `ListDueAsync` returns only subscriptions already due, and passing a
+  far-future cutoff at startup would not page.
+- A hook where a period renews, so its timer moves to the new end. Either a PayPal renewal or the close can move it; this is not yet decided.
+- A decision on suspensions: checked per subscription, or on a timer of their own.
+
+**Known gap, stalled runs (step 5).** A run is checked by the process that received its last event. If that process stops and no
+other event reaches any process, the run is checked again only at the next startup. The scan it replaces covered that case.
 
 ## Rule
 `GeekBackend/AGENTS.md`, "Realtime progress (no polling)": status is pushed, not checked on a timer. Forbidden: client timers that
@@ -80,4 +103,5 @@ Meta's publish call can answer "not ready" itself: error 9007, subcode 2207027, 
 The download report and its response (`plans/media-server.md`, "Fetch outcome"). That path already pushes without polling.
 
 ## Approval
-Nothing in this plan starts until you approve it, including the decisions above.
+Approved 6 Dec 2026 on the recommendations in the decisions above (1 yes, 2 option a, 3 option c, 4 yes). The billing sweep is the one
+step still open, pending the design review in the status section.
