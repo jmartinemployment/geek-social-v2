@@ -26,6 +26,9 @@ crawls. Moving crawl control to GeekAPI is open work in `Geek-Crawler-v2/plans/m
   lines and starts one `news` crawl per article through the existing `ingest/runs` path, sending `newsSource` and `newsBatchId`
   with the create. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
 - Section 4's request shape, `NewsSource` on the run, the `news` crawl type and the quote rules stand either way.
+- Under `plans/manual-release.md` (decision 5), an operator releases each batch with this `news` command. That settles who starts
+  crawls, so the GeekAPI `news-crawls` endpoint is not needed. The command exists in Geek-Crawler-v2 (`src/cli.ts`, `src/news/`), and
+  it typechecks. Its changes are uncommitted in that repo, and it has no tests yet.
 
 **Differences from the tables below, as built**
 - `discovered_articles` also has `resolved_url_hash` (unique; two links to one article verify it once, the second ends
