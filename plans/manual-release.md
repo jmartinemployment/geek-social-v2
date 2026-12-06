@@ -1,4 +1,4 @@
-# Manual release of posts: plan (not started, waiting for approval)
+# Manual release of posts: plan (decided 6 Dec 2026; code pushed 6 Dec; live check pending)
 
 ## Decision
 Posts are not sent at a set time. A person releases each post from the planner, and GeekAPI sends it at once. Automatic timed sending
@@ -30,8 +30,8 @@ publishing code.
 - Geek-Social-v2 planner: a "Release" button on each scheduled post, calling GeekAPI through the server, as the other planner actions do.
 
 ## Not-ready answers (Meta)
-- A Reel or image that Meta has not finished processing answers "not ready." That post becomes `failed` with that reason. Failed posts
-  already "may be scheduled again", so the person releases it again. No timer and no polling.
+- A Reel or image that Meta has not finished processing answers "not ready." That post becomes `failed` with that reason.
+  A failed post is not sent again until its cause is fixed: fix the cause, delete the failed post, schedule its draft again, then release. GeekRepository refuses the schedule while the failed post exists (`4419d109`). No timer and no polling.
 - This replaces the 30-minute guess. It also removes the need for the status read before publishing, as in option (d) of
   `plans/remove-polling.md`.
 
@@ -55,16 +55,16 @@ the batch from the crawler. This is a separate decision. The crawler's start rou
 ## Steps, in order
 1. Approve the decisions below.
 2. Done: no scheduled posts exist for a future time (see decision 3).
-3. GeekAPI: add the release route and the send-on-release path, with tests for release, a second release (409), and a not-ready Reel.
-4. GeekAPI: remove post timers, `ReelPrepareWork`, `PrepareLead`, and the post part of the scheduler's startup reload. Update the tests.
-5. Geek-Social-v2: "Release" action in the planner; show times in the person's zone; test the button and the 409 message.
+3. Done, pushed 6 Dec (GeekBackend `0025da9d` to `2b99f309`): the release route and the send-on-release path. Tests for a second release (409) and a not-ready Reel are not confirmed in this plan.
+4. Done, pushed 6 Dec (`0025da9d` to `2b99f309`): post timers, `ReelPrepareWork` and `PrepareLead` removed. The scheduler's post reload was removed in the same range.
+5. Done, planner pushed 6 Dec (`36a818d`): the "Release" action. Showing times in the person's zone, and testing the 409 message, are not confirmed in this plan.
 6. GeekBackend and Geek-Social-v2 are pushed only after step 5 passes. GeekBackend's push deploys to Railway.
 7. Live check: release one Reel and one image to a test account. Record what Meta answered in this plan.
 8. Update `plans/remove-polling.md` and `plans/media-server.md` to say that post timers and Reel preparation are gone.
 
 ## Decisions
 1. Decided (6 Dec 2026): `scheduled` means "waiting for release". No schema change.
-2. Decided (6 Dec 2026): a not-ready Reel becomes `failed` with the reason, and can be released again.
+2. Decided (6 Dec 2026): a not-ready Reel becomes `failed` with the reason. A failed post is not sent again until its cause is fixed (see Not-ready answers).
 3. Moot (owner confirmed, 6 Dec 2026): no posts are scheduled for a future time, so nothing needs converting at deploy.
 4. Decided (6 Dec 2026): `scheduled_for` stays as a planning note only. It sends nothing.
 5. Crawls: decided, see "Crawls (decided)" below.
