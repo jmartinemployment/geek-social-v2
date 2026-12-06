@@ -12,6 +12,7 @@ import type {
   CtaInput,
   DraftEdit,
   MediaView,
+  StagedMediaView,
   UnsavedMediaView,
   RagPage,
   RagProject,
@@ -146,6 +147,8 @@ export function runsApi(send: Send) {
      * not yet in the Media Library.
      */
     deleteMedia: async (mediaId: string) => readAccepted(await send(`${base}/media/${id(mediaId)}`, { method: "DELETE" })),
+    /** Each file GeekAPI recorded on staging, with its library name and the runs, drafts and posts that still need it. */
+    stagedMedia: async () => readAnswer<StagedMediaView>(await send(`${base}/media/staged`)),
     /** Every stored file not yet in the Media Library, with the address the app fetches it from. */
     unsavedMedia: async () => readAnswer<UnsavedMediaView>(await send(`${base}/media/unsaved`)),
     /** The app saved the file into the Media Library under `libraryName`. The same name again is accepted; another is refused (409). */

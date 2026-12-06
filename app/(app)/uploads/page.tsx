@@ -6,12 +6,13 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { Notice, PageFrame, Panel, ReadFailed, Skeleton, tableClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
+import { stagingState } from "@/lib/staging";
 
 export const metadata: Metadata = { title: "Media Server" };
 
 /**
- * The Media Server: staging. What is on the media server now, of every kind, how much of the quota it takes, and whether each file
- * is in the Media Library yet. A file leaves staging once it is in the library and no run, draft or post waiting needs it.
+ * The Media Server: staging. What is on the media server now, of every kind, how much of the quota it takes, and why each file is
+ * still there. A file leaves staging once it is in the Media Library and no run, draft or post waiting needs it.
  */
 export default function MediaServer() {
   return (
@@ -44,7 +45,7 @@ async function MediaList() {
       </Panel>
     );
   }
-  const [media, unsaved] = await Promise.all([outcome(() => renderApi.media()), outcome(() => renderApi.unsavedMedia())]);
+  const [media, staged] = await Promise.all([outcome(() => renderApi.media()), outcome(() => renderApi.stagedMedia())]);
   if (!media.ok) {
     return (
       <Panel title="On the server">
@@ -56,14 +57,14 @@ async function MediaList() {
       </Panel>
     );
   }
-  if (!unsaved.ok) {
+  if (!staged.ok) {
     return (
       <Panel title="On the server">
-        <ReadFailed what="Which files are in your Media Library" error={unsaved.error} />
+        <ReadFailed what="Why each file is still here" error={staged.error} />
       </Panel>
     );
   }
-  const notInLibrary = new Set(unsaved.value.media.map((item) => item.mediaId));
+  const uses = new Map(staged.value.media.map((use) => [use.mediaId, use]));
 
   const { usedBytes, quotaBytes } = media.value;
   const share = quotaBytes > 0 ? Math.min(100, (usedBytes / quotaBytes) * 100) : 100;
@@ -94,7 +95,7 @@ async function MediaList() {
               <th className={tableClass.head}>Kind</th>
               <th className={tableClass.head}>Size</th>
               <th className={tableClass.head}>Added</th>
-              <th className={tableClass.head}>Media Library</th>
+              <th className={tableClass.head}>Kept here because</th>
               <th className={tableClass.head}>
                 <span className="sr-only">Actions</span>
               </th>
@@ -102,7 +103,7 @@ async function MediaList() {
           </thead>
           <tbody>
             {media.value.media.map((item) => (
-              <MediaRow key={item.mediaId} item={item} inLibrary={!notInLibrary.has(item.mediaId)} />
+              <MediaRow key={item.mediaId} item={item} state={stagingState(uses.get(item.mediaId))} />
             ))}
           </tbody>
         </table>

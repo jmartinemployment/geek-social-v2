@@ -240,6 +240,49 @@ export interface UnsavedMediaView {
   media: UnsavedMedia[];
 }
 
+/** A run that names a staged file as its source or among its clips. */
+export interface MediaRunUse {
+  runId: string;
+  status: string;
+}
+
+/** A draft that holds a staged file, and whether one of its posts is published or not sent. */
+export interface MediaDraftUse {
+  draftId: string;
+  platform: string;
+  postType: string;
+  title: string | null;
+  done: boolean;
+}
+
+/** A post that holds a staged file. */
+export interface MediaPostUse {
+  postId: string;
+  platform: string;
+  postType: string;
+  status: string;
+  scheduledFor: string;
+}
+
+/**
+ * One file GeekAPI recorded on the media server and has not deleted from it: its Media Library name (null until the app saves it),
+ * whether any run, draft or post has ever named it, and only the runs, drafts and posts that still need it. GeekAPI's staging rule
+ * decides by this same answer.
+ */
+export interface StagedMediaUse {
+  mediaId: string;
+  libraryName: string | null;
+  used: boolean;
+  runs: MediaRunUse[];
+  drafts: MediaDraftUse[];
+  posts: MediaPostUse[];
+}
+
+/** GET api/geek-content-creator/media/staged. */
+export interface StagedMediaView {
+  media: StagedMediaUse[];
+}
+
 /** GET api/geek-content-creator/media: the files and how much of the quota they take. */
 export interface MediaView {
   media: MediaItem[];

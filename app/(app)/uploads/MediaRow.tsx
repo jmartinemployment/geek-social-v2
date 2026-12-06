@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useTransition } from "react";
 import { deleteMedia } from "@/app/(app)/uploads/actions";
 import { Time } from "@/components/Time";
@@ -7,12 +8,14 @@ import { useToast } from "@/components/Toaster";
 import { Badge, ErrorNote, buttonClass, tableClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
+import type { KeptReason, StagingState } from "@/lib/staging";
+import { platformWords, postStatusWords, postTypeWords, runStatusWords } from "@/lib/words";
 
 /**
- * One staged file: what it is, how big, when it arrived, and whether it is in the Media Library yet. Staging keeps it until it is
- * in the library and nothing waiting needs it; the person may delete it sooner, after a second click, once it is in the library.
+ * One staged file, as a row of the Media Server table: what it is, how big, when it arrived, and why it is still here. Only a file in
+ * the Media Library that nothing needs can be deleted, after a second click; GeekAPI refuses any other, so no other is offered.
  */
-export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: boolean }) {
+export function MediaRow({ item, state }: { item: MediaItem; state: StagingState }) {
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
@@ -42,35 +45,86 @@ export function MediaRow({ item, inLibrary }: { item: MediaItem; inLibrary: bool
         <Time value={item.createdAt} />
       </td>
       <td className={tableClass.cell}>
-        {inLibrary ? (
-          <Badge tone="good">Saved</Badge>
-        ) : (
-          <>
-            <Badge tone="warn">Not yet</Badge>
-            <p className="mt-1 text-xs text-soft">The Geek-Social-v2 app saves it there; until then it cannot be deleted.</p>
-          </>
-        )}
+        {state.inLibrary ? <Badge tone="good">Saved</Badge> : <Badge tone="warn">Not yet</Badge>}
+        <ul className="mt-1 space-y-0.5 text-xs text-soft">
+          {state.reasons.map((reason) => (
+            <li key={keyOf(reason)}>
+              <Reason reason={reason} />
+            </li>
+          ))}
+        </ul>
       </td>
       <td className={`${tableClass.cell} text-right`}>
-        <div className="flex justify-end gap-2">
-          {confirming ? (
-            <>
-              <button type="button" onClick={remove} disabled={deleting} className={buttonClass.danger}>
-                {deleting ? "Deleting…" : "Delete it"}
+        {state.deletable ? (
+          <div className="flex justify-end gap-2">
+            {confirming ? (
+              <>
+                <button type="button" onClick={remove} disabled={deleting} className={buttonClass.danger}>
+                  {deleting ? "Deleting…" : "Delete it"}
+                </button>
+                <button type="button" onClick={() => setConfirming(false)} className={buttonClass.secondary}>
+                  Keep
+                </button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirming(true)} className={buttonClass.danger}>
+                Delete
               </button>
-              <button type="button" onClick={() => setConfirming(false)} className={buttonClass.secondary}>
-                Keep
-              </button>
-            </>
-          ) : (
-            <button type="button" onClick={() => setConfirming(true)} className={buttonClass.danger}>
-              Delete
-            </button>
-          )}
-        </div>
+            )}
+          </div>
+        ) : null}
       </td>
     </tr>
   );
+}
+
+/** One reason, in words: what keeps the file here, and until when. */
+function Reason({ reason }: { reason: KeptReason }) {
+  switch (reason.kind) {
+    case "no-record":
+      return <>Geek-Social has no record of this file, so it stays here and cannot be deleted from this page.</>;
+    case "not-saved":
+      return <>Not in your Media Library yet. The Geek-Social-v2 app saves it there; until it has, it stays here.</>;
+    case "run":
+      return (
+        <>
+          Kept for a <Link href={`/runs/${encodeURIComponent(reason.run.runId)}`} className="underline">run</Link> that has not finished (
+          {runStatusWords(reason.run.status)}).
+        </>
+      );
+    case "draft":
+      return (
+        <>
+          Kept for the draft {reason.draft.title ? <>&ldquo;{reason.draft.title}&rdquo;</> : "with no title"} (
+          {postTypeWords(reason.draft.postType)}, {platformWords(reason.draft.platform)}) until one of its posts is published or not sent.
+        </>
+      );
+    case "post":
+      return (
+        <>
+          Kept for a {postTypeWords(reason.post.postType)} on {platformWords(reason.post.platform)},{" "}
+          {postStatusWords(reason.post.status).toLowerCase()} for <Time value={reason.post.scheduledFor} />
+          {reason.post.status === "failed" ? ": it may be scheduled again" : ""}.
+        </>
+      );
+    case "never-used":
+      return <>No run or post has used it yet. It stays here until one has and is done with it, or until you delete it.</>;
+    case "nothing-needs-it":
+      return <>Nothing needs it any more. It leaves staging at the next post sent, run finished or file saved, or you can delete it now.</>;
+  }
+}
+
+function keyOf(reason: KeptReason): string {
+  switch (reason.kind) {
+    case "run":
+      return `run ${reason.run.runId}`;
+    case "draft":
+      return `draft ${reason.draft.draftId}`;
+    case "post":
+      return `post ${reason.post.postId}`;
+    default:
+      return reason.kind;
+  }
 }
 
 /** What the file is: a clip cut from a video, or by its type a video, an image or a PDF (one GeekAPI drew for a carousel included). */
