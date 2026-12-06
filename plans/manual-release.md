@@ -1,0 +1,70 @@
+# Manual release of posts: plan (not started, waiting for approval)
+
+## Decision
+Posts are not sent at a set time. A person releases each post from the planner, and GeekAPI sends it at once. Automatic timed sending
+is removed for posts. Reason: a time cannot be kept across time zones, and the timer logic it needs is the most fragile part of the
+publishing code.
+
+## What changes
+- **Sending:** the scheduler stops holding a timer for each post. `PublishSchedule` no longer calls `Watch` for posts. A new release
+  call runs the send (`PostSendWork`) straight away.
+- **Reels:** the preparation step 30 minutes ahead (`ReelPrepareWork`, `PublishTimes.PrepareLead`) goes. The container is made and
+  published at release. The stored container id and the "prepared too late" failure path go with it.
+- **Scheduler:** no post items. Its startup reload of timers no longer applies to posts. Its other users are unchanged.
+- **Time:** `scheduled_for` stops being a trigger. Times are stored in UTC, as now, and shown in the person's zone. They no longer decide
+  when anything sends.
+- **Planner:** a scheduled post shows a "Release" action. Posts are listed with their status; nothing is sent until someone releases one.
+
+## What stays
+- The claim. A release can arrive twice, or at two GeekAPI instances; the send still claims the post first.
+- The publishers (Meta, LinkedIn, YouTube), their results, and the post events to the browser.
+- The staging rule. A file is deleted only after its post reaches published or not sent, as now.
+- The media server. It has no timing logic, so it is unchanged. Fetch links are made at release, so the one-hour window only has to
+  cover Meta's immediate fetch.
+- The download record from `plans/media-server.md`.
+
+## Interfaces (proposed)
+- GeekAPI: `POST api/publishing/posts/{id}/release`. Claims the post, sends it, and answers with the outcome. A second release of a
+  post that is already sent or in progress answers 409 and sends nothing.
+- GeekRepository: no new table. The release reads and writes the existing post row.
+- Geek-Social-v2 planner: a "Release" button on each scheduled post, calling GeekAPI through the server, as the other planner actions do.
+
+## Not-ready answers (Meta)
+- A Reel or image that Meta has not finished processing answers "not ready." That post becomes `failed` with that reason. Failed posts
+  already "may be scheduled again", so the person releases it again. No timer and no polling.
+- This replaces the 30-minute guess. It also removes the need for the status read before publishing, as in option (d) of
+  `plans/remove-polling.md`.
+
+## Existing scheduled posts at deploy
+Posts already scheduled for a future time have timers in memory, and those timers are lost on deploy. Before deploy:
+1. Count the `scheduled` posts in GeekRepository with a time in the future, per account.
+2. Decide per post: release now, or keep waiting for its time. Keeping means the old timer logic stays until those posts are drained.
+3. Prepared Reels (a stored container id) are released through the new path. Their containers may have expired after 24 hours;
+   those are failed and released again.
+
+## Crawls (optional, same model)
+The news crawl that is blocked today (see `plans/geek-news-aggregator.md`, section 4) could use the same release: an operator releases
+the batch from the crawler. This is a separate decision. The crawler's start route is still loopback-only.
+
+## Steps, in order
+1. Approve the decisions below.
+2. Inventory the scheduled posts (see "Existing scheduled posts at deploy").
+3. GeekAPI: add the release route and the send-on-release path, with tests for release, a second release (409), and a not-ready Reel.
+4. GeekAPI: remove post timers, `ReelPrepareWork`, `PrepareLead`, and the post part of the scheduler's startup reload. Update the tests.
+5. Geek-Social-v2: "Release" action in the planner; show times in the person's zone; test the button and the 409 message.
+6. GeekBackend and Geek-Social-v2 are pushed only after step 5 passes. GeekBackend's push deploys to Railway.
+7. Live check: release one Reel and one image to a test account. Record what Meta answered in this plan.
+8. Update `plans/remove-polling.md` and `plans/media-server.md` to say that post timers and Reel preparation are gone.
+
+## Decisions needed
+1. Status: keep `scheduled` to mean "waiting for release" (no schema change), or add a new status.
+2. Not-ready Reel: `failed` with the reason and a release again (recommended), or a separate waiting state.
+3. Scheduled posts at deploy: release them all, or keep their timers until they are sent.
+4. Keep `scheduled_for` as a planning note shown to the person, or remove it.
+5. Crawls: use the same release model now, or after posts.
+
+## Risks
+- A post waits until someone releases it. Mitigation: the planner lists unreleased posts first, with their age.
+- A release sent twice. Mitigation: the claim, and the 409 answer.
+- A token that has expired before release. Mitigation: the release fails with the account's reason, as now.
+- A Reel whose container expires (24 hours) before release. Mitigation: failed, released again.
