@@ -10,12 +10,12 @@
 ## Build status (5 Dec 2026)
 | Part | State |
 |---|---|
-| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`. 134 unit tests pass. Not committed. |
+| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`. Committed locally, not pushed. 146 unit tests pass; none touches a database. |
 | M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Built and tested against a stand-in consumer. |
 | M3, GeekAPI and crawler side | **Not built: section 4's mechanism does not exist.** See "Blocked" below. |
 | M4 Quotes, citations, schedule | Not started; it follows M3. |
-| Rule compliance | **Not compliant as built.** `PostgresNewsStore`, `Migrator`, `Sql/0001_news_schema.sql`, `NEWS_DATABASE_URL`, and the Npgsql and Dapper references open a direct connection to Supabase. They are removed when the Store path below lands. |
-| Never run | `PostgresNewsStore`, `migrate` and the SQL file have not touched a database, and must not. No live `collect` has run. |
+| M1a Store path | Aggregator side done and committed locally (`21a910e`): `GeekApiNewsStore`, the direct Postgres store removed. GeekBackend side in progress: `repo/news/` routes, `NewsDbContext`, the `0118` SQL file and the GeekAPI proxy. Nothing committed to GeekBackend `main` yet. |
+| Never run | No live `collect` has run, and no SQL has run against any database. |
 
 **Blocked: GeekAPI does not start crawls.** `GeekCrawlerService.StartCrawlAsync` throws `InProcessCrawlUnavailableException`
 ("GeekAPI does not crawl"); `GeekCrawlerWorker` belongs to the in-process crawler that was made unreachable. Crawls start only on
