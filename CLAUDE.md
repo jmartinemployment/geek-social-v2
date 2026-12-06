@@ -34,3 +34,9 @@ These rules live in other repos. Read them before changing data or status code.
 
 - `README.md` is out of date. It refers to `src/` paths, which this repo does not have, and to a `social-realtime` hub. The code uses `app/` and `lib/`, the `workflow-realtime` and `publishing` hubs, and `GEEK_API_URL` (`lib/env.ts`). Treat the README as stale until it is updated.
 - The dev server runs on port 3008 (`package.json`), but the README lists `localhost:3006` for the OAuth callbacks. Confirm which port is registered before relying on either.
+
+## Git (local rule)
+
+- Commit every change directly on `main`, with the attribution lines. Run the build and tests first when they apply.
+- Do not use `git stash`, git branches (creating, switching or merging feature branches) or git worktrees.
+- If a change can't be committed yet, say so; don't park it in a stash or a branch.
