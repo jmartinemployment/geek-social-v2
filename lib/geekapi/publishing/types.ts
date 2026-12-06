@@ -126,3 +126,19 @@ export interface DisconnectOutcome {
   accessRevoked: boolean | null;
   accessNote: string | null;
 }
+
+/**
+ * What GeekAPI answers a release with (200): the post was published, failed, or not_sent (a demo account's, which never publishes).
+ * A failed post carries GeekAPI's reason in `error`.
+ */
+export interface ReleaseOutcome {
+  status: "published" | "failed" | "not_sent";
+  platformPostId: string | null;
+  error: string | null;
+}
+
+/**
+ * A release as this app reads it. 409 (the post is no longer scheduled: sent, or being sent) and 404 (no such post) are answers
+ * here, not thrown: the release sent nothing, and the post is listed as it stands.
+ */
+export type ReleaseAnswer = { ok: true; outcome: ReleaseOutcome } | { ok: false; reason: "not_scheduled" | "not_found" };

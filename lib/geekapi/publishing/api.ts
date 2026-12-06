@@ -8,6 +8,8 @@ import type {
   ConnectOutcome,
   DisconnectOutcome,
   Post,
+  ReleaseAnswer,
+  ReleaseOutcome,
   ScheduleRequest,
   SocialAccount,
 } from "@/lib/geekapi/publishing/types";
@@ -60,6 +62,12 @@ const accountsViewSchema = z.object({
   platforms: z.array(z.object({ platform: z.string().min(1), configured: z.boolean(), problem: z.string().nullable() })),
 }) satisfies z.ZodType<AccountsView>;
 
+const releaseOutcomeSchema = z.object({
+  status: z.enum(["published", "failed", "not_sent"]),
+  platformPostId: z.string().nullable(),
+  error: z.string().nullable(),
+}) satisfies z.ZodType<ReleaseOutcome>;
+
 /**
  * GeekAPI's api/publishing routes: posts and the connected accounts they go out through. Each method is one call, resolving
  * to what the route promises or throwing the ApiError that says why not. The workspace is never sent: GeekAPI finds it from
@@ -84,6 +92,19 @@ export function publishingApi(send: Send) {
     schedule: async (request: ScheduleRequest) => readChecked(await send(posts, json(request)), postSchema, "the scheduled post"),
     /** Deletes a scheduled post (unscheduling it) or a failed one; the draft stays. Refused (409) for one being sent or sent. */
     deletePost: async (postId: string) => readChecked(await send(`${posts}/${id(postId)}`, { method: "DELETE" }), postSchema, "the removed post"),
+    /**
+     * Sends a scheduled post now, through its account. GeekAPI claims the post first, so a release of one already sent or being
+     * sent answers 409 and sends nothing; a post GeekAPI does not know answers 404. Both are answers, not thrown. Any other
+     * refusal is thrown as its ApiError.
+     */
+    release: async (postId: string): Promise<ReleaseAnswer> => {
+      const response = await send(`${posts}/${id(postId)}/release`, { method: "POST" });
+      if (response.status === 409 || response.status === 404) {
+        await response.body?.cancel();
+        return { ok: false, reason: response.status === 409 ? "not_scheduled" : "not_found" };
+      }
+      return { ok: true, outcome: await readChecked(response, releaseOutcomeSchema, "the released post") };
+    },
 
     accounts: async () => readChecked(await send(accounts), accountsViewSchema, "your accounts"),
     /**
