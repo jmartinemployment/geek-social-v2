@@ -42,7 +42,13 @@ Posts already scheduled for a future time have timers in memory, and those timer
 3. Prepared Reels (a stored container id) are released through the new path. Their containers may have expired after 24 hours;
    those are failed and released again.
 
-## Crawls (optional, same model)
+## Crawls (decided, 6 Dec 2026)
+- GeekAPI receives each news batch from the aggregator and queues it. It starts nothing.
+- The operator's `news` command on the crawl machine claims the next queued batch with an outbound request to GeekAPI. The claim is
+  the release. It is atomic, so a batch is claimed once.
+- The crawler runs the batch locally and sends results back through the existing ingest route.
+- The crawler accepts no inbound connections.
+- Needs: a claim route in GeekAPI, a caller key for the crawler, and a queue in GeekRepository.
 The news crawl that is blocked today (see `plans/geek-news-aggregator.md`, section 4) could use the same release: an operator releases
 the batch from the crawler. This is a separate decision. The crawler's start route is still loopback-only.
 
@@ -61,7 +67,7 @@ the batch from the crawler. This is a separate decision. The crawler's start rou
 2. Not-ready Reel: `failed` with the reason and a release again (recommended), or a separate waiting state.
 3. Scheduled posts at deploy: release them all, or keep their timers until they are sent.
 4. Keep `scheduled_for` as a planning note shown to the person, or remove it.
-5. Crawls: use the same release model now, or after posts.
+5. Crawls: decided, see "Crawls (decided)" below.
 
 ## Risks
 - A post waits until someone releases it. Mitigation: the planner lists unreleased posts first, with their age.
