@@ -1,98 +1,63 @@
-# GeekSocial Operator UI (`geek-social`)
+# Geek-Social-v2
 
-## Overview
-* **Purpose:** Multi-tenant operator dashboard and inbox for GeekSocial, which runs inside `GeekAPI`. Monitors comments on connected social accounts, uses AI to classify comments and draft replies, holds drafts for human approval, and publishes link posts.
-* **Architecture:** Stateless Next.js frontend with no database and no stored platform credentials of its own.
-* **Reference Docs:**
-  * **API Contract:** `GeekBackend/docs/GEEK-SOCIAL-API.md`
-  * **Roadmap:** `plans/geek-social-roadmap-2026-11-18.md` (Revision 3, frozen 2026-11-18)
-  * **Scope & Pricing:** `GeekBackend/docs/GEEKSOCIAL-SCOPE.md`, `GeekBackend/docs/market-research-2026-11-18/`, `plans/geek-social-competitor-pricing-2026-11-18.md`
+The signed-in app for planning and publishing social content. A run produces drafts; you schedule them to connected accounts; the files they go out with are kept on the media server and in your Media Library.
 
----
+## What it does
 
-## Core Domain & Status
-* **Platforms:**
-  * **Built in `GeekAPI`:** Facebook Pages, Instagram, LinkedIn (Company Pages & Profiles), and YouTube. *(LinkedIn and YouTube have not yet been tested against live networks.)*
-  * **Planned Connectors:** Google Business Profile, X, TikTok, and Pinterest.
-  * **Deferred:** Nextdoor (lacks automated publishing; handling deferred until all other connectors ship).
-  * **Connection Model:** GeekSocial owns the developer app on each network; tenants connect via OAuth sign-in.
-* **AI Provider:** Configurable in `GeekAPI` via `LlmProviders__DefaultProvider` (Anthropic, OpenAI, Gemini, Perplexity, or Groq, with no default). Only `/activity` displays provider, model, key status, and platform clearance; all other screens refer generically to "the AI provider."
-* **Billing (Unbuilt):** Planned as a paid SaaS using PayPal (modeled on `GeekBackend/docs/Geek-Receptionist.md`). Currently, `/welcome` provisions a free tenant for any signed-in user.
+- **Accounts:** connect LinkedIn (a company page or your profile), a Facebook Page, Instagram and YouTube. You sign in on each platform's own page. GeekAPI keeps the access, encrypted; this app never sees it.
+- **Runs:** AI runs that produce drafts. Once every piece of a run has passed, its drafts appear in the planner.
+- **Planner:** schedule a text post, a graphic, a carousel or a Short through one or more connected accounts. Articles, scripts and ads are copied out.
+- **Media Server (`/uploads`):** the files your posts go out with. Each stays until it is saved to your Media Library and nothing waiting needs it.
+- **Media Library (`/library`):** a folder on your own drive, the permanent home of every file. Geek-Social never deletes or renames anything in it.
 
----
+## Layout
 
-## Routes & Pages
-*All status codes and reviewer rules map to plain-English copy in `src/lib/social/words.ts`.*
+- `app/(app)/`: signed-in pages (accounts, ctas, dashboard, library, planner, runs, uploads).
+- `app/api/`: sign-in routes (`auth/`), the live stream (`live/`), and draft and run files (`drafts/[id]/`, `runs/[id]/`).
+- `app/(app)/accounts/callback/[platform]`: where GeekAPI sends the browser back after a platform sign-in.
+- `lib/geekapi/`: calls to GeekAPI, server-side only.
+- `lib/server/`: the SignalR connection to GeekAPI (`hub-bridge.ts`) and the connect results.
+- `lib/live-protocol.ts`: the messages the live stream forwards.
+- `proxy.ts`: renews the session's access token before each render.
+- `electron/`: a desktop app that uploads from the person's computer to the media server. Its own package.
+- `geek-social-vps/media/`: the media server, a Node service that runs on a VPS through `docker compose`. Its own package, with deployment notes in `geek-social-vps/DEPLOY.md`.
+- `plans/`: planning documents. Not tracked by git.
 
-| Path | Function |
+## How it talks to other services
+
+- The app has no database. Server code calls GeekAPI with the signed-in person's token. The browser talks only to this app.
+- Live updates: `/api/live` relays GeekAPI's hub messages (`/hubs/workflow-realtime` and `/hubs/publishing`) to the browser as server-sent events. Messages carry ids and states only, and pages read the changed item again. Nothing polls.
+- Postgres and polling rules are set in the GeekBackend repo, in `AGENTS.md`: "Nothing reaches Postgres except GeekRepository" and "Realtime progress (no polling)".
+
+## Setup
+
+1. `npm install`
+2. Create `.env.local` with the variables below.
+3. `npm run dev`, then open http://localhost:3008.
+
+| Name | Requirement |
 | :--- | :--- |
-| `/` | **Inbox:** View drafts by tab (`Pending`, `For a person`, `Refused`, `Rejected`, `Approved and held`, `Sent`, `Failed`). Actions: Edit (explicit `Save`), Approve and send, Send, Reject. |
-| `/comments` | **Unhandled Comments:** View comments that did not become drafts (`Held`, `Failed`, `Waiting`, `No reply needed`). Actions: Run again, Like. |
-| `/accounts` | **Connections:** Connect Facebook Page, LinkedIn Profile/Page, or YouTube channel. Toggle `Pause sends` (explicit `Save`) and `Resync`. Auto-sending is disabled; all replies require human approval. |
-| `/connect/[platform]/callback` | **OAuth Callbacks:** Handles returns for `meta`, `linkedin`, `linkedin-profile`, and `youtube` and completes linking with `GeekAPI`. |
-| `/posts` | **Link Posts:** Suggest copy, edit, publish link posts, and view published posts. |
-| `/activity` | **Status & Audit:** Tenant-specific comment/draft counts, 30-day failures, active AI provider/clearance, Meta settings, send limits, and global GeekSocial failures. |
+| `OAUTH_ISSUER_URL` | GeekOAuth's issuer, over https, with no trailing slash. |
+| `OAUTH_CLIENT_ID` | The public client's id, `geek-social-v2`. There is no client secret. |
+| `OAUTH_REDIRECT_URI` | This app's callback. It must end in `/api/auth/callback` and carry no query. |
+| `SESSION_SECRET` | At least 32 characters. Encrypts the session cookies. Rotating it signs everyone out. |
+| `GEEK_API_URL` | GeekAPI's origin. Read on the server only. |
 
----
+Startup fails and names any variable that is missing or malformed.
 
-## Authentication & `GeekAPI` Integration
-* **OAuth Flow (BFF Pattern):**
-  * Uses GeekOAuth Authorization Code with PKCE (`S256`) as confidential client `geek-social` (`openid-client` and `jose`, no Auth.js).
-  * `/api/auth/login` and `/api/auth/register` generate PKCE verifier, state, and nonce in a short-lived encrypted cookie (10-minute TTL for sign-in; 1-hour TTL for sign-up).
-  * `/api/auth/register` redirects to GeekOAuth's `/Account/Register` with the `/connect/authorize` request as `returnUrl` so users can register, confirm email, and complete sign-in.
-  * `/api/auth/callback` validates state, exchanges the code, verifies the ID token against GeekOAuth's JWKS, and stores the session in a chunked, encrypted `HttpOnly`, `SameSite=Lax` cookie (`gs_session.0`, `.1`, etc.). No tokens reach client-side JavaScript.
-  * `/api/auth/logout` (`POST` via same-origin `fetch`, never a form post) clears cookies and returns `{ redirectTo }` for GeekOAuth's `end_session_endpoint`.
-* **Session Renewal:**
-  * `src/proxy.ts` refreshes access tokens before page renders and saves rotated refresh tokens.
-  * `fetchWithAuth()` (`src/lib/api-client.ts`) handles token renewal and a single `401` retry in Route Handlers/Server Actions, deduplicating concurrent refresh requests.
-  * `invalid_grant` terminates the session; transient network errors preserve the session and notify the user. `verifySession()` (`src/lib/dal.ts`) re-verifies sessions on Server Component reads.
-* **REST Calls:**
-  * The browser never calls `GeekAPI` directly, and there is no REST proxy route.
-  * Server Components and Server Actions call `<GeekAPI>/api/social/<path>` using the server-side Bearer token with scopes: `openid profile email roles offline_access geeksocial.manage`.
-* **Real-Time Updates (SignalR → SSE):**
-  * The server connects to `<GeekAPI>/hubs/social-realtime` via SignalR (WebSockets + Bearer token) and forwards events (`draftChanged`, `commentChanged`, `accountChanged`) to the browser over SSE (`/api/live-updates`).
-  * Browser `EventSource` sends only cookies; pages re-fetch updated items via REST upon receiving an event. No timer polling is used.
-  * The stream closes every ~280 seconds to reconnect with a refreshed token. `401`/`403` stops the stream with a reason, and disconnects show a banner across all pages.
+The dev server runs on port 3008 (`package.json`), but the callback registered with GeekOAuth must match the port you use. Check which one is registered before you sign in locally.
 
----
+## Commands
 
-## UI & UX Behavior
-* **No Full-Page Reloads:** Every write action (`approve`, `edit`, `reject`, `publish`, `sign out`) executes via `fetch` to a route. Automated tests fail if any `<form>` uses `action` or `method`. Full navigations occur only during OAuth redirects (sign-in, registration, and session logout).
-* **Loading States:** Card-shaped skeleton loaders with screen-reader text.
-* **Notifications:** Non-blocking toasts rendered outside the page layout. Success toasts auto-dismiss; error toasts persist until dismissed. Actionable errors also display inline at the point of failure.
-* **Optimistic UI (Strict Boundaries):**
-  * **Allowed:** Rejecting a draft updates the UI immediately, reverting to server state (or prior state with `"may have been rejected"`) if the request fails.
-  * **Forbidden:** `Approve`, `Send`, `Publish`, and `Pause sends` must never update optimistically because they trigger external side effects or alter live sending behavior.
+- `npm run dev`: development server on port 3008.
+- `npm run build`: production build. Its `postbuild` step fails the build if the live route's SignalR dependencies are missing from the traced files.
+- `npm run start`: serves the build on port 3008.
+- `npm run typecheck`: `next typegen` and `tsc --noEmit`.
+- `npm run lint`: ESLint.
+- `npm test`: every test suite.
+- One test file: `node --import ./test/hooks.mjs --import tsx --test lib/staging.test.ts`. The hooks stub `server-only`, so server modules load in plain Node.
 
----
+## Other packages
 
-## Environment Variables
-*The five required variables are validated at build and server startup—missing or malformed values fail fast and name the variable without printing secret values. Generate secrets with `openssl rand -base64 32` (see `.env.example` for `.env.local` setup).*
-
-| Name | Requirement | Description |
-| :--- | :--- | :--- |
-| `OAUTH_ISSUER_URL` | Required | GeekOAuth issuer URL (e.g., `https://geekatyourspot.com`; requires `https` outside `localhost`). |
-| `OAUTH_CLIENT_ID` | Required | Confidential client ID (`geek-social`). |
-| `OAUTH_CLIENT_SECRET` | Required | Server-only secret (min 16 characters; matches `GEEK_SOCIAL_CLIENT_SECRET` in GeekOAuth). |
-| `OAUTH_REDIRECT_URI` | Required | Callback URL (`<origin>/api/auth/callback`); must match a registered URI on the client. Its origin also derives `<origin>/signed-out`. |
-| `SESSION_SECRET` | Required | Encryption key for session and sign-in cookies (min 32 characters; rotating invalidates all active sessions). |
-| `NEXT_PUBLIC_GEEK_API_URL` | Optional | Base URL for `GeekAPI` REST calls and SignalR hub (defaults to `https://geekatyourspot.com`). |
-
----
-
-## OAuth Redirect Registration
-* **GeekOAuth (`geek-social` client — confidential, PKCE required, seeded when `GEEK_SOCIAL_CLIENT_SECRET` is configured):**
-
-| Environment | Redirect URI | Post-Logout Redirect URI |
-| :--- | :--- | :--- |
-| **Production** | `https://geekatyourspot.com` | `https://geekatyourspot.com` |
-| **Local** | `http://localhost:3006/api/auth/callback` | `http://localhost:3006/signed-out` |
-
-* **Social Platform Apps:** Register `<origin>/connect/[platform]/callback` for each environment above, where `<origin>` is derived server-side from `OAUTH_REDIRECT_URI`:
-  * **Meta:** `/connect/meta/callback`
-  * **LinkedIn (Company Pages):** `/connect/linkedin/callback`
-  * **LinkedIn (Profile):** `/connect/linkedin-profile/callback`
-  * **YouTube:** `/connect/youtube/callback`
-* **CORS & Security Notes:**
-  * `GeekAPI` does not need this app's origins in its CORS allowlist because all browser requests go through the Next.js server and `/api/live-updates`.
-  * **Do not register `https://vercel.app`:** That domain belongs to an unrelated third-party site, not this project (this project's Vercel domains are `geek-social-coral.vercel.app` and `https://geekatyourspot.com`). See `AUDIT.md`.
+- **Electron (`electron/`):** `npm run start` builds and launches it. `npm test`, `npm run typecheck` and `npm run lint` are its own.
+- **Media server (`geek-social-vps/media/`):** `npm test`. Don't run bare `node --test` there, because it picks up a fixture and reports a failure.

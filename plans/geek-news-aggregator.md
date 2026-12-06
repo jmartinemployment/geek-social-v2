@@ -1,0 +1,202 @@
+# Geek-News-Aggregator: plan
+
+## Context
+- Goal: find news articles by topic, prove each is a real `NewsArticle`, and hand verified URLs plus metadata to downstream consumers (starting with Geek-Crawler via GeekAPI), so full text reaches the RAG library and GeekAPI can write blog posts that cite it.
+- The aggregator stores **no article body**. Body text stays the crawler's `blocks`; nothing here makes or reads Markdown.
+- Discovery and delivery state is not crawl data, so it lives in Postgres: GeekRepository's database (Supabase), schema `news`. The aggregator opens no database connection. Every store call goes aggregator → GeekAPI → GeekRepository → Supabase (see Store path). The crawl itself stays Mongo, reached through GeekAPI. Nothing on the crawl path reads the `news` schema.
+- Standalone and reusable: core discovery tables remain consumer-agnostic; downstream integrations track delivery separately in `article_deliveries` or consume via CLI/query.
+- Follows `GeekBackend/AGENTS.md`: Postgres is never called directly, all calls go through GeekAPI → GeekRepository → Supabase. An earlier draft of this plan chose Dapper and a direct connection against that rule; that choice is withdrawn.
+
+## Build status (5 Dec 2026)
+| Part | State |
+|---|---|
+| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`. 134 unit tests pass. Not committed. |
+| M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Built and tested against a stand-in consumer. |
+| M3, GeekAPI and crawler side | **Not built: section 4's mechanism does not exist.** See "Blocked" below. |
+| M4 Quotes, citations, schedule | Not started; it follows M3. |
+| Rule compliance | **Not compliant as built.** `PostgresNewsStore`, `Migrator`, `Sql/0001_news_schema.sql`, `NEWS_DATABASE_URL`, and the Npgsql and Dapper references open a direct connection to Supabase. They are removed when the Store path below lands. |
+| Never run | `PostgresNewsStore`, `migrate` and the SQL file have not touched a database, and must not. No live `collect` has run. |
+
+**Blocked: GeekAPI does not start crawls.** `GeekCrawlerService.StartCrawlAsync` throws `InProcessCrawlUnavailableException`
+("GeekAPI does not crawl"); `GeekCrawlerWorker` belongs to the in-process crawler that was made unreachable. Crawls start only on
+the operator's machine: `npm run crawl -- --seed <url> --type <type>`, or the loopback API. Geek-Crawler-v2 then creates its own
+run through `POST /api/geek-crawler/ingest/runs`. So a `news-crawls` endpoint that leaves `pending` runs would leave runs nothing
+crawls. Moving crawl control to GeekAPI is open work in `Geek-Crawler-v2/plans/move-crawl-reads-to-geekapi.md` (item 4).
+- Recommended instead: a `news` command in Geek-Crawler-v2, run on the operator's machine, that reads the aggregator's `export`
+  lines and starts one `news` crawl per article through the existing `ingest/runs` path, sending `newsSource` and `newsBatchId`
+  with the create. The aggregator pushes to nothing; `NEWS_CONSUMERS` is `[]` for this consumer.
+- Section 4's request shape, `NewsSource` on the run, the `news` crawl type and the quote rules stand either way.
+
+**Differences from the tables below, as built**
+- `discovered_articles` also has `resolved_url_hash` (unique; two links to one article verify it once, the second ends
+  `duplicate_article`), `skip_detail` and `discovered_at`. `collection_run_feeds` also has `skip_detail` and `items_without_link`.
+- robots.txt is read for every address requested, redirect hops included, not only the final one.
+- A feed item whose link is not http(s) is recorded `invalid_url`.
+- A fourth command, `add-feed`, subscribes to a feed.
+- A `datePublished` with no offset is read as UTC and may be up to 14 hours ahead of now.
+- A wrapper link that answers 200 with a page (Google News) ends `jsonld_missing` or a robots reason, not `unresolved_redirect`.
+
+## Stack (recommended: C# / .NET)
+| Choice | Reason |
+|---|---|
+| .NET console app, commands: `collect`, `export`, `add-feed` | Fits Railway and a GeekAPI client; supports both push delivery and pull/CLI reuse. No database driver: see Store path |
+| Run by a Railway cron job; the process exits when done | No in-process timer or sleep loop |
+| `System.ServiceModel.Syndication` (RSS/Atom), AngleSharp (HTML), `System.Text.Json` (JSON-LD) | No custom parsers |
+| Schema lives in GeekRepository: a SQL file under `GeekRepository/Migrations/Sql/` and `NewsDbContext` (EF, no EF migrations) | As `geek_gtm` is done; GeekRepository's `SqlMigrationRunner` applies the file |
+| Repo: `/Users/jeffmartin/development/Geek-News-Aggregator` | Standalone; topic lives in `feeds` rows, not code |
+
+## 1. Architecture and data flow
+| Step | What happens | On failure |
+|---|---|---|
+| 1. Start | `collect` creates a `collection_runs` row, `running`, through the store | Exception: run ends `failed` with its error, exit code 1 |
+| 2. Read feeds | One GET per enabled feed; parse items to candidate URLs | Feed recorded `skipped` with reason; other feeds continue |
+| 3. Resolve | Follow up to 5 redirects; normalise (lower-case host, drop fragment and `utm_*`) | `unresolved_redirect` |
+| 4. Dedup | Store call `TryInsertDiscoveredAsync`: inserts if `url_hash` is new; an existing row ends the item | A URL is fetched once, ever |
+| 5. Robots | GET `/robots.txt` once per host per run | `robots_missing`, `robots_unavailable`, `robots_disallowed` |
+| 6. Fetch | One GET of the article; no retry | `http_403`, `http_429`, `http_other`, `fetch_error`, `not_html` |
+| 7. Extract | Section 3 rules | A skip reason from section 3 |
+| 8. Persist | `discovered_articles` row becomes `verified` with metadata, or `skipped` with reason | — |
+| 9. Hand off | One batch POST per `topic` of the run's `verified` rows to each configured consumer (section 4) | `article_deliveries` row recorded `refused` with the response; not retried |
+| 10. Finish | Counts written; run `completed` | — |
+
+- Every HTTP call is made once. A skipped or refused row is final; the operator re-queues it by hand (`DELETE` the row). Search feeds must give links that redirect over plain HTTP (Bing News RSS, direct publisher feeds). Google News RSS is not supported: its links are encoded pages, not redirects, so none reaches its article; they are not decoded.
+
+## Store path: through GeekAPI, never a direct connection
+- `INewsStore` stays the seam. `GeekApiNewsStore` (an HTTP client) replaces `PostgresNewsStore`. The in-memory store stays for tests.
+- Chain: the aggregator calls GeekAPI with its own key (caller `geek-news-aggregator`, listed in `GEEK_API_CALLERS`, as `geek-social-media` is in `geek-social-vps/DEPLOY.md`). GeekAPI calls GeekRepository with the short-lived ES256 token it signs per request. GeekRepository alone reaches Supabase.
+- Settings: `NEWS_DATABASE_URL` and the `migrate` command are removed. `GEEK_API_URL` and `GEEK_API_KEY` are added, with the names the media server's `.env` uses.
+- `news.schema_migrations` is dropped. GeekRepository's `SqlMigrationRunner` records each file.
+- Proposed routes. GeekAPI serves them under `api/news/` as an internal proxy, as `GeekAPI/Controllers/Gtm/GtmInternalProxyController.cs` does. GeekRepository serves them under `repo/news/` through `NewsDbContext`, as `GtmDbContext` does.
+
+| `INewsStore` method | Route (proposed) | Behaviour |
+|---|---|---|
+| `AddFeedAsync`, `GetEnabledFeedsAsync` | `POST feeds`, `GET feeds?enabled=true` | |
+| `CreateRunAsync`, `CompleteRunAsync`, `FailRunAsync` | `POST runs`, `POST runs/{id}/complete`, `POST runs/{id}/fail` | |
+| `RecordFeedResultAsync` | `POST runs/{id}/feeds` | |
+| `TryInsertDiscoveredAsync` | `POST articles` | Inserts when `url_hash` is new; answers `false` when it is not |
+| `TryClaimResolvedUrlAsync` | `POST articles/{id}/resolved-url` | Answers `false` when another article holds the address |
+| `MarkSkippedAsync`, `MarkVerifiedAsync` | `POST articles/{id}/skipped`, `POST articles/{id}/verified` | |
+| `GetVerifiedForRunAsync`, `GetVerifiedSinceAsync` | `GET runs/{id}/verified`, `GET verified?topic=&since=` | |
+| `RecordDeliveriesAsync` | `POST deliveries` | |
+
+- One HTTP call per store call. That is acceptable at feed volume; batch the per-article writes if volume grows. Volume is not yet measured.
+- If GeekAPI cannot be reached, a store call fails and the process exits 1. The run's `failed` row cannot be written either, so the cron's exit status is the only record. A later run does not repair it.
+
+## 2. Schema `news` (GeekRepository's Postgres, Supabase)
+The tables below are the aggregator's as built. The DDL moves from `Sql/0001_news_schema.sql` to `GeekRepository/Migrations/Sql/` under the next free number (0118 at the last fetch of `GeekBackend`; check when built).
+
+**`feeds`**
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `name` | text not null | |
+| `topic` | text not null | For example `ai`, `accounting`; scopes feeds and deliveries by vertical. No default: a feed without a topic is refused |
+| `url` | text not null unique | |
+| `kind` | text not null | check: `rss`, `atom`, `search` |
+| `allow_article_type` | boolean not null | `true` only for a trusted publisher feed; a check constraint refuses it on `kind = 'search'` |
+| `enabled` | boolean not null | |
+| `created_at` | timestamptz not null | |
+
+**`collection_runs`**
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `started_at`, `finished_at` | timestamptz | `finished_at` null while running |
+| `status` | text not null | check: `running`, `completed`, `failed` |
+| `error` | text | set only when `failed` |
+| `feeds_read`, `feeds_skipped`, `items_seen`, `items_new`, `verified`, `skipped`, `handed_off`, `handoff_refused` | int not null | |
+
+**`collection_run_feeds`** (one row per feed per run, so a feed that failed is on record)
+| Column | Type | Notes |
+|---|---|---|
+| `run_id`, `feed_id` | uuid FK, joint PK | |
+| `status` | text not null | check: `read`, `skipped` |
+| `skip_reason` | text | `http_403`, `http_429`, `http_other`, `fetch_error`, `feed_unparseable` |
+| `http_status`, `items` | int | |
+
+**`discovered_articles`** (discovery and verification only; no consumer's ids)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid PK | |
+| `url_hash` | bytea not null unique | SHA-256 of the normalised URL; the dedup key |
+| `topic` | text not null | Copied from `feeds.topic` when first discovered |
+| `feed_item_url`, `resolved_url` | text | as listed in the feed; after redirects |
+| `feed_id`, `run_id` | uuid FK | where and when first seen |
+| `status` | text not null | check: `discovered`, `verified`, `skipped` |
+| `skip_reason`, `http_status` | text, int | `skip_reason` required when `skipped` (check constraint) |
+| `schema_type` | text | the exact `@type` found |
+| `headline`, `publisher_name`, `publisher_url` | text | |
+| `date_published` | timestamptz | |
+| `author_names` | text[] | empty when the page names none |
+| `json_ld` | jsonb | the chosen node, as published |
+
+**`article_deliveries`** (one row per article per consumer, so each consumer is served independently)
+| Column | Type | Notes |
+|---|---|---|
+| `article_id` | uuid FK | `discovered_articles.id`; joint PK with `consumer` |
+| `consumer` | text not null | for example `geek-crawler` |
+| `status` | text not null | check: `handed_off`, `refused` |
+| `external_run_id` | text | the consumer's own id, for example GeekAPI's crawl `runId` |
+| `delivered_at` | timestamptz not null | |
+| `error` | text | status and body when refused |
+
+## 3. JSON-LD extraction and validation
+- Read every `<script type="application/ld+json">`. Flatten top-level arrays and `@graph` into one node list. Resolve `author`
+  and `publisher` given as `{"@id": ...}` against that list.
+- Accepted `@type` (string or array): `NewsArticle`, `ReportageNewsArticle`, `AnalysisNewsArticle`, `BackgroundNewsArticle`, `OpinionNewsArticle`, `ReviewNewsArticle`. `Article` and `BlogPosting` are accepted only from a feed with `allow_article_type`; from any other feed they end `not_news_article`.
+- **Page URL matching.** Exactly one accepted node must match the resolved URL after normalising:
+  1. its `url` (string) or `mainEntityOfPage` (string, or the `@id` of an object);
+  2. if the page has a single accepted node with neither field, the page's `<link rel="canonical">` is matched instead.
+  3. Open Graph, `<title>` and `<meta>` tags are never read in place of missing JSON-LD fields.
+
+| Field | Rule | Skip reason |
+|---|---|---|
+| Blocks | At least one parses | `jsonld_missing`, `jsonld_invalid` |
+| Type | A type accepted for this article's feed is present | `not_news_article` |
+| Node | Exactly one accepted node matches the page | `news_article_ambiguous`, `url_mismatch` |
+| `headline` | Non-empty string | `headline_missing` |
+| `datePublished` | Parses as ISO 8601; not in the future | `date_invalid` |
+| `publisher` | `name` is a non-empty string | `publisher_missing` |
+| `author` | Optional. Person, Organization, string or array; names kept in order | — |
+
+## 4. Geek-Crawler integration contract
+- The crawler's own `POST /crawls` is loopback-only, unauthenticated and due for deletion, so the handoff was planned to go to **GeekAPI**. As written this does not work: see "Blocked" under Build status.
+- **One request per `collect` run and topic; one crawl run per article.** GeekAPI refuses a run with more than one seed ("One crawl covers one URL", `GeekCrawlerService.cs:137`), and so does the crawler (`server.ts`). The batch is kept together by `newsBatchId` (the `collectionRunId`) stored on every run it creates.
+- Consumers are listed in configuration (name, URL, credential, topics). Another app reuses the aggregator by being listed there, or by `export --topic <topic> --since <iso-date>`, which writes verified articles as JSON lines.
+
+| Work | Where |
+|---|---|
+| Add crawl type `news` | `Geek-Crawler-v2/src/crawl/types.ts` (`CrawlTypes`) and GeekAPI's `CrawlTypes` |
+| A `news` run fetches the seed only: no sitemap, no link harvest | `Geek-Crawler-v2/src/crawl/orchestrator.ts`, `crawl-limits.ts` |
+| New endpoint `POST geek-crawler/news-crawls` | GeekAPI `Controllers/GeekCrawler/GeekCrawlerController.cs`, beside `StartCrawl` (`:69`) |
+| `NewsSource` and `NewsBatchId` stored on each run | `GeekCrawlerRun` (Mongo, `BsonClassMap`), `CreateGeekCrawlerRunCommand` |
+| Store behind GeekAPI (`news` schema) | GeekBackend: `GeekRepository/Controllers/News`, `Data/NewsDbContext.cs`, `Migrations/Sql/0118_news_schema.sql`, GeekAPI `Controllers/News` proxy, caller `geek-news-aggregator` in `GEEK_API_CALLERS`. Aggregator: `GeekApiNewsStore` |
+
+Request (service credential, per GeekBackend `AGENTS.md`):
+```json
+{ "collectionRunId": "9a4b...", "topic": "ai", "articles": [
+  { "url": "https://example.com/ai/story", "aggregatorArticleId": "6f1c...",
+    "source": { "schemaType": "NewsArticle", "headline": "…", "datePublished": "2026-12-04T14:00:00Z",
+                "authors": ["Name One"], "publisher": { "name": "Example News", "url": "https://example.com" } } } ] }
+```
+| Answer | Meaning | `article_deliveries` rows |
+|---|---|---|
+| `202 { "newsBatchId", "accepted": [{ "aggregatorArticleId", "runId" }], "duplicates": [{ "aggregatorArticleId", "runId" }], "rejected": [{ "aggregatorArticleId", "reason" }] }` | A `pending` `news` run per accepted article; a duplicate names the run that already holds the URL | accepted and duplicates `handed_off` with their `runId`; rejected `refused` with the reason |
+| `400` | Whole payload refused; body says why | every article `refused` |
+| Other | GeekAPI failed | every article `refused` |
+
+**Quotes and `citation` on the generated post** (GeekAPI, `Services/ContentCreator`)
+- **Selection:** the News Quote agent picks one verbatim, notable quote per source article from that run's stored `blocks`, paired with the source's `resolved_url`.
+- **Verification:** before rendering or saving, GeekAPI sends each quote and its source's `blocks` to the RAG library's `POST /v1/verify` (already called by `HttpGeekCrawlerRagClient`). The service runs `verify_quote`, which cleans escaped markup and collapses empty table cells, then `quote_in_text`, which lower-cases and collapses whitespace. Curly quotes, dashes and non-breaking spaces are NOT folded: a quote must match the page's characters. A failed quote halts that article and surfaces the mismatch for review: no silent drop, no retry.
+- **Rendering:** the agent returns a `QuoteParagraph` node, `{ "text": "...", "citeUrl": "..." }`, never tags. It is a new `Paragraph` record in `ContentDocument`. `SectionHtmlRenderer` alone renders it as `<blockquote cite="<resolved_url>">`, with the visible source attribution linked from that source's `citation` entry.
+- **Parity:** every verified blockquote has exactly one `citation` entry, and a source with no verified blockquote is left out. Code builds the array from `NewsSource`; the model never writes it.
+- **Entry shape:** `{"@type", "headline", "url", "datePublished", "author": [{"@type":"Person","name"}], "publisher": {"@type":"Organization","name","url"}}`. `@type` is `NewsArticle` for every NewsArticle subtype; `Article` and `BlogPosting` keep their own. `discovered_articles.schema_type` keeps the type as published. A field the source did not publish is left out, never filled in. A post with no entries is not published as a news post.
+
+## 5. Build order
+| Milestone | Built | Tested by |
+|---|---|---|
+| M1 Discovery | Repo, SQL file (with indexes on `topic`, `status`, `run_id`, `date_published`; to move to GeekRepository), `migrate` (to be removed), feed reading, redirect resolution, dedup, run and feed records | Unit tests on fixture RSS/Atom files against an in-memory store; no test touches a database |
+| M1a Store path | `GeekApiNewsStore`; GeekAPI proxy; GeekRepository `news` routes, `NewsDbContext` and the SQL file. `PostgresNewsStore`, `Migrator` and `Sql/` deleted from the aggregator | Aggregator tests against a stub HTTP handler for each route; GeekBackend tests under its own rules. No write to Supabase until reviewed |
+| M2 Verification | Robots gate, article fetch, JSON-LD rules, all skip reasons | Unit tests on fixture HTML: one per row of the section 3 table and per HTTP outcome; `Article` accepted and refused by the feed's flag; canonical-link match |
+| M3 Handoff | `news` crawl type, batch `news-crawls` endpoint, `NewsSource` and `NewsBatchId` on the run, `article_deliveries`, consumer configuration, `export` | GeekBackend and crawler unit tests; aggregator tests against a stub HTTP handler for each answer, including a mixed accepted/duplicate/rejected batch |
+| M4 Quotes, citations and schedule | `QuoteParagraph`, its rendering, the quote check, the citation builder; Railway cron service | Unit tests: a failed quote halts, blockquote and `citation` match one to one; one live `collect`, checked by reading the run's rows |
