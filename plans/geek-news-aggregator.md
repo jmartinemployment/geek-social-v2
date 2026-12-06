@@ -39,7 +39,7 @@ Work through these in order. Each gate needs the one before it.
 
 1. **Confirm the migrations ran.** Read GeekRepository's Railway deploy log for `SqlMigrationRunner`: 0118 and 0119 applied, with no critical errors. Then check GeekRepository's `/health`. It has no public domain, so check it through GeekAPI's logs. GeekAPI's `/health` already returns 200 with `database: ok`, but that does not show the news tables exist.
    *6 Dec:* the GeekRepository deploy log (`ef803ceb-917a-48d0-9190-ba02492445e2`, 14:21 UTC) shows `Applying SQL migration` for both `0118_news_schema.sql` and `0119_news_batch_queue.sql`, with no error line. The runner logs no success line, so "applied" is inferred from the absence of errors. GeekRepository has no public domain (checked 6 Dec), so its `/health` is reachable only inside Railway. GeekAPI's logs show `geek-repository.railway.internal:5050/health` returning 200 at 15:30 UTC on 6 Dec. The news tables themselves are still unchecked.
-2. **Test the news schema and batch queue against a database.** `GeekBackend.IntegrationTests/NewsBatchQueueIntegrationTests.cs` runs only when `TEST_DATABASE_URL` is set. The owner has ruled out a local Postgres install, so the owner chooses the target. Until then these tests have never run.
+2. **Test the news schema and batch queue through GeekRepository, against production Supabase.** The tests call GeekRepository's `repo/news` routes and never connect to the database directly. The current `GeekBackend.IntegrationTests/NewsBatchQueueIntegrationTests.cs` connects with `TEST_DATABASE_URL` and must be rewritten to use the routes. Test rows stay in production, so they are scoped to a test topic. Not yet written or run.
 3. **Live check of M3.** Done 6 Dec through GeekAPI (see Build status). The run's report read back as `complete`, `Published`, with no failures.
 4. **Check the M3 tests against the plan.** Done 6 Dec. The mixed accepted, duplicate and rejected batch is tested (`tests/GeekNewsAggregator.Tests/CollectorTests.cs`, `AcceptedAndDuplicatesAreHandedOffAndRejectedIsRefused`). `dotnet test` passes 146 of 146.
 5. **M4: quotes, citations and the Railway cron.** Step 3 has passed, so M4 can start. It needs decisions first: where the cron runs, and which key it uses.
@@ -50,7 +50,7 @@ Work through these in order. Each gate needs the one before it.
 - **Failed posts.** The block on rescheduling a failed post's draft is pushed (`4419d109`). It has not been run against the live database. Confirm with one failed post.
 - **Source target.** 43 feeds are subscribed under `ai-news`, with 633 articles verified across 19 publishers. The target is 100 to 200, and most verified volume so far is general tech. More candidates need checking, and each new feed is a production row.
 - **Cleanup.** The aggregator's production key and the `flow-test` and `ai-news` test data are still live. Decide when to remove them.
-- **Database tests.** Step 2 needs a test design that never connects to the database. The plan has no such design yet.
+- **Database tests.** Step 2 is rewritten to run through GeekRepository's routes against production. The tests are not yet written or run.
 
 **Outside this plan (pushed 6 Dec)**
 - GeekBackend is pushed to `91939dae`. That includes the post timer removal, the release route and the Reel preparation removal (`0025da9d` to `2b99f309`), and the billing sweep removal (`91939dae`).
