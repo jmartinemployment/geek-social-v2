@@ -21,7 +21,7 @@
 | Transcription and Shorts jobs, work-mode lock | Built and unit-tested. Not run on the VPS. |
 | Publish routes (`/m/{token}`, YouTube push) | Built and unit-tested. Not run against Meta or YouTube. |
 | Fetch outcome on the file's record (`lastFetchedAt`, `fetchFailures`) | Built and unit-tested (publish.test.js, 3 tests), committed 6 Dec as `1be3dfc` in the planner repo and not pushed. Reporting to GeekAPI and showing the reason to the person are still open (see Fetch outcome). Not run against Meta. |
-| VPS deploy | Runbook in `geek-social-vps/DEPLOY.md`. **Whether any step has run is unknown from this Mac.** Phase 0's SSH check was not run: the connection to the VPS was blocked by the auto-mode classifier on 5 Dec 2026, so nothing on the VPS was checked or changed. GeekAPI was redeployed on 6 Dec; that says nothing about the VPS. |
+| VPS deploy | Runbook in `geek-social-vps/DEPLOY.md`. **Whether any step has run is unknown from this Mac.** Phase 0's SSH check was not run: the connection to the VPS was blocked by the auto-mode classifier on 5 Dec 2026, so nothing on the VPS was checked or changed. GeekAPI was redeployed on 6 Dec; that says nothing about the VPS. Last checked 6 Dec: `geek-media.geekatyourspot.com` had no DNS record on Namecheap's nameserver, and it has not been rechecked since. |
 | Docker image and `compose.yml` | Not verified here. The Docker daemon is down, and the `docker compose` plugin is not installed on this Mac. |
 | GeekAPI upload tokens and media routes | Present on `origin/main`, and GeekAPI was redeployed on 6 Dec (`/health` returns 200). |
 | GeekAPI `GET …/media/staged` | Merged to GeekBackend `main` (`3f0b8a0a`, merged in `6ce58352`) and on `origin/main`. The route is `MultiAgentMediaController.Staged`; the query is `MediaReferenceRepository.ListStagedUsesAsync` in GeekRepository. GeekBackend unit tests: 6,818 of 6,818 pass at `537e48cf` (6 Dec). Not run against Supabase. |
@@ -70,7 +70,7 @@ matches only `test/*.test.js`.
 ### Phase 3: Keys and GeekAPI config (DEPLOY.md steps 1 and 2)
 - Generate the signing pair on the Mac and delete the PEM with `rm -P`. Generate keys A and B.
 - Stage all five GeekAPI variables on Railway, then deploy once. GeekAPI refuses to start with some of them set.
-- Done when: GeekAPI starts, and `GEEK_API_CALLERS` includes `geek-social-media`. GeekAPI started on 6 Dec (`/health` returns 200), so the start condition holds. The caller list was not checked.
+- Done when: GeekAPI starts, and `GEEK_API_CALLERS` includes `geek-social-media`. GeekAPI started on 6 Dec (`/health` returns 200), so the start condition holds. The caller list was not checked. On 6 Dec `GEEK_API_MEDIA_SIGNING_KEY` was set on GeekAPI, which had been crashing at startup without it; GeekAPI came back up. The public half is saved in the scratch folder for the VPS's `GEEK_API_MEDIA_PUBLIC_KEY`, not yet placed there.
 
 ### Phase 4: VPS, Caddy and DNS (DEPLOY.md steps 3 to 5)
 - Create `/srv/geek-social-media` and `workmode`, write `.env` (umask 077), `docker compose up -d --build`, build `words` but do not start it.

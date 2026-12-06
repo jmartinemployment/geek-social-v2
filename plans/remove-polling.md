@@ -1,4 +1,4 @@
-# Remove polling: plan (approved 6 Dec 2026, in progress)
+# Remove polling: plan (approved 6 Dec 2026, complete 6 Dec 2026)
 
 ## Status (6 Dec 2026)
 | Step | State |
