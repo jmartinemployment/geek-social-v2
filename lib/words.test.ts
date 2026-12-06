@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentWords, kindWords, pageTypeWords, placeWords, platformWords, postTypeWords, stepWords, runStatusWords, violatorWords } from "@/lib/words";
+import { agentWords, kindWords, pageTypeWords, placeWords, platformWords, postTypeWords, RELEASE_REFUSED, stepWords, runStatusWords, violatorWords } from "@/lib/words";
 
 test("a known code has its words", () => {
   assert.equal(runStatusWords("waiting_for_vps"), "Waiting for the media server");
@@ -32,4 +32,9 @@ test("page types are matched by their letters, as Content Creator matches them",
   assert.equal(pageTypeWords("Pillar"), "Pillar");
   assert.equal(pageTypeWords("ai-tool"), "AI tool page");
   assert.equal(pageTypeWords("faq"), "Unrecognised page type (faq)");
+});
+
+test("a release GeekAPI does not make says why in the planner's words", () => {
+  assert.equal(RELEASE_REFUSED.not_scheduled, "This post has already been sent, or is being sent.");
+  assert.equal(RELEASE_REFUSED.not_found, "This post could not be found. It may have been deleted.");
 });

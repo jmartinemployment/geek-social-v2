@@ -98,6 +98,15 @@ export const postStatusWords = lookup(
 /** Why a demo account's post ended not_sent, in the words every screen uses for it. */
 export const NOT_SENT_REASON = "Not sent: demo account. Nothing was published.";
 
+/**
+ * What the planner says when GeekAPI does not release a post: one no longer scheduled was already sent or is being sent, and one
+ * GeekAPI does not know is not there to release. Neither is retried.
+ */
+export const RELEASE_REFUSED = {
+  not_scheduled: "This post has already been sent, or is being sent.",
+  not_found: "This post could not be found. It may have been deleted.",
+} as const;
+
 export const postTypeWords = lookup(
   {
     article: "Article",

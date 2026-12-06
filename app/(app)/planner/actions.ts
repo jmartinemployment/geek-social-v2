@@ -1,8 +1,13 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
-import type { ScheduleRequest } from "@/lib/geekapi/publishing/types";
+import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
+import { RELEASE_REFUSED } from "@/lib/words";
+
+/** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
+export type ReleaseResult = { ok: true; outcome: ReleaseOutcome } | { ok: false; error: string };
 
 /** Deletes a draft. GeekAPI refuses while a post from it is scheduled or being sent; its sent and failed posts stay. */
 export async function deleteDraft(draftId: string): Promise<ActionResult> {
@@ -32,5 +37,23 @@ export async function deletePost(postId: string): Promise<ActionResult> {
     await actionApi.deletePost(postId);
   });
   if (result.ok) refresh();
+  return result;
+}
+
+/**
+ * Sends a scheduled post now, through its account. GeekAPI claims the post before it sends, so a second release answers that it is
+ * already sent or being sent, and sends nothing. The list is read again whatever GeekAPI answered, since a refusal means the post has
+ * moved on and the list should show where it stands. `act` carries only a message, so this returns the outcome itself.
+ */
+export async function releasePost(postId: string): Promise<ReleaseResult> {
+  let result: ReleaseResult;
+  try {
+    const answer = await actionApi.release(postId);
+    result = answer.ok ? { ok: true, outcome: answer.outcome } : { ok: false, error: RELEASE_REFUSED[answer.reason] };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
   return result;
 }
