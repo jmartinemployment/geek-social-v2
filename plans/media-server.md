@@ -14,22 +14,31 @@
   GeekAPI reads for staging is read through a GeekRepository `repo/...` route, never a direct connection from GeekAPI.
 - Public address: `https://media.geekatyourspot.com`, through Caddy (TLS, 10 GB body limit). Caddy is the only way in.
 
-## Build status (5 Dec 2026)
+## Build status (updated 6 Dec 2026)
 | Part | State |
 |---|---|
-| Media server: upload, store, quota, delete, leftovers, `/health` | Built. `npm test` in `geek-social-vps/media`: 94 of 94 pass. Process smoke test on 5 Dec 2026: the real `server.js` with test keys, a scratch folder, `MIN_FREE_BYTES=0` and a stand-in GeekAPI; 13 of 13 pass (health, upload, replay refused, wrong type refused, list with and without key, on-disk files, delete, publish-token refusal, GeekAPI report, SIGTERM). |
+| Media server: upload, store, quota, delete, leftovers, `/health` | Built. `npm test` in `geek-social-vps/media`: 94 of 94 pass (re-run 6 Dec). Process smoke test on 5 Dec 2026: the real `server.js` with test keys, a scratch folder, `MIN_FREE_BYTES=0` and a stand-in GeekAPI; 13 of 13 pass (health, upload, replay refused, wrong type refused, list with and without key, on-disk files, delete, publish-token refusal, GeekAPI report, SIGTERM). |
 | Transcription and Shorts jobs, work-mode lock | Built and unit-tested. Not run on the VPS. |
 | Publish routes (`/m/{token}`, YouTube push) | Built and unit-tested. Not run against Meta or YouTube. |
-| Fetch outcome on the file's record (`lastFetchedAt`, `fetchFailures`) | Built and unit-tested (publish.test.js, 3 tests). Reporting to GeekAPI and showing the reason to the person are still open (see Fetch outcome). Not run against Meta. |
-| VPS deploy | Runbook in `geek-social-vps/DEPLOY.md`. **Whether any step has run is unknown from this Mac.** Phase 0's SSH check was not run: the connection to the VPS was blocked by the auto-mode classifier on 5 Dec 2026, so nothing on the VPS was checked or changed. |
+| Fetch outcome on the file's record (`lastFetchedAt`, `fetchFailures`) | Built and unit-tested (publish.test.js, 3 tests), committed 6 Dec as `1be3dfc` in the planner repo and not pushed. Reporting to GeekAPI and showing the reason to the person are still open (see Fetch outcome). Not run against Meta. |
+| VPS deploy | Runbook in `geek-social-vps/DEPLOY.md`. **Whether any step has run is unknown from this Mac.** Phase 0's SSH check was not run: the connection to the VPS was blocked by the auto-mode classifier on 5 Dec 2026, so nothing on the VPS was checked or changed. GeekAPI was redeployed on 6 Dec; that says nothing about the VPS. |
 | Docker image and `compose.yml` | Not verified here. The Docker daemon is down, and the `docker compose` plugin is not installed on this Mac. |
-| GeekAPI upload tokens and media routes | Present in `GeekBackend`. Route for the app's `unsaved` list is on `origin/main`. |
-| GeekAPI `GET …/media/staged` | Implemented on branch `media-staged-uses`, worktree `/Users/jeffmartin/development/GeekBackend-media-staged`, from `origin/main`. Uncommitted. The route is `MultiAgentMediaController.Staged`; the query is `MediaReferenceRepository.ListStagedUsesAsync` in GeekRepository. GeekBackend tests: 6,720 of 6,720 pass. Not run against Supabase. |
-| Staging page with a reason per file | Implemented on branch `media-staging-ui`, worktree `/Users/jeffmartin/development/Geek-Social-v2/geek-social-v2-media-staging`, from `main`. Uncommitted. The page keeps `main`'s table, with a "Kept here because" column. Typecheck, lint and 209 of 209 tests pass. Not run against a live GeekAPI. |
-| Parked stashes | `stash@{0}` in both repos is still there, untouched. Applied with `git apply` in the worktrees, not popped. |
+| GeekAPI upload tokens and media routes | Present on `origin/main`, and GeekAPI was redeployed on 6 Dec (`/health` returns 200). |
+| GeekAPI `GET …/media/staged` | Merged to GeekBackend `main` (`3f0b8a0a`, merged in `6ce58352`) and on `origin/main`. The route is `MultiAgentMediaController.Staged`; the query is `MediaReferenceRepository.ListStagedUsesAsync` in GeekRepository. GeekBackend unit tests: 6,818 of 6,818 pass at `537e48cf` (6 Dec). Not run against Supabase. |
+| Staging page with a reason per file | Committed on Geek-Social-v2 `main` as `15ce518` (3 Dec), on `origin/main`. The page keeps `main`'s table, with a "Kept here because" column. Typecheck, lint and 209 of 209 tests pass. Not run against a live GeekAPI. |
+| Stashes and worktrees | None left (checked 6 Dec). The 5 Dec branches and worktrees are gone, and their work is on `main` in both repos. |
 
 Note: `node --test` with no arguments also runs `test/fixtures/fake-ffmpeg.js` as a test and reports it failed. Use `npm test`, which
 matches only `test/*.test.js`.
+
+## Next steps (6 Dec 2026)
+
+1. **Phase 0 comes first.** The owner says whether the DEPLOY.md steps have run. Nothing on the VPS can be planned without that answer, and it blocks phases 1 to 4 and 7.
+2. **Phase 4, then phase 5 step 3.** Once the VPS is up, check `/uploads` against a real file in each state.
+3. **Decide where `1be3dfc` goes.** It is the media server's fetch record, committed in the planner repo and not pushed. The update routine (`git pull`, then `docker compose up -d --build`) takes the VPS code from origin, so the VPS gets this change only after the planner is pushed. Pushing the planner also deploys it on Vercel, so decide with the planner's other held commits.
+4. **Decide the fetch-outcome question** (open, below): whether the person sees the reason for a failed download.
+5. **Phase 6 before real uploads are relied on:** a backup policy and a disk-free alert (known risks 3 and 4). No owner is named yet.
+6. **Phase 7 live checks** once the VPS is up: one Shorts cut, one transcription, one Reel fetch through `/m/{token}`, and one YouTube push.
 
 ## Known risks
 1. **Work-mode overlap.** Until Geek-Crawler-Rag's `workmode` change is live, the media server holds the lock alone, and the RAG indexer
@@ -38,10 +47,9 @@ matches only `test/*.test.js`.
    Mac knows.
 3. **No backup is described** for `/srv/geek-social-media`. Stored uploads may be the only copy of a file once it is confirmed.
 4. **Disk.** Uploads stop when less than `MIN_FREE_BYTES` is free (default 15 GB). Nothing in the repo alerts on this.
-5. **Staging page depends on a GeekAPI route that does not exist yet.** Merging the stash first gives the page an error in place of
-   "why each file is still here".
-6. **Local `GeekBackend` is 11 commits behind `origin/main`.** Pull before any GeekAPI work.
-7. **Where staging's run, draft and post data lives is unconfirmed.** Probably GeekRepository's Supabase. Confirm before phase 5.
+5. **Staging page depends on a GeekAPI route.** The route is on `origin/main`, and GeekAPI was redeployed on 6 Dec, but no live call has been made.
+6. **Local `GeekBackend` is ahead of `origin/main` by four commits:** the held timer and release work (`0025da9d` to `2b99f309`).
+7. **Where staging's data lives is confirmed.** The staged-uses query runs in GeekRepository (`repo/media/staged-uses`), which reads Supabase.
 
 ## Phases
 
@@ -62,7 +70,7 @@ matches only `test/*.test.js`.
 ### Phase 3: Keys and GeekAPI config (DEPLOY.md steps 1 and 2)
 - Generate the signing pair on the Mac and delete the PEM with `rm -P`. Generate keys A and B.
 - Stage all five GeekAPI variables on Railway, then deploy once. GeekAPI refuses to start with some of them set.
-- Done when: GeekAPI starts, and `GEEK_API_CALLERS` includes `geek-social-media`.
+- Done when: GeekAPI starts, and `GEEK_API_CALLERS` includes `geek-social-media`. GeekAPI started on 6 Dec (`/health` returns 200), so the start condition holds. The caller list was not checked.
 
 ### Phase 4: VPS, Caddy and DNS (DEPLOY.md steps 3 to 5)
 - Create `/srv/geek-social-media` and `workmode`, write `.env` (umask 077), `docker compose up -d --build`, build `words` but do not start it.
@@ -71,12 +79,12 @@ matches only `test/*.test.js`.
   (none yet) instead of "not set up yet".
 
 ### Phase 5: Make the staging page work
-1. Done, uncommitted (see Build status). `GET …/media/staged` returns `StagedMediaView`, read through a GeekRepository `repo/...` route, and uses the same rule as the delete gate.
-2. Done, uncommitted. The parked stashes were applied to worktrees and conflicts resolved. Typecheck, lint and tests pass.
+1. Done, and on `origin/main` (see Build status). `GET …/media/staged` returns `StagedMediaView`, read through a GeekRepository `repo/...` route, and uses the same rule as the delete gate.
+2. Done and committed (`15ce518`). The parked stashes were applied to worktrees and conflicts resolved. Typecheck, lint and tests pass.
    - **The draft rule was changed on purpose:** the parked code counted only `published` posts as done. `main`'s delete gate counts `published` and `not_sent`. The parked rule would have changed what can be deleted, so `main`'s rule is kept. The flag is renamed `done`, and `MediaReferenceRepository.DoneStatuses` holds the set.
 3. Check `/uploads` against a real file in each state: not saved, in use by a run, in a draft, in a post, unused, and nothing needs it.
 - Done when: each reason shows, and "Delete" appears only where GeekAPI would accept it.
-- **Decision needed:** the stash is labelled "not wanted yet". Do this now, or after phase 4?
+- **Decision to confirm:** the stash was labelled "not wanted yet", and the page was committed on 3 Dec anyway (`15ce518`), before phase 4. Confirm that was intended, since the page cannot show a real file until the VPS is up.
 
 ### Phase 6: Operations
 - Backup policy for `/srv/geek-social-media`, and where it lives.
@@ -137,5 +145,5 @@ open (phase 7).
 
 ## Open questions
 1. Has any DEPLOY.md step run? (Decides whether phases 1 to 4 apply.)
-2. Resume the staging page now, or after the VPS is up?
+2. The staging page was committed on 3 Dec, before the VPS is up (`15ce518`). Confirm that was intended.
 3. Is there a backup of stored uploads? If not, what is the policy?
