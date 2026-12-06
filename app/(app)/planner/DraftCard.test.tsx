@@ -2,11 +2,11 @@ import "@/test/set-env";
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { copyText, DraftCard } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ToastProvider } from "@/components/Toaster";
-import type { SocialAccount } from "@/lib/geekapi/publishing/types";
+import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 
 afterEach(cleanup);
@@ -54,6 +54,41 @@ function shown(value: AgentRunDraft) {
   return render(
     <ToastProvider>
       <DraftCard draft={value} posts={[]} scheduling={SCHEDULING} />
+    </ToastProvider>,
+  );
+}
+
+const post = (change: Partial<Post>): Post => ({
+  id: "post-1",
+  workspaceId: "ws-1",
+  draftId: "draft-1",
+  platform: "facebook",
+  postType: "graphic",
+  title: "Close your books",
+  bodyText: "Day 15 is too late to fix last month.",
+  mediaId: "media-1",
+  carouselSlides: null,
+  hashtags: null,
+  status: "scheduled",
+  scheduledFor: "2026-12-05T15:00:00Z",
+  publishedAt: null,
+  errorMessage: null,
+  createdAt: "2026-12-04T09:10:00Z",
+  updatedAt: "2026-12-04T09:10:00Z",
+  accountId: "acc-facebook",
+  platformPostId: null,
+  preparedAt: null,
+  youTubePrivacy: null,
+  youTubeMadeForKids: null,
+  youTubeAlteredContent: null,
+  linkUrl: LINK,
+  ...change,
+});
+
+function withPosts(posts: Post[]) {
+  return render(
+    <ToastProvider>
+      <DraftCard draft={draft({})} posts={posts} scheduling={SCHEDULING} />
     </ToastProvider>,
   );
 }
@@ -118,4 +153,28 @@ test("what a draft copies out: its words, its link where its place takes one, th
   assert.equal(copyText(draft({ platform: "instagram", bodyText: "Link in bio." }), null), "Link in bio.");
   assert.equal(copyText(draft({ platform: "meta_ads", bodyText: "Meta ads, 1080 by 1080", linkUrl: CTA_LINK }), null), `Meta ads, 1080 by 1080\nLink: ${CTA_LINK}`);
   assert.equal(copyText(draft({ postType: "short_script", platform: "youtube", bodyText: "Hook: Why?", linkUrl: null }), null), "Hook: Why?");
+});
+
+test("a scheduled post offers Release beside Unschedule", () => {
+  withPosts([post({ status: "scheduled" })]);
+  screen.getByRole("button", { name: "Release" });
+  screen.getByRole("button", { name: "Unschedule" });
+});
+
+test("no other status offers Release", () => {
+  for (const status of ["publishing", "published", "failed", "not_sent"]) {
+    withPosts([post({ status, errorMessage: "Facebook refused the Reel." })]);
+    assert.equal(screen.queryByRole("button", { name: "Release" }), null, `a ${status} post`);
+    cleanup();
+  }
+});
+
+test("Release asks once more before it sends: Keep takes it back, and nothing is sent until Release it", () => {
+  withPosts([post({})]);
+  fireEvent.click(screen.getByRole("button", { name: "Release" }));
+  screen.getByText("Release now? It goes out at once.");
+  assert.equal(screen.queryByRole("button", { name: "Release" }), null);
+  fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+  assert.equal(screen.queryByRole("button", { name: "Release it" }), null);
+  screen.getByRole("button", { name: "Release" });
 });

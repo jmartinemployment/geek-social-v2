@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deletePost, schedulePost } from "@/app/(app)/planner/actions";
+import { deletePost, releasePost, schedulePost } from "@/app/(app)/planner/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
@@ -19,13 +19,15 @@ type Answer = boolean | null;
 const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status);
 
 /**
- * One post of a draft: when a scheduled post goes out and through which account (and unscheduling it, which deletes the post
- * and keeps the draft), that it is being sent, where a published post is, or why a post failed or was not sent (and removing that
- * record).
+ * One post of a draft: when a scheduled post goes out and through which account, with Release to send it now (after one more click,
+ * since it cannot be taken back here) and unscheduling it (which deletes the post and keeps the draft); that it is being sent, where
+ * a published post is, or why a post failed or was not sent (and removing that record).
  */
 export function PostLine({ post, scheduling }: { post: Post; scheduling: Scheduling }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+  const [releasing, startRelease] = useTransition();
   const toast = useToast();
   const account = scheduling.ok && post.accountId ? scheduling.accounts.find((a) => a.id === post.accountId) : undefined;
   const through = account ? account.displayName : "an account no longer connected";
@@ -38,6 +40,18 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
       else setProblem(answer.error);
     });
 
+  const release = () =>
+    startRelease(async () => {
+      setProblem(null);
+      const answer = await releasePost(post.id);
+      setConfirming(false);
+      if (!answer.ok) return setProblem(answer.error);
+      const { status, error } = answer.outcome;
+      if (status === "published") toast.success(`Published through ${through}.`);
+      else if (status === "not_sent") toast.info(NOT_SENT_REASON);
+      else toast.error(`Not published: ${error ?? "GeekAPI recorded no reason."}`);
+    });
+
   let line: React.ReactNode;
   if (post.status === "scheduled") {
     line = (
@@ -45,9 +59,26 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
         <p className="text-sm">
           Goes out <Time value={post.scheduledFor} /> through {through}.
         </p>
-        <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => remove("Unscheduled. The draft stays.")}>
-          {busy ? "Unscheduling…" : "Unschedule"}
-        </button>
+        {confirming ? (
+          <>
+            <p className="text-sm font-semibold">Release now? It goes out at once.</p>
+            <button type="button" className={buttonClass.primary} disabled={releasing} onClick={release}>
+              {releasing ? "Releasing…" : "Release it"}
+            </button>
+            <button type="button" className={buttonClass.secondary} disabled={releasing} onClick={() => setConfirming(false)}>
+              Keep
+            </button>
+          </>
+        ) : (
+          <>
+            <button type="button" className={buttonClass.primary} disabled={busy || releasing} onClick={() => setConfirming(true)}>
+              Release
+            </button>
+            <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => remove("Unscheduled. The draft stays.")}>
+              {busy ? "Unscheduling…" : "Unschedule"}
+            </button>
+          </>
+        )}
       </div>
     );
   } else if (post.status === "publishing") {
