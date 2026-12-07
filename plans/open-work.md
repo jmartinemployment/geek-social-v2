@@ -26,8 +26,11 @@ Open:
   `.env.example:11`, `README.md:14`.
 - `GEEK_API_CALLERS` and one `GEEK_API_KEY_<NAME>` per caller (GeekAPI): `GeekAPI/Auth/ApiCallerKeys.cs:21,35`,
   `README.md:190`.
-- `REPURPOSING_RAG_OWNER_USER_ID` (GeekAPI, sealed): who sees the Content Creator projects. Replaced by a GeekOAuth role
-  and its admin screen in `workflow-ready-to-test.md`, Step 2. That admin screen is the start of point 1 below.
+- ~~`REPURPOSING_RAG_OWNER_USER_ID`~~ (GeekAPI, sealed): **done 7 Dec**, replaced by GeekOAuth's operator role and its admin
+  screen (`workflow-ready-to-test.md`, Step 2; pushed). Nothing reads the setting; it is deleted from Railway once Jeff says. That
+  admin screen is the start of point 1 below.
+- The logo built into GeekAPI's code for one site (`SocialGraphicRenderer.LogoOf`) and the sizes per place
+  (`SocialGraphicSize.For`): become data in `workflow-ready-to-test.md`, Step 2a (Phases D and E).
 - Caller names in code: `NewsProxyController.cs:28,31` names `geek-news-aggregator` and `geek-crawler-news`.
 - Consumer list in code: Geek-News-Aggregator `lib/news-service.ts:28`, `[geekApiBatchQueue(...)]`, added by the
   unpushed `f229fc9` in place of `NEWS_CONSUMERS`.
@@ -119,6 +122,10 @@ Done: the media server code (94 tests); the fetch record (`1be3dfc`) and staging
 upload tokens, `/media/staged`, the delete gate and `/internal/media-events`. On the VPS, Mongo is closed to the internet,
 `/run/vps-workmode` exists, and the RAG compose file has the lock mount. GeekAPI's 6 Dec crash is fixed, and `/health`
 returns 200.
+
+**7 Dec: this is now Phase C of `workflow-ready-to-test.md`, Step 2a (Fix the Media Library).** The Media Library needs it:
+until it runs, every media route answers 503 and a batch with Ads or carousels fails at the planner step. Two additions there:
+the media server answers Chrome (CORS for the site's address only, Phase B), and its `.env` holds the site's address.
 
 Open, in order:
 1. **Keys off this Mac.** Nothing done yet: no GitHub secrets, no repo public-key file, and `~/media-keys` is still

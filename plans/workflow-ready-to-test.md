@@ -40,6 +40,9 @@ Each step below can be tested on its own. The last step is the real test with Je
   - Long-form video scripts, and text-to-video (a service to choose).
 
 ### Step 1. The Ad specialist (rename)
+**Done 7 Dec, pushed:** GeekBackend `be8784ce`, Geek-Social-v2 `fb62c0b`. Followed by "Ads are posts; paid ones are Ads (Paid)"
+(`d7f1ada`, not pushed): an Ad is a post Jeff does not pay for; Meta ads and Google ads sit under **Ads (Paid)**.
+
 - **GeekAPI:**
   - `ChannelQaJudge.cs:84-92` `AgentGraphic` → `AgentAd = "ad_agent"`; `RepurposeSpecialists.cs:73-83,90,290-300`
     `Graphic` → `Ad`.
@@ -56,6 +59,10 @@ Each step below can be tested on its own. The last step is the real test with Je
   (scripted agent names); the frontend `words.test.ts`, `RunScreen.test.tsx` and `run-pieces.test.ts`.
 
 ### Step 2. Who sees your projects comes from GeekOAuth
+**Done 7 Dec, pushed:** GeekOAuth `a75471c`, GeekBackend `c107d3ad`, Geek-Social-v2 `c98583f`, Content Creator `7a6a5c1`. Jeff is
+admin and holds operator, and sees his projects. **Left:** delete the sealed Railway setting `REPURPOSING_RAG_OWNER_USER_ID`, which
+nothing reads now, once Jeff says (it restarts GeekAPI for about two minutes).
+
 Found 7 Dec: Jeff, signed in, saw no projects. GeekAPI shows them only to the account named in the sealed Railway setting
 `REPURPOSING_RAG_OWNER_USER_ID`, which nobody can read back, so nobody could say which account that is. Jeff: "use
 Geek-OAuth and get rid of this hard-coded bullshit". It is the same rule as `open-work.md` section 1.
@@ -79,6 +86,154 @@ Geek-OAuth and get rid of this hard-coded bullshit". It is the same rule as `ope
 - **Geek-Social-v2** (`lib/env.ts:84`) **and Content Creator** (`content-creator-v2/src/lib/config.ts:49`) ask for the
   `roles` scope. Geek-Social-v2's header also says **Signed in as <email>** beside Sign out.
 - **Jeff, once:** give **operator** to his account on the admin screen, then sign out and in, so the new token carries it.
+
+### Step 2a. Fix the Media Library
+
+#### Context
+- **The Media Library worked only inside the Geek-Social-v2 window, and Jeff used the site in Google Chrome.** The window
+  (Electron) loads the live site and adds `window.geekSocialApp` (`lib/browser/use-app.ts`, `lib/browser/app-bridge.ts:105-123`,
+  `electron/src/main/settings.ts:4`). Chrome has no such bridge, so every library screen there was a notice and the library was never
+  set up: GeekAPI has never had a location saved.
+- **Electron is a must** (Jeff: "Electron is a must, to access file system"): the window stays the first way to use the library, with
+  lasting access to the folder and no permission prompts. Chrome gets the same library through its own folder access, so either
+  works on the same folder.
+- **The media server was never deployed** (`geek-media.geekatyourspot.com` does not resolve; GeekAPI's three media settings are
+  unset): every media route answers 503, no upload or save works, and a batch with Ads or carousels fails at the planner step after
+  the Image Generator has been paid. It also sends no CORS headers and refuses the browser's preflight
+  (`geek-social-vps/media/server.js:133,138`).
+- **Logos** (Jeff, 7 Dec): white and black, SVG preferred, also JPEG and PNG; "different sizes and formats are required depending on
+  Account"; "An Ad for Google Business is different than the same Ad for Meta"; the rules make "the correct sized Ads when its
+  posted". Today one logo is in code for one site (`SocialGraphicRenderer.cs:137-142`), other projects get an Image Generator
+  wordmark (`RunGraphics.cs:126-143`), and every social place gets one 1080 square (`SocialGraphicRenderer.cs:55-61`).
+- **Outcome:** in the window or in Chrome, Jeff chooses the library folder once; it lists files, sends files to the media server,
+  saves what AI makes, and holds his white and black logos (and each account's sizes of them); each Ad carries the right logo and is
+  drawn to each account's rules when it is posted.
+
+Phases run in order. Each is committed on `main` with its tests passing; nothing is pushed until Jeff says "push".
+
+#### How the window gets changes
+- It loads the live site (`WEBSITE`), so every screen in Steps 3 to 8 arrives with the Vercel deploy and a reload.
+- Its start page becomes `/` (now `/post`, `settings.ts:26`). The site's welcome route decides where a signed-in person lands:
+  `/post` now, `/projects` once Step 3 is built, the Dashboard once Step 8 is. Steps 3 to 8 never need a rebuild.
+- **The only rebuild in the whole plan** is when its bridge (`app-bridge.ts`, `electron/src/`) changes for the logos: Phase D's
+  Logos folder and SVG endings and Phase E's `library.write` are built together, and the window is rebuilt and reinstalled once,
+  when Phase E lands. Until then the Logos panel works in Chrome, and the window says to update it.
+- A page that fails to load later shows a small local page, "Can't reach Geek-Social-v2: check the connection, then Reload", instead
+  of a blank window (`did-fail-load`; today only the first load shows a dialog, `main.ts:169-175`).
+- After each rebuild, the app is installed in `/Applications` (today only the build in `electron/out/` exists).
+
+#### One record of what was saved, in the library itself
+The list of files already saved (mediaId → name) moves into the library folder as a hidden file, `.geek-social-v2/saved.json`, so
+the window and Chrome share it and neither saves a file twice as "name (2)". Electron's list in its own settings
+(`electron/src/main/library.ts:63-72`) moves there; nothing has been saved yet, so nothing is carried over. Names starting with "."
+are never listed. Written whole to a temporary name and renamed over, one change at a time, as Electron writes its settings now.
+
+#### Phase A. The library works in Chrome too (the media server is not needed for this part)
+New `lib/browser/chrome-library.ts`: the same `GeekSocialApp` the window gives, on Chrome's folder access (File System Access), with
+the same answers and words as `electron/src/main/library.ts`.
+- **Choose a folder:** `showDirectoryPicker({ mode: "readwrite" })`. The folder handle is kept in IndexedDB, the one thing kept there
+  (`test/source-rules.test.ts:47-49` gets one named exception for this module). GeekAPI gets the folder's name as the location and
+  `chrome-<random id>` as the drive id; it accepts any non-empty value (`MediaLibraryRecords.cs:107-119`), so GeekAPI is unchanged.
+- **Three states on first load, said plainly:** "No folder chosen yet" (Choose a folder); "Your folder is remembered: click to unlock
+  it" (Chrome drops the permission when it restarts and needs a click to give it back: **Unlock** calls `requestPermission`); "Here".
+  A folder that is gone (`NotFoundError`) says so, as Electron says for a drive that is out.
+- **List:** video, Images, Documents, Ads (and Logos, Phase D) at any depth, skipping names starting with "."; types from the ending
+  as `electron/src/main/chosen-file.ts:14-26`; id = SHA-256 of relative path, size and modified time, first 32 hex; newest first.
+- **Send a file:** taken under a new id with Electron's checks (type, name, `MAX_BYTES` in `lib/upload/ticket.ts:25`). One `POST` of
+  the File to the ticket's `uploadUrl` (must equal `MEDIA_UPLOAD`) with `Authorization: Bearer` and its `Content-Type`, through
+  XMLHttpRequest so progress shows (sending %, then confirming); 201 `{ mediaId, bytes }` matching the ticket is stored, anything else
+  says the server's words (`media-upload.ts:164-191`). Cancel aborts. The screen is kept awake while sending.
+- **Save what AI made:** checks the shared saved list; fetched from `fetchUrl` (`redirect: "error"`, type and length checked as
+  `media-fetch.ts`), written under `.geek-social-v2-saving-<id>`, then given its own name, "name (2)" when taken, never over another
+  file; the temporary file is removed on failure. Name rules as Electron's `savedName`.
+- **Media Server page's file choice:** `showOpenFilePicker` with Electron's endings.
+- **Changes:** heard on window focus and with a **Refresh** button on the library screens. Chrome's `FileSystemObserver` is
+  experimental, so it is not relied on. No timers.
+- **`use-app.ts`:** the window's bridge first; otherwise Chrome's folder access → `{ kind: "app", app: chromeLibrary }`; other
+  browsers say "Open this in the Geek-Social-v2 app or Google Chrome to use the Media Library."
+- **Screens** work as they are. A Chrome location shows "Folder: <name>, chosen in Chrome" instead of a path and drive.
+  `LibrarySaver` also listens to `onChange`, as its comment says.
+
+#### Phase B. The media server accepts Chrome
+`geek-social-vps/media/server.js` `route()`: answer `OPTIONS` and send `Access-Control-Allow-Origin` for the site's address only
+(`https://geek-social.geekatyourspot.com`, and `http://localhost:3008` in development; one setting, a service address) on `/upload`
+(POST, `Authorization`, `Content-Type`) and `/m/*` (GET, HEAD), on refusals too. A refused upload answers its reason before closing
+(`upload.js:152` closes first, which Chrome shows as a network error). The window is unaffected (it sends from Node). Tests:
+`geek-social-vps/media` `npm test`.
+
+#### Phase C. Deploy the media server (`plans/open-work.md` section 4, steps 1 to 4; `geek-social-vps/DEPLOY.md`)
+- **Jeff first:** confirms no other copies of the old keys exist, that `gh auth status` can set secrets on `geek-social-v2`,
+  `railway whoami` works and `ssh root@2.24.101.90` works; and adds the Namecheap A record **`geek-media` → 2.24.101.90**.
+- **Then Claude, every value by stdin:** the signing pair and two keys (GitHub secrets; Railway `GEEK_SOCIAL_MEDIA_URL`,
+  `GEEK_SOCIAL_MEDIA_API_KEY`, `GEEK_API_MEDIA_SIGNING_KEY`, `GEEK_API_KEY_GEEK_SOCIAL_MEDIA`, and `geek-social-media` in
+  `GEEK_API_CALLERS`, which GeekAPI requires today); the VPS folder, clone, `.env` with Phase B's site address,
+  `docker compose up -d --build`; the Caddy `geek-media` block; `~/media-keys` deleted; DEPLOY.md fixed (`media` → `geek-media` at
+  :101, steps 1 to 3 rewritten).
+- **Done when** `https://geek-media.geekatyourspot.com/health` is `{"ok":true}` and GeekAPI stays 200 for 10 minutes with no "half set
+  up" in its log.
+
+#### Phase D. Logos in the library
+- **Folder:** Logos joins the library's folders in both runtimes (`app-bridge.ts:75`, `electron/src/shared/desktop.ts:62`,
+  `LibraryView.tsx:19`, the settings Folders list).
+- **SVG** joins the upload types (`lib/upload/ticket.ts:13`, Electron's endings, GeekAPI `MediaUploadToken.cs:49`, media server
+  `token.js:25`, with their tests). GeekAPI checks an SVG holds no script, embedded page, entities or outside references.
+- **Logos panel** in Media Library settings: **White** and **Black** rows, each with its file and **Choose from your library** (lists
+  Logos). The choice goes to the media server the existing way (`LibraryView.send`), and GeekAPI keeps only which stored file is the
+  white logo and which the black (GeekRepository table, migration). A chosen logo counts as in use, so the staged-file clean-up never
+  removes it.
+- **Ads** carry the white logo (they are navy), read with `VpsMediaClient.FetchAsync`: SVG drawn as SVG; AVIF turned into PNG with
+  Magick.NET (tested 7 Dec: the drawing library cannot read AVIF); WebP, PNG, JPEG as they are. `LogoOf` and the made wordmarks go. A
+  batch with Ads is refused at its start until a white logo is chosen.
+
+#### Phase E. Each account's rules (the window's one rebuild, with Phase D's bridge changes)
+- **Rules as data:** for each kind of account (LinkedIn Page, Facebook Page, Instagram, YouTube; Google Business later): the Ad's size
+  and shape, format and logo colour; and the logo's own size and format. A GeekRepository table, filled once in its migration from
+  each network's published sizes, shown and edited on the Accounts page. Replaces `SocialGraphicSize.For` for posts. Ads (Paid) are
+  copied out, never posted, and keep their sizes at the planner.
+- **Each account's logo files:** the page makes them, the same code in the window and in Chrome (both are Chromium): it reads the SVG,
+  sets its `width` and `height` from its `viewBox` when they are missing (a viewBox-only SVG otherwise draws at the wrong size), draws
+  it on an offscreen canvas at each rule's size, and encodes PNG or JPEG. Saving uses one new bridge method both runtimes implement,
+  `library.write(location, { folder: "Logos", name, bytes, contentType })` (Electron with Node `fs`, Chrome with the folder handle),
+  with the save's rules: never over another file. Named for account, colour and size; the Logos panel shows which are there and which
+  are missing.
+- **The draft keeps what the Ad is made of:** its words, shape, link and its picture (today the picture is thrown away after drawing,
+  `RunGraphics.cs:60-119`); the picture is kept as a stored file the draft refers to.
+- **Drawn when posted, before the transaction:** scheduling (one post, Step 6's bulk "Schedule N posts", or Send now) first draws and
+  stages every Ad file it needs from each account's rules; only then does one GeekRepository transaction insert the posts, fast SQL
+  only. A refused press leaves staged files that nothing uses, which the existing staged-file clean-up removes. An account with no rule
+  refuses before anything is drawn, naming the rule. Publishers stay as they are: they send the post's file, and the planner shows it.
+
+#### Not in this plan
+- Google Business as a place: Google must approve Business Profile API access first.
+- Setting each account's profile picture from the logo files: not decided.
+
+#### Verification
+- **Unit:** Geek-Social-v2 `npm test` (`chrome-library` on a fake folder; `LocationPanel`, `LibraryView`, `LibrarySaver`, the Logos
+  panel with a fake app; the SVG sizing), Electron `npm test` (the shared saved list, `library.write`, start page, fallback page),
+  media server `npm test`, GeekBackend tests (SVG check, logo choice, AVIF, rules, drawing before the transaction).
+- **Playwright in Chromium:** a harness that signs in through the mock GeekOAuth (`test/mock-idp.ts`) against a small mock GeekAPI and
+  mock media server (with its CORS), and stands Chrome's folder picker in with a real Chrome private folder (OPFS) seeded with files:
+  choose the folder, the three states, list, send a file with progress, save an unsaved file, choose the white and black logos, make
+  each account's logo files.
+- **The window:** rebuilt, installed in `/Applications`, opened; the same steps by hand on the real folder, including one file saved in
+  Chrome and then seen as saved in the window.
+- **Live, after "push":** Jeff chooses the folder once. After Phase C, Claude checks the media server's `/health`, and in GeekAPI's
+  log the location saved, an upload ticket, an upload and a save.
+
+### Step 2b. A page's address comes from the newest crawl of the site
+Found 7 Dec: every project refused its pages ("The crawl of your site holds no one page that is …"). Each project is tied to the
+crawl of its site made when the project was made (`ProjectSiteRunId`); GeekAPI looks only there
+(`GccPublishedAddresses.OfAsync`, via `ContentPageAddress`), and that crawl holds about 300 to 350 pages while the site has 557
+today, without the use-case pages (Ad Spend Optimization, published 20 Aug). Jeff: crawling again by hand "makes no sense".
+- **GeekAPI** finds a page's address in the newest complete crawl of the project's site (`project-site` type, same seed), not the
+  one tied to the project; the tied one is used only when no newer one exists.
+- **The site is re-crawled on a schedule** (GeekAPI's existing crawl schedules, `GeekCrawlerScheduleTimers`), so the newest crawl
+  stays current with nobody starting it.
+- **The refusal** says which crawl was read and when it was made, and the word "run" goes ("then write the pieces again").
+- **Open:** Jeff saw the project or page list "showing duplicated". Which list, and what is doubled, is not known yet; a screenshot
+  of it open settles it before this step is built.
+
+**Also done 7 Dec, not pushed:** the Brief column has no **Edit in Content Creator** button (`1600428`).
 
 ### Step 3. Projects (`9-project`)
 Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
@@ -111,6 +266,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   made.
 - **Batches made before this, with no project:** first count them, through GeekAPI. Jeff then assigns each one to a project,
   once, from a short list on the screen. None is hidden, and none is given a made-up "Unassigned" project.
+  Failed batches with no drafts are left out of that list (Step 2a review, 7 Dec).
 
 ### Step 5. Approvals (`8-approvals`)
 - **Data:**
@@ -140,6 +296,9 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   - **Updates arrive by push, never polling:** the rewrite runs in GeekAPI's background worker. When it ends, GeekAPI's
     existing `workflow-realtime` hub tells the browser through `/api/live`, and the screen reads that piece again (as live
     updates work today, `lib/live-protocol.ts`). Until then the piece shows "Rewriting…" and its buttons are off.
+  - **A missed message never leaves it stuck:** the page reads every piece's state on load and on each SignalR reconnect. The worker
+    gives a rewrite 90 seconds; one still rewriting after that is `stopped` with "The rewrite timed out", so a crashed worker never
+    locks a draft.
 - **Screen** (`/approvals`, in the sidebar):
   - **Waiting for you:** pieces, newest first, with their state.
   - **The open piece:** on each of its places, with its tabs.
@@ -153,6 +312,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   - Each place's hour per weekday (LinkedIn 11:00, Facebook 12:00, Instagram 13:00 with 14:00 on Mondays, as drawn).
   - Holidays as rules: a fixed month and day each year (25 Dec, 1 Jan to start), plus any one-off date. They don't need
     re-entering each year.
+    Floating holidays (Thanksgiving, Memorial Day, Labor Day) are entered as one-off dates each year.
 - **Slots:**
   - From a date for N weeks, one per place per day at its hour, in the workspace's time zone, holidays skipped.
   - A slot is **free** only if no post of that workspace is already scheduled, being sent or sent at that place at that
@@ -162,6 +322,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   - Each free slot is filled with the next approved piece that goes to that place. A piece that goes to several places
     takes the next free slot at each one, so it usually goes out the same day at each place's hour, or on a later day
     where that place is already full. Step 7 checks this is what Jeff wants.
+    **Decision for Jeff:** or wait for the first day all its places are free. Until he decides, the next free slot at each.
 - **Only the places GeekAPI posts to get slots:** LinkedIn Page, Facebook Page and Instagram (YouTube for video). Ads for
   **Meta ads and Google ads are paid ads that GeekAPI never posts** (`PublishingVocabulary.cs:79`). They stay with **Copy
   the ads**, and Plan the schedule says so.
@@ -171,6 +332,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   - A slot taken since the screen was read refuses the whole press and says which slot.
   - The timers are armed (`IPublishSchedule.Watch`) only **after** the transaction commits, so a refused press leaves no
     timer for a post that was never saved.
+  - The Ad files are drawn and staged **before** the transaction opens (Step 2a, Phase E), so it holds only fast SQL inserts.
 - **Screen:**
   - The calendar of slots.
   - Days and times, editable.
