@@ -16,7 +16,7 @@ import {
 import { NO_FOLDER_WORDS, OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
 import { bytesWords } from "@/lib/bytes";
 
-const TITLES: Record<LibraryFolder, string> = { video: "Video", Images: "Images", Documents: "Documents", Ads: "Ads" };
+const TITLES: Record<LibraryFolder, string> = { video: "Video", Images: "Images", Documents: "Documents", Ads: "Ads", Logos: "Logos" };
 
 type Listing = { kind: "reading" } | { kind: "missing"; why: string; unlock?: true } | { kind: "listed"; files: Record<LibraryFolder, readonly LibraryFile[]> };
 

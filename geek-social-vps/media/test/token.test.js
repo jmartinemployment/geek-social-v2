@@ -68,13 +68,14 @@ describe('the upload token', () => {
     refuses(signToken({ name: 'a/b.mp4' }).token, NOW, /name/);
   });
 
-  it('takes every kind of file staging holds, and those nine only: the same list as GeekAPI\'s MediaUploadToken.ContentTypes', () => {
+  it('takes every kind of file staging holds, and those ten only: the same list as GeekAPI\'s MediaUploadToken.ContentTypes', () => {
     assert.deepEqual([...CONTENT_TYPES].sort(), [
       'application/pdf',
       'image/avif',
       'image/gif',
       'image/jpeg',
       'image/png',
+      'image/svg+xml',
       'image/webp',
       'video/mp4',
       'video/quicktime',
@@ -83,7 +84,7 @@ describe('the upload token', () => {
     for (const contentType of CONTENT_TYPES) {
       assert.equal(verifyUploadToken(signToken({ content_type: contentType, name: 'ad.png' }).token, keys.publicKey, NOW).contentType, contentType);
     }
-    refuses(signToken({ content_type: 'image/svg+xml' }).token, NOW, /kind of file/);
+    refuses(signToken({ content_type: 'image/tiff' }).token, NOW, /kind of file/);
     refuses(signToken({ content_type: 'text/plain' }).token, NOW, /kind of file/);
   });
 

@@ -30,6 +30,8 @@ export default function LibrarySettings() {
           <dd>PDFs: carousels, and any you make.</dd>
           <dt className="font-mono font-semibold">Ads</dt>
           <dd>Ads: PNG or JPEG images.</dd>
+          <dt className="font-mono font-semibold">Logos</dt>
+          <dd>Your logo, white and black: SVG first, and PNG, JPEG, WebP or AVIF.</dd>
           <dt className="font-mono font-semibold">Post-History</dt>
           <dd>Yours. Geek-Social never reads or writes it.</dd>
         </dl>

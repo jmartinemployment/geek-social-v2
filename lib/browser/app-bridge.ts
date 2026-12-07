@@ -76,7 +76,8 @@ export type SaveAnswer = z.output<typeof saveAnswer>;
 export type LibraryChange = z.output<typeof libraryChange> | { kind: "unreadable" };
 
 /** The folders the library is read by. Post-History is the person's own and is never read or written. */
-export const LIBRARY_FOLDERS = ["video", "Images", "Documents", "Ads"] as const;
+/** Logos holds the logo files: white and black, SVG first (plans/workflow-ready-to-test.md Step 2a, Phase D). */
+export const LIBRARY_FOLDERS = ["video", "Images", "Documents", "Ads", "Logos"] as const;
 export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
 /** Where a file GeekAPI lists as unsaved is put. */
 export type SaveFolder = "video" | "video/shorts" | "Images" | "Documents";

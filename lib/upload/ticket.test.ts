@@ -40,7 +40,7 @@ test("a ticket is asked for only a file the media server takes, named, and of a 
     { fileName: "", contentType: "video/mp4", bytes: 1000 },
     { fileName: "x".repeat(256), contentType: "video/mp4", bytes: 1000 },
     { fileName: "talk.avi", contentType: "video/x-msvideo", bytes: 1000 },
-    { fileName: "logo.svg", contentType: "image/svg+xml", bytes: 1000 },
+    { fileName: "logo.tiff", contentType: "image/tiff", bytes: 1000 },
     { fileName: "talk.mp4", contentType: "video/mp4", bytes: 0 },
     { fileName: "talk.mp4", contentType: "video/mp4", bytes: 10_000_000_001 },
     { fileName: "ad.png", contentType: "image/png", bytes: 50_000_001 },

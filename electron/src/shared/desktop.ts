@@ -24,7 +24,7 @@ export const CHANNEL = {
 export const TOLD: readonly string[] = [CHANNEL.uploadProgress, CHANNEL.libraryChange];
 
 export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;
-export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif", "image/svg+xml"] as const;
 /** Every kind of file staging takes. */
 export const MEDIA_TYPES = [...VIDEO_TYPES, ...IMAGE_TYPES, "application/pdf"] as const;
 
@@ -59,7 +59,8 @@ export type UploadProgress = { phase: "waiting" } | { phase: "sending"; percent:
 export type UploadOutcome = { kind: "uploaded"; mediaId: string; name: string; bytes: number } | { kind: "failed"; why: string } | { kind: "cancelled"; why: string };
 
 /** The folders below the location. Post-History is Jeff's own and is never read or written. */
-export const LIBRARY_FOLDERS = ["video", "Images", "Documents", "Ads"] as const;
+/** Logos holds the logo files: white and black, SVG first (plans/workflow-ready-to-test.md Step 2a, Phase D). */
+export const LIBRARY_FOLDERS = ["video", "Images", "Documents", "Ads", "Logos"] as const;
 export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
 /** Where the app saves a file GeekAPI lists as unsaved (its `folder`). */
 export const SAVE_FOLDERS = ["video", "video/shorts", "Images", "Documents"] as const;

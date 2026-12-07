@@ -31,6 +31,7 @@ export const CONTENT_TYPES = new Set([
   'image/webp',
   'image/avif',
   'image/gif',
+  'image/svg+xml',
   'application/pdf',
 ]);
 

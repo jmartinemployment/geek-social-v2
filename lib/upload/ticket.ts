@@ -8,9 +8,10 @@ import { z } from "zod";
 /** The one address a file is ever sent to. A ticket that names another is refused, and nothing is sent. */
 export const MEDIA_UPLOAD = "https://geek-media.geekatyourspot.com/upload";
 
-/** The kinds of file the media server takes: the same nine as GeekAPI's MediaUploadToken.ContentTypes and its token.js. */
+/** The kinds of file the media server takes: the same ten as GeekAPI's MediaUploadToken.ContentTypes and its token.js. */
 export const VIDEO_TYPES = ["video/mp4", "video/quicktime", "video/webm"] as const;
-export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif"] as const;
+/** SVG is for logos (the Media Library's Logos folder, plans/workflow-ready-to-test.md Step 2a, Phase D). */
+export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/avif", "image/gif", "image/svg+xml"] as const;
 export const MEDIA_TYPES = [...VIDEO_TYPES, ...IMAGE_TYPES, "application/pdf"] as const;
 export type MediaType = (typeof MEDIA_TYPES)[number];
 export type MediaKind = "video" | "image" | "pdf";

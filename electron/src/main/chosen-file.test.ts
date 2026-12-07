@@ -8,7 +8,7 @@ import { ChosenFiles, EXTENSIONS, MAX_BYTES, checkMedia, endingOf, kindOf, typeO
 const file = (size: number): FileFacts => ({ size, mtimeMs: 1, isFile: () => true });
 
 test("every kind of file staging takes is known by its ending, in any case: videos, images and PDFs", () => {
-  assert.deepEqual(EXTENSIONS, { video: ["mp4", "m4v", "mov", "webm"], image: ["png", "jpg", "jpeg", "webp", "avif", "gif"], pdf: ["pdf"] });
+  assert.deepEqual(EXTENSIONS, { video: ["mp4", "m4v", "mov", "webm"], image: ["png", "jpg", "jpeg", "webp", "avif", "gif", "svg"], pdf: ["pdf"] });
   for (const [name, type] of [
     ["talk.mp4", "video/mp4"],
     ["TALK.M4V", "video/mp4"],
@@ -63,7 +63,7 @@ test("a type's kind, and the ending a saved file of that type is given", () => {
 
 test("anything else is refused, saying what is wrong", () => {
   for (const [path, facts, why] of [
-    ["/media/talk.avi", file(5), /Only videos \(\.mp4, \.m4v, \.mov, \.webm\), images \(\.png, \.jpg, \.jpeg, \.webp, \.avif, \.gif\) and PDFs \(\.pdf\)/],
+    ["/media/talk.avi", file(5), /Only videos \(\.mp4, \.m4v, \.mov, \.webm\), images \(\.png, \.jpg, \.jpeg, \.webp, \.avif, \.gif, \.svg\) and PDFs \(\.pdf\)/],
     ["/media/talk", file(5), /Only videos/],
     ["/media/notes.docx", file(5), /Only videos/],
     ["/media/talk.mp4", file(0), /"talk\.mp4" is empty/],

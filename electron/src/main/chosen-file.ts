@@ -22,6 +22,7 @@ const TYPES: Readonly<Record<string, MediaType>> = {
   ".webp": "image/webp",
   ".avif": "image/avif",
   ".gif": "image/gif",
+  ".svg": "image/svg+xml",
   ".pdf": "application/pdf",
 };
 
@@ -117,7 +118,7 @@ export class ChosenFiles {
   }
 }
 
-const KINDS_WORDS = "Only videos (.mp4, .m4v, .mov, .webm), images (.png, .jpg, .jpeg, .webp, .avif, .gif) and PDFs (.pdf) can be uploaded.";
+const KINDS_WORDS = "Only videos (.mp4, .m4v, .mov, .webm), images (.png, .jpg, .jpeg, .webp, .avif, .gif, .svg) and PDFs (.pdf) can be uploaded.";
 const KIND_NOUNS: Readonly<Record<MediaKind, string>> = { video: "video", image: "image", pdf: "PDF" };
 
 /** Whether a file is one the media server takes, said as what is wrong with it when it is not. */
