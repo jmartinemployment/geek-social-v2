@@ -10,8 +10,9 @@
 ## Build status (updated 6 Dec 2026)
 | Part | State |
 |---|---|
-| M1 Discovery, M2 Verification | Built in `/Users/jeffmartin/development/Geek-News-Aggregator`, on `main`. Pushed 6 Dec (`21a910e`). 146 unit tests pass (re-run 6 Dec); none touches a database. |
-| M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Built and tested against a stand-in consumer. |
+| Rewrite (7 Dec) | Owner decision on 7 Dec: the .NET console app is replaced by a Next.js app on Vercel, using GeekAPI as before. Committed on `main` in `/Users/jeffmartin/development/Geek-News-Aggregator` (`b613be6` removes .NET, `53d0307` adds Next.js), **not pushed, not deployed**. Same rules, skip reasons, `api/news` calls and export line. 272 tests pass. Run end to end on this Mac against a stand-in GeekAPI and news site only. See Stack. |
+| M1 Discovery, M2 Verification | Ported to TypeScript in `lib/news/` (7 Dec). The .NET version (`21a910e` to `48f68f2`, 146 tests) is in git history. |
+| M3, aggregator side (`article_deliveries`, consumer configuration, batch POST, `export`) | Ported (7 Dec). `export` is now the Articles screen's Export button (`GET /api/export?topic&since`), same lines. Tested against a stand-in consumer. |
 | M3, GeekAPI and crawler side | Built, in a different shape from section 4: GeekAPI queues each batch (`api/news/batches`, claim, finish) and takes `newsSource` on news runs. Pushed 6 Dec: GeekBackend to `537e48cf`, and the crawler's `news` command (`d5696aa`, with tests in `afe3631`, `e09011f` and `1848c56`) in Geek-Crawler-v2. The crawler suite passes 446 tests. Not run live. See "Resolved by design" below. |
 | M4 Quotes, citations, schedule | Not started (no quote code found on 6 Dec); it follows M3. |
 | M1a Store path | Done on both sides. Aggregator: `GeekApiNewsStore` replaces the direct Postgres store (`21a910e`). GeekBackend on `main`: the `0118` schema and `NewsDbContext` (`95885f12`), `repo/news/` routes (`1f580f6b`), the GeekAPI `api/news` proxy (`60d7d048`), and the `0119` batch queue with its routes (`29421bce`, `3070876a`, `537e48cf`). Pushed 6 Dec; GeekBackend `main` is at `537e48cf`, and its 6818 unit tests pass at that commit. Both Railway services deployed. GeekAPI `/health` returns 200. GeekRepository's migration run is not yet confirmed. |
@@ -59,12 +60,16 @@ Work through these in order. Each gate needs the one before it.
 
 Still open: how a Reel release waits for Meta (my recommendation is a bounded status poll), and what happens to failed posts. Production GeekAPI no longer sends scheduled posts at their time, so they go out when released by hand.
 
-## Stack (recommended: C# / .NET)
+## Stack (decided 7 Dec 2026: Next.js on Vercel)
+The first version was a .NET console app meant for a Railway cron job, which was never set up. On 7 Dec the owner had it
+replaced: Next.js apps here are hosted on Vercel, and Railway is for the .NET backend only.
+
 | Choice | Reason |
 |---|---|
-| .NET console app, commands: `collect`, `export`, `add-feed` | Fits Railway and a GeekAPI client; supports both push delivery and pull/CLI reuse. No database driver: see Store path |
-| Run by a Railway cron job; the process exits when done | No in-process timer or sleep loop |
-| `System.ServiceModel.Syndication` (RSS/Atom), AngleSharp (HTML), `System.Text.Json` (JSON-LD) | No custom parsers |
+| Next.js 16 app, screens Articles, Feeds, Collect; GeekOAuth sign-in limited to `ALLOWED_USERS` | The same stack and hosting as Geek-Social-v2. The server calls GeekAPI with the aggregator's `X-API-Key`; the browser never does. No database driver: see Store path |
+| Collect is a button: `POST /api/collect` runs one collection and streams its events back as JSON lines | Matches manual release (`plans/manual-release.md`). No timer, no schedule, no polling |
+| `maxDuration` 300 s; no new feed or article after 200 s; feeds read four at a time, one request per host at a time | A Vercel function's limit. A cut-off run completes with what it did, and what it did not reach is still new to the next Collect |
+| fast-xml-parser (RSS/Atom), parse5 (HTML), `JSON.parse` (JSON-LD) | No custom parsers |
 | Schema lives in GeekRepository: a SQL file under `GeekRepository/Migrations/Sql/` and `NewsDbContext` (EF, no EF migrations) | As `geek_gtm` is done; GeekRepository's `SqlMigrationRunner` applies the file |
 | Repo: `/Users/jeffmartin/development/Geek-News-Aggregator` | Standalone; topic lives in `feeds` rows, not code |
 
