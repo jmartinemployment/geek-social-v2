@@ -30,8 +30,14 @@ interface State {
 
 const fresh = (): State => ({ library: null, unsaved: [], saved: [], tickets: [], logos: [] });
 
-/** What the stand-in answers as a chosen logo's file: a white mark. */
-const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#fff"/></svg>';
+/** What the stand-in answers as a chosen logo's file: a white mark, sized only by its viewBox, as many exported logos are. */
+const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><rect width="120" height="40" fill="#fff"/></svg>';
+
+/** What two kinds of account take, as GeekRepository's published defaults say: one PNG logo file, one JPEG. */
+const RULES = [
+  { accountKind: "linkedin_organization", adWidth: 1080, adHeight: 1080, adFormat: "jpeg", adLogo: "white", logoWidth: 300, logoHeight: 300, logoFormat: "png", edited: false, updatedAt: "2026-12-07T12:00:00Z" },
+  { accountKind: "youtube", adWidth: null, adHeight: null, adFormat: null, adLogo: null, logoWidth: 800, logoHeight: 800, logoFormat: "jpeg", edited: false, updatedAt: "2026-12-07T12:00:00Z" },
+];
 
 async function body(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -80,6 +86,9 @@ export async function startMockGeekApi(port: number): Promise<Server> {
       state.library = { location: asked.location, volumeId: asked.volumeId, setAt: new Date().toISOString() };
       return json(200, state.library);
     }
+
+    // ----- What each account takes -----
+    if (path === "/api/workspace/account-rules" && method === "GET") return json(200, RULES);
 
     // ----- The logos -----
     if (path === "/api/workspace/logos" && method === "GET") return json(200, state.logos);

@@ -15,6 +15,7 @@ export const CHANNEL = {
   libraryList: "library:list",
   libraryChoose: "library:choose",
   librarySave: "library:save",
+  libraryWrite: "library:write",
   libraryWatch: "library:watch",
   libraryUnwatch: "library:unwatch",
   libraryChange: "library:change",
@@ -102,6 +103,25 @@ export interface SaveRequest {
 }
 export type SaveAnswer = { kind: "saved"; libraryName: string } | { kind: "missing"; why: string } | { kind: "failed"; why: string };
 
+/** Where the website writes a file it made itself: each account's logo files (plans/workflow-ready-to-test.md Step 2a, Phase E). */
+export const WRITE_FOLDERS = ["Logos"] as const;
+export type WriteFolder = (typeof WRITE_FOLDERS)[number];
+/** The types a file the website made may be. */
+export const WRITTEN_TYPES = ["image/png", "image/jpeg"] as const;
+/** The most bytes one file the website made may be. */
+export const MAX_WRITTEN_BYTES = 20 * 1024 * 1024;
+
+/**
+ * A file the website made, to be written into the library: under its name, or a numbered one beside it, never over another file. Its
+ * answer is a save's: "saved" with the name it was written under.
+ */
+export interface WriteRequest {
+  readonly folder: WriteFolder;
+  readonly name: string;
+  readonly contentType: (typeof WRITTEN_TYPES)[number];
+  readonly bytes: Uint8Array;
+}
+
 /** "files": a file was added, changed or removed under the location. "drive": its drive may have come or gone; check again. */
 export type LibraryChange = { kind: "files" } | { kind: "drive" };
 
@@ -126,6 +146,8 @@ export interface GeekSocialApp {
     /** Makes a listed file the one to upload, exactly as chooseMedia does; the page then asks GeekAPI for a ticket with its libraryName. */
     choose: (location: LibraryLocation, fileId: string) => Promise<ChooseAnswer>;
     save: (location: LibraryLocation, request: SaveRequest) => Promise<SaveAnswer>;
+    /** Writes a file the website made (an account's logo file) into the library. */
+    write: (location: LibraryLocation, request: WriteRequest) => Promise<SaveAnswer>;
     /** Hears files added or removed under the location, and its drive coming or going. The function it returns stops the listening. */
     onChange: (location: LibraryLocation, listener: (change: LibraryChange) => void) => () => void;
   };

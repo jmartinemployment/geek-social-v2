@@ -8,8 +8,11 @@ import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import {
   LIBRARY_FOLDERS,
+  MAX_WRITTEN_BYTES,
   MEDIA_TYPES,
   SAVE_FOLDERS,
+  WRITE_FOLDERS,
+  WRITTEN_TYPES,
   type ChooseAnswer,
   type LibraryChange,
   type LibraryFile,
@@ -23,6 +26,8 @@ import {
   type SaveAnswer,
   type SaveFolder,
   type SaveRequest,
+  type WriteFolder,
+  type WriteRequest,
 } from "../shared/desktop.ts";
 import { MAX_BYTES, endingOf, kindOf, typeOf, type ChosenFiles } from "./chosen-file.ts";
 import { DriveError } from "./drive.ts";
@@ -54,6 +59,14 @@ export const saveRequestShape = z.strictObject({
   folder: z.enum(SAVE_FOLDERS),
   name: z.string().min(1).max(255),
   contentType: z.enum(MEDIA_TYPES),
+});
+
+/** A file the website made, as it may cross: a PNG or JPEG for the Logos folder, never empty, at most MAX_WRITTEN_BYTES. */
+export const writeRequestShape = z.strictObject({
+  folder: z.enum(WRITE_FOLDERS),
+  name: z.string().min(1).max(255),
+  contentType: z.enum(WRITTEN_TYPES),
+  bytes: z.instanceof(Uint8Array).refine((bytes) => bytes.byteLength > 0 && bytes.byteLength <= MAX_WRITTEN_BYTES),
 });
 
 /** The start of a save's own hidden temporary name in the library. A name starting with a dot is never listed. */
@@ -250,6 +263,35 @@ export class Library {
       this.#saves.delete(running);
       if (this.#byMedia.get(request.mediaId) === done) this.#byMedia.delete(request.mediaId);
     }
+  }
+
+  /**
+   * Writes a file the website made (an account's logo file, made from the chosen logo) into the library: under a hidden temporary
+   * name, then its own name or a numbered one beside it, never over another file, as a save places its file.
+   */
+  async write(location: LibraryLocation, request: WriteRequest): Promise<SaveAnswer> {
+    const state = await this.check(location);
+    if (state.kind === "missing") return state;
+    // A save's name rules, for an image: the Logos folder takes only the website's PNG and JPEG files.
+    const named = savedName({ name: request.name, contentType: request.contentType, folder: "Images" });
+    if (named.kind === "failed") return named;
+    const folderProblemWords = await ensureFolder(location.location, request.folder);
+    if (folderProblemWords) return { kind: "failed", why: folderProblemWords };
+
+    const folderPath = join(location.location, request.folder);
+    const temporary = join(folderPath, `${TEMPORARY_PREFIX}${randomUUID()}`);
+    try {
+      await writeFile(temporary, request.bytes, { flag: "wx", flush: true });
+    } catch (err) {
+      const left = await removeOwn(temporary);
+      const why = `The file could not be written into the library (${codeOf(err)}), so nothing was saved.`;
+      return { kind: "failed", why: left === null ? why : `${why} Its hidden temporary file could not be removed (${left}).` };
+    }
+    const placed = await placeBeside(temporary, folderPath, named.name);
+    if (placed.kind === "failed") return placed;
+    const libraryName = `${request.folder}/${placed.name}`;
+    if (placed.leftover !== null) return { kind: "failed", why: `It was saved as "${libraryName}", but its hidden temporary name beside it could not be removed (${placed.leftover}).` };
+    return { kind: "saved", libraryName };
   }
 
   /** Stops every save under way, and resolves once each has removed what it wrote. */
@@ -609,7 +651,7 @@ export function savedName(request: Pick<SaveRequest, "name" | "contentType" | "f
 }
 
 /** Makes the save's folder the first time, one level at a time, and refuses a level that is a link or a file. */
-async function ensureFolder(location: string, folder: SaveFolder): Promise<string | null> {
+async function ensureFolder(location: string, folder: SaveFolder | WriteFolder): Promise<string | null> {
   let at = location;
   const done: string[] = [];
   for (const part of folder.split("/")) {

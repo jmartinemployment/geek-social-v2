@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AccountLogoFiles } from "@/app/(app)/library/settings/AccountLogoFiles";
 import { LocationPanel } from "@/app/(app)/library/settings/LocationPanel";
 import { LogosPanel } from "@/app/(app)/library/settings/LogosPanel";
 import { PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
 import { readLibraryWhileRendering } from "@/lib/geekapi/library";
 import { renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { ApiError, failed, type Outcome } from "@/lib/api-error";
-import type { WorkspaceLogo } from "@/lib/geekapi/library-types";
+import type { AccountRule, WorkspaceLogo } from "@/lib/geekapi/library-types";
 
 export const metadata: Metadata = { title: "Media Library settings" };
 
@@ -25,6 +26,15 @@ export default function LibrarySettings() {
       <Panel title="Logos">
         <Suspense fallback={<Skeleton lines={4} />}>
           <Logos />
+        </Suspense>
+      </Panel>
+      <Panel title="Each account's logo files">
+        <p className="mb-3 text-sm text-muted-foreground">
+          Each kind of account takes its logo at its own size and format, as the Accounts page says. They are made here from your chosen
+          logos and kept in Logos. After choosing a new logo, delete these and make them again.
+        </p>
+        <Suspense fallback={<Skeleton lines={4} />}>
+          <LogoFiles />
         </Suspense>
       </Panel>
       <Panel title="Folders">
@@ -66,6 +76,29 @@ async function Logos() {
   if (!logos.ok) return <ReadFailed what="Your logos" error={logos.error} />;
   const at = location.value ? { location: location.value.location, volumeId: location.value.volumeId } : null;
   return <LogosPanel logos={logos.value} location={at} />;
+}
+
+/** Each account's logo files, from the chosen logos and the Accounts page's rules. */
+async function LogoFiles() {
+  const workspace = await requireWorkspace();
+  if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
+  const location = await readLibraryWhileRendering();
+  if (!location.ok) return <ReadFailed what="Your Media Library" error={location.error} />;
+  const logos = await readLogos();
+  if (!logos.ok) return <ReadFailed what="Your logos" error={logos.error} />;
+  const rules = await readRules();
+  if (!rules.ok) return <ReadFailed what="What each account takes" error={rules.error} />;
+  const at = location.value ? { location: location.value.location, volumeId: location.value.volumeId } : null;
+  return <AccountLogoFiles logos={logos.value} rules={rules.value} location={at} />;
+}
+
+async function readRules(): Promise<Outcome<AccountRule[]>> {
+  try {
+    return { ok: true, value: await renderApi.accountRules() };
+  } catch (err) {
+    if (err instanceof ApiError) return failed(err);
+    throw err;
+  }
 }
 
 async function readLogos(): Promise<Outcome<WorkspaceLogo[]>> {

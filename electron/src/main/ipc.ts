@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CHANNEL, type ChooseAnswer } from "../shared/desktop.ts";
 import type { ChosenFiles } from "./chosen-file.ts";
-import { fileIdShape, libraryFolderShape, locationShape, saveRequestShape, type Library } from "./library.ts";
+import { fileIdShape, libraryFolderShape, locationShape, saveRequestShape, writeRequestShape, type Library } from "./library.ts";
 import { ticketShape } from "./ticket.ts";
 import type { Uploader } from "./uploader.ts";
 
@@ -15,7 +15,7 @@ export interface Parts {
   website: string;
   files: Pick<ChosenFiles, "choose">;
   uploader: Pick<Uploader, "busy" | "start" | "cancel">;
-  library: Pick<Library, "chooseLocation" | "check" | "list" | "choose" | "save" | "watch" | "unwatch">;
+  library: Pick<Library, "chooseLocation" | "check" | "list" | "choose" | "save" | "write" | "watch" | "unwatch">;
 }
 
 export type Handle = (channel: string, handler: (event: Caller, ...values: unknown[]) => unknown) => void;
@@ -51,6 +51,7 @@ export function registerCalls(handle: Handle, parts: Parts): void {
     parts.uploader.busy ? BUSY : library.choose(location, fileId),
   );
   on(CHANNEL.librarySave, z.tuple([locationShape, saveRequestShape]), (location, request) => library.save(location, request));
+  on(CHANNEL.libraryWrite, z.tuple([locationShape, writeRequestShape]), (location, request) => library.write(location, request));
   on(CHANNEL.libraryWatch, z.tuple([z.uuid(), locationShape]), (watchId, location) => library.watch(watchId, location));
   on(CHANNEL.libraryUnwatch, z.tuple([z.uuid()]), (watchId) => library.unwatch(watchId));
 }

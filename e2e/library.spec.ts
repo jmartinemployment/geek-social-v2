@@ -184,3 +184,56 @@ test("the white logo is chosen from the library's Logos folder, sent, kept with 
   await expect(white.getByRole("img", { name: "Your white logo" })).toBeVisible();
   await expect(white.getByText("white.svg", { exact: false })).toBeVisible();
 });
+
+test("each account's logo files are made from the chosen white logo at each account's size and format, and written into Logos", async ({ page }) => {
+  await page.route("https://geek-media.geekatyourspot.com/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const bytes = request.postDataBuffer()?.length ?? 0;
+    const ticket = (await standIn()).tickets.at(-1)!;
+    return route.fulfill({ status: 201, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ mediaId: ticket.mediaId, bytes }) });
+  });
+
+  await chooseTheFolder(page);
+  await putFile(page, "Logos/white.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><rect width="120" height="40" fill="#fff"/></svg>');
+  await page.reload();
+  await expect(shown(page, "Choose your white or black logo above first: these files are made from it.")).toBeVisible();
+
+  const white = page.getByRole("region", { name: "White logo" });
+  await white.getByRole("button", { name: "Choose from your library" }).click();
+  await white.getByRole("button", { name: "Use as the white logo" }).click();
+  await expect(shown(page, "Your white logo is white.svg.")).toBeVisible();
+  await page.reload();
+
+  await expect(shown(page, "Logos/LinkedIn Page white logo 300x300.png")).toBeVisible();
+  await expect(shown(page, "Logos/YouTube channel white logo 800x800.jpg")).toBeVisible();
+  await page.getByRole("button", { name: "Make the 2 missing files" }).click();
+  await expect(shown(page, "Made 2 logo files in your library's Logos folder.")).toBeVisible();
+  await expect(shown(page, "Every account's logo file is in your library.")).toBeVisible();
+
+  // Each file as the browser reads it back from the folder: its size, and the colour at its middle and its corner.
+  const read = (path: string) =>
+    page.evaluate(
+      async ({ name, path }) => {
+        let here = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+        const parts = path.split("/");
+        for (const part of parts.slice(0, -1)) here = await here.getDirectoryHandle(part);
+        const file = await (await here.getFileHandle(parts.at(-1)!)).getFile();
+        const bitmap = await createImageBitmap(file);
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        const at = (x: number, y: number) => [...context.getImageData(x, y, 1, 1).data];
+        return { type: file.type || (await file.slice(0, 4).text()), width: bitmap.width, height: bitmap.height, middle: at(bitmap.width / 2, bitmap.height / 2), corner: at(2, 2) };
+      },
+      { name: FOLDER, path },
+    );
+  const png = await read("Logos/LinkedIn Page white logo 300x300.png");
+  expect([png.width, png.height, png.middle, png.corner]).toEqual([300, 300, [255, 255, 255, 255], [0, 0, 0, 0]]);
+  const jpeg = await read("Logos/YouTube channel white logo 800x800.jpg");
+  expect([jpeg.width, jpeg.height]).toEqual([800, 800]);
+  expect(jpeg.middle.slice(0, 3).every((value) => value > 245)).toBe(true);
+  // The white logo sits on the Ads' navy, #0B162A, in a JPEG.
+  expect(jpeg.corner.slice(0, 3).map((value, i) => Math.abs(value - [11, 22, 42][i]!) <= 4)).toEqual([true, true, true]);
+});
+

@@ -1,4 +1,4 @@
-import type { SaveFolder, SaveRequest } from "@/lib/browser/app-bridge";
+import type { SaveFolder, SaveRequest, WriteRequest } from "@/lib/browser/app-bridge";
 import { bytesWords } from "@/lib/bytes";
 import { MAX_BYTES, MAX_NAME_CHARACTERS, MEDIA_UPLOAD, kindOf, type MediaKind, type MediaType } from "@/lib/upload/ticket";
 
@@ -80,6 +80,14 @@ export function savedName(request: Pick<SaveRequest, "name" | "contentType" | "f
   if (named === contentType) return { kind: "ok", name };
   if (named !== null) return { kind: "failed", why: `The file is named as ${named}, but the media server keeps it as ${contentType}, so it was not saved.` };
   return { kind: "ok", name: `${name}${endingOf(contentType)}` };
+}
+
+/**
+ * The name a file the page made is written under: a save's name rules, for an image (the Logos folder takes only the page's PNG and
+ * JPEG files).
+ */
+export function writtenName(request: Pick<WriteRequest, "name" | "contentType">): { kind: "ok"; name: string } | { kind: "failed"; why: string } {
+  return savedName({ name: request.name, contentType: request.contentType, folder: "Images" });
 }
 
 /** The most names tried beside a taken one: "name (2)" up to "name (10000)". */

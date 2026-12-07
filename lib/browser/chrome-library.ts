@@ -1,5 +1,6 @@
 import {
   LIBRARY_FOLDERS,
+  MAX_WRITTEN_BYTES,
   type ChooseAnswer,
   type GeekSocialApp,
   type LibraryChange,
@@ -10,10 +11,11 @@ import {
   type LocationAnswer,
   type SaveAnswer,
   type SaveRequest,
+  type WriteRequest,
   type UploadOutcome,
   type UploadProgress,
 } from "@/lib/browser/app-bridge";
-import { MOST_NAMES, checkMedia, isMediaFetch, nameAt, savedName, typeOf } from "@/lib/browser/library-rules";
+import { MOST_NAMES, checkMedia, isMediaFetch, nameAt, savedName, typeOf, writtenName } from "@/lib/browser/library-rules";
 import { MAX_BYTES, MEDIA_UPLOAD, kindOf, type UploadTicket } from "@/lib/upload/ticket";
 
 /**
@@ -398,17 +400,9 @@ export function createChromeApp(access: ChromeAccess): GeekSocialApp {
       return { kind: "failed", why: `The library's "${request.folder}" folder could not be made: ${messageOf(err)}` };
     }
 
-    let placed: string | null = null;
-    for (let attempt = 1; attempt <= MOST_NAMES && placed === null; attempt += 1) {
-      const candidate = nameAt(named.name, attempt);
-      try {
-        await folder.getFileHandle(candidate);
-      } catch (err) {
-        if (isNamed(err, "NotFoundError")) placed = candidate;
-        else if (!isNamed(err, "TypeMismatchError")) return { kind: "failed", why: `The library's "${request.folder}" folder could not be read: ${messageOf(err)}` };
-      }
-    }
-    if (placed === null) return { kind: "failed", why: `Every name for "${named.name}" is taken in "${request.folder}", so it was not saved.` };
+    const free = await freeName(folder, request.folder, named.name);
+    if (free.kind === "failed") return free;
+    const placed = free.name;
 
     const writable = await (await folder.getFileHandle(placed, { create: true })).createWritable();
     let received = 0;
@@ -437,6 +431,56 @@ export function createChromeApp(access: ChromeAccess): GeekSocialApp {
       return { kind: "failed", why: `It was saved as ${libraryName}, but the library's list of saved files could not be written: ${messageOf(err)}` };
     }
     return { kind: "saved", libraryName };
+  }
+
+  /** The name a file is given in `folder`: its own, or "name (2)" and so on when that is taken, never another file's. */
+  async function freeName(folder: FolderHandle, folderName: string, name: string): Promise<{ kind: "free"; name: string } | { kind: "failed"; why: string }> {
+    for (let attempt = 1; attempt <= MOST_NAMES; attempt += 1) {
+      const candidate = nameAt(name, attempt);
+      try {
+        await folder.getFileHandle(candidate);
+      } catch (err) {
+        if (isNamed(err, "NotFoundError")) return { kind: "free", name: candidate };
+        if (!isNamed(err, "TypeMismatchError")) return { kind: "failed", why: `The library's "${folderName}" folder could not be read: ${messageOf(err)}` };
+      }
+    }
+    return { kind: "failed", why: `Every name for "${name}" is taken in "${folderName}", so it was not saved.` };
+  }
+
+  /** Writes a file the page made (an account's logo file) under its name or a numbered one, never over another file. */
+  async function write(location: LibraryLocation, request: WriteRequest): Promise<SaveAnswer> {
+    const opened = await open(location);
+    if (opened.kind !== "open") return opened;
+    const named = writtenName(request);
+    if (named.kind === "failed") return named;
+    if (request.bytes.byteLength === 0 || request.bytes.byteLength > MAX_WRITTEN_BYTES) return { kind: "failed", why: "The file made is empty or too big, so it was not saved." };
+
+    let folder: FolderHandle;
+    try {
+      folder = await opened.root.getDirectoryHandle(request.folder, { create: true });
+    } catch (err) {
+      return { kind: "failed", why: `The library's "${request.folder}" folder could not be made: ${messageOf(err)}` };
+    }
+    const free = await freeName(folder, request.folder, named.name);
+    if (free.kind === "failed") return free;
+
+    let writable: Writable;
+    try {
+      writable = await (await folder.getFileHandle(free.name, { create: true })).createWritable();
+    } catch (err) {
+      await folder.removeEntry(free.name).catch(() => undefined);
+      return { kind: "failed", why: isNamed(err, "NotAllowedError") ? NOT_ALLOWED_TO_SAVE : `"${free.name}" could not be written: ${messageOf(err)}` };
+    }
+    try {
+      await writable.write(request.bytes);
+      await writable.close();
+    } catch (err) {
+      await writable.abort().catch(() => undefined);
+      // Chrome made the file when it was named; it is this write's own, so a failed write takes it back and leaves nothing.
+      await folder.removeEntry(free.name).catch(() => undefined);
+      return { kind: "failed", why: `"${free.name}" could not be written: ${messageOf(err)}` };
+    }
+    return { kind: "saved", libraryName: `${request.folder}/${free.name}` };
   }
 
   /** Saves of one file run one after another, so it is never written twice at once. */
@@ -476,6 +520,7 @@ export function createChromeApp(access: ChromeAccess): GeekSocialApp {
       list,
       choose,
       save,
+      write,
       unlock,
       onChange: (_location, listener: (change: LibraryChange) => void) => access.onFocus(() => listener({ kind: "drive" })),
     },

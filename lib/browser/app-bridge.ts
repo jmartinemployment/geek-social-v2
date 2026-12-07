@@ -82,6 +82,24 @@ export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
 /** Where a file GeekAPI lists as unsaved is put. */
 export type SaveFolder = "video" | "video/shorts" | "Images" | "Documents";
 
+/** Where the page writes a file it made itself: each account's logo files (plans/workflow-ready-to-test.md Step 2a, Phase E). */
+export type WriteFolder = "Logos";
+/** The types a file the page made may be. */
+export const WRITTEN_TYPES = ["image/png", "image/jpeg"] as const;
+/** The most bytes one file the page made may be. */
+export const MAX_WRITTEN_BYTES = 20 * 1024 * 1024;
+
+/**
+ * A file the page made, to be written into the library: under its name, or a numbered one beside it, never over another file. Its
+ * answer is a save's: "saved" with the name it was written under.
+ */
+export interface WriteRequest {
+  readonly folder: WriteFolder;
+  readonly name: string;
+  readonly contentType: (typeof WRITTEN_TYPES)[number];
+  readonly bytes: Uint8Array;
+}
+
 /** One unsaved file to save. The app answers a mediaId it already saved with the name it saved it under, and writes nothing. */
 export interface SaveRequest {
   readonly mediaId: string;
@@ -103,6 +121,8 @@ interface ExposedApp {
     list: (location: LibraryLocation, folder: LibraryFolder) => Promise<unknown>;
     choose: (location: LibraryLocation, fileId: string) => Promise<unknown>;
     save: (location: LibraryLocation, request: SaveRequest) => Promise<unknown>;
+    /** A window built before 7 Dec 2026 has none. */
+    write?: (location: LibraryLocation, request: WriteRequest) => Promise<unknown>;
     onChange: (location: LibraryLocation, listener: (change: unknown) => void) => () => void;
   };
 }
@@ -114,6 +134,8 @@ export interface MediaLibrary {
   /** Makes a listed file the one to upload, exactly as chooseMedia does. */
   choose: (location: LibraryLocation, fileId: string) => Promise<ChooseAnswer>;
   save: (location: LibraryLocation, request: SaveRequest) => Promise<SaveAnswer>;
+  /** Writes a file the page made (an account's logo file). Absent in a window built before it: the page says to update the app. */
+  write?: (location: LibraryLocation, request: WriteRequest) => Promise<SaveAnswer>;
   /** Hears files added or removed under the location, and its drive coming or going. The function it returns stops the listening. */
   onChange: (location: LibraryLocation, listener: (change: LibraryChange) => void) => () => void;
   /**
@@ -182,6 +204,9 @@ export function findApp(scope: { geekSocialApp?: unknown } | undefined): GeekSoc
       list: async (location, folder) => read(listAnswer, await library.list(location, folder), "the library's files"),
       choose: async (location, fileId) => read(chooseAnswer, await library.choose(location, fileId), "the library file"),
       save: async (location, request) => read(saveAnswer, await library.save(location, request), "the save"),
+      ...(typeof library.write === "function"
+        ? { write: async (location: LibraryLocation, request: WriteRequest) => read(saveAnswer, await library.write!(location, request), "the written file") }
+        : {}),
       onChange: (location, listener) =>
         library.onChange(location, (value) => {
           const parsed = libraryChange.safeParse(value);

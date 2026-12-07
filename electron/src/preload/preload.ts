@@ -23,6 +23,7 @@ const app: GeekSocialApp = {
     list: (location, folder) => ask(CHANNEL.libraryList, location, folder),
     choose: (location, fileId) => ask(CHANNEL.libraryChoose, location, fileId),
     save: (location, request) => ask(CHANNEL.librarySave, location, request),
+    write: (location, request) => ask(CHANNEL.libraryWrite, location, request),
     onChange: watches.onChange,
   },
 };

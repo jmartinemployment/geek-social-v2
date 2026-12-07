@@ -309,3 +309,35 @@ test("the library is read again when the window comes back to the front", async 
   focus();
   assert.deepEqual(heard, ["drive"]);
 });
+
+// ----- Files the page makes (each account's logo files, plans/workflow-ready-to-test.md Step 2a, Phase E) -----
+
+test("a file the page made is written into Logos under its name, beside a taken one as (2), never over it", async () => {
+  const { app, root } = chrome();
+  const location = await chosen(app);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+
+  const first = await app.library.write!(location, { folder: "Logos", name: "LinkedIn Page white logo 300x300.png", contentType: "image/png", bytes: png });
+  assert.deepEqual(first, { kind: "saved", libraryName: "Logos/LinkedIn Page white logo 300x300.png" });
+  assert.deepEqual(root.at("Logos/LinkedIn Page white logo 300x300.png")?.bytes, png);
+
+  const again = await app.library.write!(location, { folder: "Logos", name: "LinkedIn Page white logo 300x300.png", contentType: "image/png", bytes: new Uint8Array([9]) });
+  assert.deepEqual(again, { kind: "saved", libraryName: "Logos/LinkedIn Page white logo 300x300 (2).png" });
+  assert.deepEqual(root.at("Logos/LinkedIn Page white logo 300x300.png")?.bytes, png);
+});
+
+test("a file the page made with a name for another type, or nothing in it, is not written; nor is one with no folder here", async () => {
+  const { app, root } = chrome();
+  const location = await chosen(app);
+
+  const misnamed = await app.library.write!(location, { folder: "Logos", name: "logo.png", contentType: "image/jpeg", bytes: new Uint8Array([1]) });
+  assert.equal(misnamed.kind, "failed");
+  const empty = await app.library.write!(location, { folder: "Logos", name: "logo.jpg", contentType: "image/jpeg", bytes: new Uint8Array() });
+  assert.equal(empty.kind, "failed");
+  assert.equal(root.at("Logos/logo.png"), null);
+  assert.equal(root.at("Logos/logo.jpg"), null);
+
+  root.gone = true;
+  const gone = await app.library.write!(location, { folder: "Logos", name: "logo.jpg", contentType: "image/jpeg", bytes: new Uint8Array([1]) });
+  assert.equal(gone.kind, "missing");
+});

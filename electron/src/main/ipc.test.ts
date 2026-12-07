@@ -32,6 +32,9 @@ const TICKET: UploadTicket = {
   maxBytes: 1000,
 };
 
+/** An account's logo file the website made (plans/workflow-ready-to-test.md Step 2a, Phase E). */
+const WRITE = { folder: "Logos", name: "LinkedIn Page white logo 300x300.png", contentType: "image/png", bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) };
+
 function setUp(changes: Partial<Parts> = {}) {
   const handlers = new Map<string, (event: Caller, ...values: unknown[]) => unknown>();
   const did: string[] = [];
@@ -74,6 +77,10 @@ function setUp(changes: Partial<Parts> = {}) {
       save: async (location, request) => {
         did.push(`save ${location.location} ${request.mediaId} ${request.folder} ${request.name}`);
         return { kind: "saved", libraryName: `${request.folder}/${request.name}.mp4` };
+      },
+      write: async (location, request) => {
+        did.push(`write ${location.location} ${request.folder} ${request.name} ${request.contentType} ${request.bytes.byteLength}`);
+        return { kind: "saved", libraryName: `${request.folder}/${request.name}` };
       },
       watch: async (watchId, location) => void did.push(`watch ${watchId} ${location.volumeId}`),
       unwatch: (watchId) => void did.push(`unwatch ${watchId}`),
@@ -151,6 +158,15 @@ test("a call that carries anything else is refused before anything is done", asy
     [CHANNEL.librarySave, [LOCATION, { ...SAVE, extra: "x" }]],
     [CHANNEL.librarySave, [LOCATION, { fetchUrl: SAVE.fetchUrl, folder: SAVE.folder, name: SAVE.name, contentType: SAVE.contentType }]],
     [CHANNEL.librarySave, [LOCATION]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "Images" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "../elsewhere" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, contentType: "image/svg+xml" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, bytes: "PNG" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, bytes: new Uint8Array() }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, bytes: new Uint8Array(20 * 1024 * 1024 + 1) }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, name: "" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, extra: "x" }]],
+    [CHANNEL.libraryWrite, [LOCATION]],
     [CHANNEL.libraryWatch, ["not-an-id", LOCATION]],
     [CHANNEL.libraryWatch, [WATCH_ID]],
     [CHANNEL.libraryUnwatch, ["/Volumes/Seagate/library"]],
@@ -171,6 +187,7 @@ test("each call does what it says", async () => {
   await ask(CHANNEL.libraryChoose, [LOCATION, LISTED_ID]);
   assert.deepEqual(await ask(CHANNEL.librarySave, [LOCATION, SAVE]), { kind: "saved", libraryName: "video/shorts/talk.mp4 (clip 1).mp4" });
   for (const folder of ["video", "Images", "Documents"]) await ask(CHANNEL.librarySave, [LOCATION, { ...SAVE, folder }]);
+  assert.deepEqual(await ask(CHANNEL.libraryWrite, [LOCATION, WRITE]), { kind: "saved", libraryName: `Logos/${WRITE.name}` });
   await ask(CHANNEL.libraryWatch, [WATCH_ID, LOCATION]);
   await ask(CHANNEL.libraryUnwatch, [WATCH_ID]);
   assert.deepEqual(did, [
@@ -188,6 +205,7 @@ test("each call does what it says", async () => {
     `save ${LOCATION.location} ${SAVE.mediaId} video ${SAVE.name}`,
     `save ${LOCATION.location} ${SAVE.mediaId} Images ${SAVE.name}`,
     `save ${LOCATION.location} ${SAVE.mediaId} Documents ${SAVE.name}`,
+    `write ${LOCATION.location} Logos ${WRITE.name} image/png 4`,
     `watch ${WATCH_ID} ${LOCATION.volumeId}`,
     `unwatch ${WATCH_ID}`,
   ]);
@@ -245,6 +263,7 @@ test("the website never receives a path, through a whole upload, and the ticket 
     list: () => assert.fail("the library was asked"),
     choose: () => assert.fail("the library was asked"),
     save: () => assert.fail("the library was asked"),
+    write: () => assert.fail("the library was asked"),
     watch: () => assert.fail("the library was asked"),
     unwatch: () => assert.fail("the library was asked"),
   };

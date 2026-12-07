@@ -409,6 +409,23 @@ test("a save never goes over another file: a name taken gets (2), (3), and every
   assert.equal(after.some((entry) => entry.includes(TEMPORARY_PREFIX)), false);
 });
 
+test("a file the website made is written into Logos under its name, beside a taken one as (2), never over it, and nothing else is changed", async (t) => {
+  const { location, library, chooseFolder } = await setUp(t);
+  const chosen = await chooseFolder(location);
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const logo = { folder: "Logos", name: "LinkedIn Page white logo 300x300.png", contentType: "image/png", bytes: new Uint8Array(png) } as const;
+
+  assert.deepEqual(await library.write(chosen, logo), { kind: "saved", libraryName: "Logos/LinkedIn Page white logo 300x300.png" });
+  assert.ok((await readFile(join(location, "Logos", "LinkedIn Page white logo 300x300.png"))).equals(png));
+  assert.deepEqual(await library.write(chosen, { ...logo, bytes: new Uint8Array([9]) }), { kind: "saved", libraryName: "Logos/LinkedIn Page white logo 300x300 (2).png" });
+  assert.ok((await readFile(join(location, "Logos", "LinkedIn Page white logo 300x300.png"))).equals(png), "the first file is as it was");
+  assert.deepEqual((await readdir(join(location, "Logos"))).toSorted(), ["LinkedIn Page white logo 300x300 (2).png", "LinkedIn Page white logo 300x300.png"]);
+
+  const misnamed = await library.write(chosen, { ...logo, name: "logo.jpg" });
+  assert.equal(misnamed.kind, "failed");
+  assert.deepEqual((await readdir(join(location, "Logos"))).length, 2, "a refused write writes nothing");
+});
+
 test("a save is done once per file: asked again it answers the same name and writes nothing, until that file is gone or changed", async (t) => {
   const { location, appData, library, media, chooseFolder } = await setUp(t);
   const chosen = await chooseFolder(location);
