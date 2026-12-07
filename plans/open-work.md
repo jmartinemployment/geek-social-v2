@@ -26,6 +26,8 @@ Open:
   `.env.example:11`, `README.md:14`.
 - `GEEK_API_CALLERS` and one `GEEK_API_KEY_<NAME>` per caller (GeekAPI): `GeekAPI/Auth/ApiCallerKeys.cs:21,35`,
   `README.md:190`.
+- `REPURPOSING_RAG_OWNER_USER_ID` (GeekAPI, sealed): who sees the Content Creator projects. Replaced by a GeekOAuth role
+  and its admin screen in `workflow-ready-to-test.md`, Step 2. That admin screen is the start of point 1 below.
 - Caller names in code: `NewsProxyController.cs:28,31` names `geek-news-aggregator` and `geek-crawler-news`.
 - Consumer list in code: Geek-News-Aggregator `lib/news-service.ts:28`, `[geekApiBatchQueue(...)]`, added by the
   unpushed `f229fc9` in place of `NEWS_CONSUMERS`.

@@ -52,7 +52,32 @@ Each step below can be tested on its own. The last step is the real test with Je
 - **Tests:** `ChannelQaJudgeTests`, `RepurposeWorkerTests`, `RepurposeOrchestratorTests`, `RepurposingVideoRunTests`
   (scripted agent names); the frontend `words.test.ts`, `RunScreen.test.tsx` and `run-pieces.test.ts`.
 
-### Step 2. Projects (`9-project`)
+### Step 2. Who sees your projects comes from GeekOAuth
+Found 7 Dec: Jeff, signed in, saw no projects. GeekAPI shows them only to the account named in the sealed Railway setting
+`REPURPOSING_RAG_OWNER_USER_ID`, which nobody can read back, so nobody could say which account that is. Jeff: "use
+Geek-OAuth and get rid of this hard-coded bullshit". It is the same rule as `open-work.md` section 1.
+- **GeekOAuth:**
+  - A role **operator**, a row in `asp_net_roles`. Whoever holds it sees the Content Creator projects and long pages in
+    Geek-Social-v2, and the clients with no owner in Content Creator. Roles already reach the token
+    (`AuthorizationController.cs:89`, with the `roles` scope).
+  - **Admin screen** (`/Admin/Users`): every account, with its email and name, and its roles as tick
+    boxes. Only an **admin** can open it. This is where Jeff sees his accounts and picks the one he uses.
+  - **The first admin:** one command run once on Railway, `grant-role <email> admin`, which refuses an email with no
+    account. No setting.
+  - The `geek-social-v2` and `geek-content-creator-v2` clients get the `roles` scope (`OidcPublicClientSeeds.cs:49,94`).
+- **GeekAPI:**
+  - Requests read the person's `role` claim instead of the setting: the workspace's `ragAccess`, the project routes,
+    starting a batch, and Content Creator's viewer (`GccSight`; an operator's viewer names themselves as operator, so
+    GeekRepository's query is unchanged).
+  - The background worker and the demo copy have no token. They read a new `operator` mark on the workspace (migration),
+    which every workspace read sets from the token's role, the way the demo mark is set today (`MarkDemoAsync`).
+  - The demo copy takes the operator's workspace (the one marked most recently, if several).
+  - After the deploy, the Railway setting is deleted.
+- **Geek-Social-v2** (`lib/env.ts:84`) **and Content Creator** (`content-creator-v2/src/lib/config.ts:49`) ask for the
+  `roles` scope. Geek-Social-v2's header also says **Signed in as <email>** beside Sign out.
+- **Jeff, once:** give **operator** to his account on the admin screen, then sign out and in, so the new token carries it.
+
+### Step 3. Projects (`9-project`)
 Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Addresses:** `/projects/<projectId>` opens on the project's latest batch; `?batch=<id>` opens another. `/post` goes with
   **no redirect**, as Jeff chose for `/runs` on 7 Dec, since the app's areas aren't indexed. The proxy matcher,
@@ -67,7 +92,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Brief column:** `BriefPane` read-only, then `ChoicesForm`, filled in from the last batch.
 - **Pieces and What goes out:** the chosen batch, through today's `PiecesColumn`, `OpenPiece`, `OutColumn` and the
   batch's log.
-- **Footer:** CTA, Copy the ads, Open in Content Creator, Write the pieces, and **Plan the schedule** once step 5 is built.
+- **Footer:** CTA, Copy the ads, Open in Content Creator, Write the pieces, and **Plan the schedule** once step 6 is built.
 - Only a project with no batch shows "Nothing written yet", in a short box.
 - **Reuse:** split `components/run/RunScreen.tsx` (1,575 lines) into `components/project/*`, keeping its parts. The reads
   are today's `renderApi` calls (`app/(app)/post/page.tsx`, `post/[id]/page.tsx`).
@@ -75,7 +100,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Tests:** `RunScreen.test.tsx` is rewritten as `ProjectScreen.test.tsx`; the e2e smoke test and the sidebar test move to
   `/projects`.
 
-### Step 3. Every batch belongs to a project
+### Step 4. Every batch belongs to a project
 - **GeekAPI:** text and video batches take a `ragProjectId` too. The start request (`lib/geekapi/runs/types.ts:207-209`
   and its GeekAPI model) and GeekRepository's `agent_runs` source check need a migration that lets `rag_project_id` sit
   with `source_type` text or video.
@@ -84,7 +109,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Batches made before this, with no project:** first count them, through GeekAPI. Jeff then assigns each one to a project,
   once, from a short list on the screen. None is hidden, and none is given a made-up "Unassigned" project.
 
-### Step 4. Approvals (`8-approvals`)
+### Step 5. Approvals (`8-approvals`)
 - **Data:**
   - Migration on `content_creator.agent_run_drafts`: `review_state` (`waiting`, `rewriting`, `approved`, `stopped`),
     `review_note`, `stopped_reason`, `reviewed_at`.
@@ -119,7 +144,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   - **How it was made:** the batch's steps for that piece's specialist.
 - The planner lists only approved pieces for scheduling.
 
-### Step 5. Plan the schedule (`3-schedule`)
+### Step 6. Plan the schedule (`3-schedule`)
 - **Data, managed in the app** (GeekRepository tables through GeekAPI):
   - The workspace's time zone.
   - Each place's hour per weekday (LinkedIn 11:00, Facebook 12:00, Instagram 13:00 with 14:00 on Mondays, as drawn).
@@ -133,7 +158,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
     least 30 minutes ahead (its preparation lead).
   - Each free slot is filled with the next approved piece that goes to that place. A piece that goes to several places
     takes the next free slot at each one, so it usually goes out the same day at each place's hour, or on a later day
-    where that place is already full. Step 6 checks this is what Jeff wants.
+    where that place is already full. Step 7 checks this is what Jeff wants.
 - **Only the places GeekAPI posts to get slots:** LinkedIn Page, Facebook Page and Instagram (YouTube for video). Ads for
   **Meta ads and Google ads are paid ads that GeekAPI never posts** (`PublishingVocabulary.cs:79`). They stay with **Copy
   the ads**, and Plan the schedule says so.
@@ -150,7 +175,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   - Reached from Approvals' Schedule, and from the project's footer.
 - Nothing is scheduled until you press Schedule. Posts then go out at their times (live since 7 Dec).
 
-### Step 6. The real test, with Jeff
+### Step 7. The real test, with Jeff
 Jeff walks it, and Claude reads GeekAPI's log at each point:
 1. Open a project and pick a long page.
 2. Tick Ads, with Meta ads and Google ads.
@@ -161,7 +186,7 @@ Jeff walks it, and Claude reads GeekAPI's log at each point:
 
 This also runs the timed-posts production checks (`open-work.md`, section 3).
 
-### Step 7. Dashboard
+### Step 8. Dashboard
 The six blocks, led by **Projects**: each project with its brief summary and its long pages, with "Write short form" per
 page. Then Approvals (waiting), Planner (going out next), Accounts, and Analytics (not built yet).
 

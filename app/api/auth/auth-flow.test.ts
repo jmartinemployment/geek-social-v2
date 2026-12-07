@@ -69,7 +69,7 @@ test("login sends GeekOAuth an S256 PKCE request for this app's scope, with no f
   assert.ok(location.searchParams.get("state"));
   assert.ok(location.searchParams.get("nonce"));
   assert.equal(location.searchParams.get("prompt"), null, "GeekOAuth's own session signs the person in");
-  assert.deepEqual(location.searchParams.get("scope")?.split(" ").sort(), ["email", "geek-social-v2.manage", "offline_access", "openid", "profile"]);
+  assert.deepEqual(location.searchParams.get("scope")?.split(" ").sort(), ["email", "geek-social-v2.manage", "offline_access", "openid", "profile", "roles"]);
 
   const cookie = res.headers.getSetCookie().find((line) => line.startsWith("gs2_oauth_tx="));
   assert.ok(cookie, "a transaction cookie is set");

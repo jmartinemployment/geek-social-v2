@@ -78,10 +78,11 @@ export const oauthConfig = {
   postLogoutRedirectUri: `${redirectUri.origin}/signed-out`,
   /**
    * geek-social-v2.manage is what GeekAPI's routes and hubs check for this app: GeekOAuth is shared across
-   * Geek apps, so a valid token proves only that someone signed in somewhere. The client is granted nothing else beyond
-   * signing in, so no other scope is asked for.
+   * Geek apps, so a valid token proves only that someone signed in somewhere. roles puts the person's GeekOAuth roles in
+   * the token: GeekAPI shows the Content Creator projects to whoever holds "operator", given on GeekOAuth's admin screen
+   * (7 Dec 2026; it replaced a sealed GeekAPI setting).
    */
-  scope: "openid profile email offline_access geek-social-v2.manage",
+  scope: "openid profile email offline_access roles geek-social-v2.manage",
   /** Cookies are Secure whenever the app is served over https. */
   cookieSecure: redirectUri.protocol === "https:",
   /** An http issuer (a local GeekOAuth) is allowed only because the schema accepted it for loopback. */
