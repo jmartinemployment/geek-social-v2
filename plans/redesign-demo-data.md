@@ -25,6 +25,15 @@ times. On 7 Dec 2026 Jeff made two calls:
 The person picks a time in their own zone. It is stored in UTC, and GeekAPI sends the post at that time with nobody
 pressing anything. The Release button stays, renamed **Send now**, for sending before the time.
 
+**Status, 7 Dec 2026:** built and committed, not pushed.
+- GeekBackend: the three reverts (`e8c009c1`, `4230303e`, `99652236`) and `f76c7306` (failure kinds, the Send now rules,
+  migration 0121). 6,851 unit tests pass. One unrelated timing test is slow under the full parallel run and passes alone.
+- Geek-Social-v2: the planner (`952da63`). 224 tests pass.
+- Left:
+  - The push, which is Jeff's call. GeekBackend deploys Railway and runs 0121; Geek-Social-v2 deploys Vercel.
+  - The production checks under Verification.
+  - Telling the person by email or a notice when a post misses its time is not built; the planner shows it.
+
 ### No polling (`GeekBackend/AGENTS.md`, "Realtime progress")
 - Each post gets one single-shot timer at its time, in GeekAPI's scheduler (`GeekAPI/Services/Scheduling/Scheduler.cs`,
   which already runs with no polling). A Reel also gets one timer 30 minutes before, to prepare it.
