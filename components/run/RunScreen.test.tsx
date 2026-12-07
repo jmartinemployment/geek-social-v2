@@ -56,7 +56,7 @@ const PAGES: RagPage[] = [
 ];
 
 const NO_ADDRESS =
-  'The crawl of your site holds no one page that is "What a bookkeeper does each month", so the short pieces would have nothing to link to. Crawl the site again once the page is published, then start the run.';
+  'The newest crawl of your site holds no one page that is "What a bookkeeper does each month", so the short pieces would have nothing to link to. Once the page is published and the site is crawled again, write the pieces again.';
 const UNCRAWLED: RagPage = {
   id: "page-3",
   type: "blog",

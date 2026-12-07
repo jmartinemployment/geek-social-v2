@@ -90,7 +90,7 @@ test("a draft or a post answer without its link is refused with the field named,
 
 const PAGE = { id: "page-1", type: "pillar", name: "Month-end close for service businesses", writtenAt: "2026-11-20T00:00:00Z" };
 const NO_ADDRESS =
-  'The crawl of your site holds no one page that is "Close your books in five days", so the short pieces would have nothing to link to. Crawl the site again once the page is published, then start the run.';
+  'The newest crawl of your site holds no one page that is "Close your books in five days", so the short pieces would have nothing to link to. Once the page is published and the site is crawled again, write the pieces again.';
 
 test("a project's pages are read with each one's address, or why it has none", async () => {
   const pages = await runsApi(

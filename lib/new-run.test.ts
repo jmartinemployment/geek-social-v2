@@ -25,7 +25,7 @@ const page: RagPage = {
   noAddress: null,
 };
 const NO_ADDRESS =
-  'The crawl of your site holds no one page that is "Close your books", so the short pieces would have nothing to link to. Crawl the site again once the page is published, then start the run.';
+  'The newest crawl of your site holds no one page that is "Close your books", so the short pieces would have nothing to link to. Once the page is published and the site is crawled again, write the pieces again.';
 const unlinked: RagPage = { ...page, id: "page-2", name: "Close your books", address: null, noAddress: NO_ADDRESS };
 const cta = (id: string, isActive: boolean): Cta => ({
   id,
