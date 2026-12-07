@@ -182,7 +182,7 @@ test("an unfinished brief is said in GeekAPI's words, with the way to finish it,
   assert.equal(writeOffered(), null);
 });
 
-test("a run from text offers Short video only from a video, and refuses graphics outside the RAG owner's workspace", () => {
+test("a run from text offers Short video only from a video, and makes Ads like any other (they carry the workspace's own logo)", () => {
   shown({ ...NEW, ragAccess: false, demo: false, projects: null, projectId: null, brief: null, pages: null });
   assert.deepEqual(
     within(column("Project")).getAllByRole("button").map((button) => button.textContent),
@@ -191,7 +191,7 @@ test("a run from text offers Short video only from a video, and refuses graphics
   assert.equal(screen.queryByRole("checkbox", { name: "Short video" }), null);
   tick("Ad");
   tick("Instagram");
-  footerSays("An ad carries its project's mark, and a batch from text has no project. Start from the brief or a page to make ads.");
+  assert.equal(screen.queryByText(/carries its project's mark/), null);
   fireEvent.click(screen.getByRole("button", { name: "A video" }));
   screen.getByRole("checkbox", { name: "Short video" });
 });

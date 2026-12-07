@@ -44,7 +44,6 @@ const facts = (change: Partial<NewRunFacts> = {}): NewRunFacts => ({
   pages: { ok: true, value: [page] },
   videos: 1,
   ctas: { ok: true, value: [cta("cta-1", true)] },
-  ragOwner: false,
   ...change,
 });
 const noProject = { projectId: null, brief: null, pages: null };
@@ -107,13 +106,9 @@ test("GeekAPI's refusals of what a run makes are said before Write the pieces, i
   assert.equal(refused({ counts: { video_script: "1" }, places: [] }), null);
 });
 
-test("graphics need a project outside the RAG owner's workspace", () => {
+test("Ads are made from any start: each carries the workspace's own white logo, chosen in Media Library settings", () => {
   const graphics = { counts: { graphic: "2" }, places: ["linkedin" as const] };
-  assert.equal(
-    readiness("text", facts(noProject), choice(graphics)),
-    "An ad carries its project's mark, and a batch from text has no project. Start from the brief or a page to make ads.",
-  );
-  assert.equal(readiness("text", facts({ ...noProject, ragOwner: true }), choice(graphics)), null);
+  assert.equal(readiness("text", facts(noProject), choice(graphics)), null);
   assert.equal(readiness("brief", facts(), choice(graphics)), null);
 });
 

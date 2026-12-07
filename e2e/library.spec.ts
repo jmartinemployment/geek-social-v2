@@ -18,6 +18,7 @@ interface StandInState {
   library: { location: string; volumeId: string } | null;
   saved: { mediaId: string; libraryName: string }[];
   tickets: { fileName: string; contentType: string; bytes: number; libraryName?: string; mediaId: string }[];
+  logos: { colour: string; mediaId: string; fileName: string; contentType: string }[];
 }
 
 /** Text on screen, passing over any hidden copy Next holds while it streams a part. */
@@ -152,4 +153,34 @@ test("a file AI made is saved into the library under its name, GeekAPI is told, 
   await page.reload();
   await expect(shown(page, "The library is on this computer.")).toBeVisible();
   expect(await readFile(page, "Images/ad spend 1 (2).png")).toBeNull();
+});
+
+test("the white logo is chosen from the library's Logos folder, sent, kept with GeekAPI, and shown in settings", async ({ page }) => {
+  await page.route("https://geek-media.geekatyourspot.com/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const bytes = request.postDataBuffer()?.length ?? 0;
+    const ticket = (await standIn()).tickets.at(-1)!;
+    return route.fulfill({ status: 201, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ mediaId: ticket.mediaId, bytes }) });
+  });
+
+  await chooseTheFolder(page);
+  await putFile(page, "Logos/white.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#fff"/></svg>');
+  await putFile(page, "Logos/notes.txt", "not a logo");
+
+  const white = page.getByRole("region", { name: "White logo" });
+  await expect(white.getByText("None chosen")).toBeVisible();
+  await white.getByRole("button", { name: "Choose from your library" }).click();
+  await expect(white.getByText("Logos/white.svg", { exact: true })).toBeVisible();
+  await expect(white.getByText("Logos/notes.txt")).toHaveCount(0);
+  await white.getByRole("button", { name: "Use as the white logo" }).click();
+  await expect(shown(page, "Your white logo is white.svg.")).toBeVisible();
+
+  const state = await standIn();
+  const ticket = state.tickets.at(-1)!;
+  expect(ticket).toMatchObject({ fileName: "white.svg", contentType: "image/svg+xml", libraryName: "Logos/white.svg" });
+  expect(state.logos).toEqual([expect.objectContaining({ colour: "white", mediaId: ticket.mediaId, fileName: "white.svg", contentType: "image/svg+xml" })]);
+
+  await expect(white.getByRole("img", { name: "Your white logo" })).toBeVisible();
+  await expect(white.getByText("white.svg", { exact: false })).toBeVisible();
 });

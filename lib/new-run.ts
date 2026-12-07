@@ -52,8 +52,6 @@ export interface NewRunFacts {
   /** How many videos the media server holds to start from, or null when it could not be read. */
   videos: number | null;
   ctas: Outcome<Cta[]>;
-  /** Whether the workspace is the RAG owner's, whose runs from text or a video may make graphics with Geek @ Your Spot's mark. */
-  ragOwner: boolean;
 }
 
 /** A count as typed, read as a whole number, or null when it is not one. */
@@ -124,10 +122,6 @@ export function piecesRefusal(start: Start, facts: NewRunFacts, choice: PieceCho
       const takes = KINDS.filter((kind) => TAKING[kind].includes(place)).map(kindPlural);
       return `${placeWords(place)} is ticked, but nothing ticked goes there: it takes ${listed(takes)}.`;
     }
-  }
-
-  if (ticked.includes("graphic") && (start === "text" || start === "video") && !facts.ragOwner) {
-    return `An ad carries its project's mark, and a batch from ${start === "video" ? "a video" : "text"} has no project. Start from the brief or a page to make ads.`;
   }
 
   if (start === "brief" && facts.pages?.ok && facts.pages.value.length > 0) {

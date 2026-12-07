@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { readAnswer, readChecked } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
-import type { MediaLibraryLocation } from "@/lib/geekapi/library-types";
+import type { LogoColour, MediaLibraryLocation, WorkspaceLogo } from "@/lib/geekapi/library-types";
 
 /** The person's workspace: one per GeekOAuth user, holding their runs, drafts, CTA library, accounts and posts. */
 export interface Workspace {
@@ -44,5 +44,12 @@ export function workspaceApi(send: Send) {
     mediaLibrary: async () => readAnswer<MediaLibraryLocation>(await send("/api/workspace/library")),
     setMediaLibrary: async (location: string, volumeId: string) =>
       readAnswer<MediaLibraryLocation>(await send("/api/workspace/library", json({ location, volumeId }, "PUT"))),
+    /** The workspace's logos, white first; none chosen is an empty list. */
+    logos: async () => readAnswer<WorkspaceLogo[]>(await send("/api/workspace/logos")),
+    /** Chooses a stored file (sent from the library's Logos folder) as the colour's logo; GeekAPI reads it and checks it first. */
+    chooseLogo: async (colour: LogoColour, choice: { mediaId: string; fileName: string; contentType: string }) =>
+      readAnswer<WorkspaceLogo>(await send(`/api/workspace/logos/${colour}`, json(choice, "PUT"))),
+    /** The chosen logo's file as GeekAPI sends it, for the page to show; refused (404) when the colour has none. */
+    logoFile: async (colour: LogoColour) => send(`/api/workspace/logos/${colour}/file`),
   };
 }

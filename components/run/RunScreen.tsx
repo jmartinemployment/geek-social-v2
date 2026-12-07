@@ -467,7 +467,6 @@ function NewRun(props: NewRunScreen) {
       pages: props.pages,
       videos: videos ? videos.length : null,
       ctas: props.ctas,
-      ragOwner: props.ragAccess && !props.demo,
     },
     choice,
   );

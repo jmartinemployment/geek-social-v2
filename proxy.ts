@@ -70,5 +70,6 @@ export const config = {
     "/api/live",
     "/api/runs/:path*",
     "/api/drafts/:path*",
+    "/api/library/:path*",
   ],
 };

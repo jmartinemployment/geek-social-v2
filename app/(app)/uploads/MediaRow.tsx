@@ -84,7 +84,9 @@ function Reason({ reason }: { reason: KeptReason }) {
     case "no-record":
       return <>Geek-Social has no record of this file, so it stays here and cannot be deleted from this page.</>;
     case "not-saved":
-      return <>Not in your Media Library yet. The Geek-Social-v2 app saves it there; until it has, it stays here.</>;
+      return <>Not in your Media Library yet. The Geek-Social-v2 app or Chrome saves it there; until it has, it stays here.</>;
+    case "logo":
+      return <>Kept as your {reason.colour} logo, which every Ad carries, for as long as it is chosen in Media Library settings.</>;
     case "run":
       return (
         <>
@@ -122,6 +124,8 @@ function keyOf(reason: KeptReason): string {
       return `draft ${reason.draft.draftId}`;
     case "post":
       return `post ${reason.post.postId}`;
+    case "logo":
+      return `logo ${reason.colour}`;
     default:
       return reason.kind;
   }

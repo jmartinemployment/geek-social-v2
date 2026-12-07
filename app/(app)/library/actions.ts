@@ -5,7 +5,7 @@ import { z } from "zod";
 import { ApiError, failed, type Outcome } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { UnsavedMedia } from "@/lib/geekapi/runs/types";
-import type { MediaLibraryLocation } from "@/lib/geekapi/library-types";
+import { LOGO_COLOURS, type MediaLibraryLocation } from "@/lib/geekapi/library-types";
 import { libraryNameShape } from "@/lib/upload/ticket";
 
 const locationShape = z.strictObject({ location: z.string().min(1).max(1024), volumeId: z.string().min(1).max(64) });
@@ -51,4 +51,27 @@ export async function markMediaSaved(mediaId: unknown, libraryName: unknown): Pr
   return act(async () => {
     await actionApi.markMediaSaved(id.data, name.data);
   });
+}
+
+const logoChoiceShape = z.strictObject({
+  colour: z.enum(LOGO_COLOURS),
+  mediaId: z.uuid(),
+  fileName: z.string().min(1).max(255),
+  contentType: z.enum(["image/svg+xml", "image/png", "image/jpeg", "image/webp", "image/avif"]),
+});
+
+/**
+ * Chooses a file just sent from the library's Logos folder as the white or black logo (plans/workflow-ready-to-test.md Step 2a,
+ * Phase D). GeekAPI reads the file from the media server and checks it is the logo it is said to be before keeping the choice.
+ */
+export async function chooseLogo(choice: unknown): Promise<ActionResult> {
+  const checked = logoChoiceShape.safeParse(choice);
+  if (!checked.success) return { ok: false, error: "That is not a logo this site can choose: an SVG, PNG, JPEG, WebP or AVIF, white or black." };
+  const { colour, ...file } = checked.data;
+  const result = await act(async () => {
+    await actionApi.chooseLogo(colour, file);
+    return `Your ${colour} logo is ${file.fileName}.`;
+  });
+  if (result.ok) refresh();
+  return result;
 }

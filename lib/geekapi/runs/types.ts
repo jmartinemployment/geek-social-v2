@@ -276,6 +276,8 @@ export interface StagedMediaUse {
   runs: MediaRunUse[];
   drafts: MediaDraftUse[];
   posts: MediaPostUse[];
+  /** The colours this file is chosen as the workspace's logo in: a chosen logo is kept (plans/workflow-ready-to-test.md Step 2a). */
+  logos?: string[];
 }
 
 /** GET api/geek-content-creator/media/staged. */

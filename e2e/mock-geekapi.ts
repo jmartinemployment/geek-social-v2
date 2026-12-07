@@ -25,9 +25,13 @@ interface State {
   unsaved: Unsaved[];
   saved: { mediaId: string; libraryName: string }[];
   tickets: { fileName: string; contentType: string; bytes: number; libraryName?: string; mediaId: string }[];
+  logos: { colour: string; mediaId: string; fileName: string; contentType: string; chosenAt: string }[];
 }
 
-const fresh = (): State => ({ library: null, unsaved: [], saved: [], tickets: [] });
+const fresh = (): State => ({ library: null, unsaved: [], saved: [], tickets: [], logos: [] });
+
+/** What the stand-in answers as a chosen logo's file: a white mark. */
+const LOGO_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#fff"/></svg>';
 
 async function body(request: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
@@ -75,6 +79,21 @@ export async function startMockGeekApi(port: number): Promise<Server> {
       const asked = (await body(request)) as { location: string; volumeId: string };
       state.library = { location: asked.location, volumeId: asked.volumeId, setAt: new Date().toISOString() };
       return json(200, state.library);
+    }
+
+    // ----- The logos -----
+    if (path === "/api/workspace/logos" && method === "GET") return json(200, state.logos);
+    const logoMatch = /^\/api\/workspace\/logos\/(white|black)(\/file)?$/.exec(path);
+    if (logoMatch && !logoMatch[2] && method === "PUT") {
+      const asked = (await body(request)) as { mediaId: string; fileName: string; contentType: string };
+      const logo = { colour: logoMatch[1]!, ...asked, chosenAt: new Date().toISOString() };
+      state.logos = [...state.logos.filter((kept) => kept.colour !== logo.colour), logo];
+      return json(200, logo);
+    }
+    if (logoMatch && logoMatch[2] && method === "GET") {
+      if (!state.logos.some((kept) => kept.colour === logoMatch[1])) return json(404, { error: "No logo is chosen.", code: "not_found" });
+      response.writeHead(200, { "content-type": "image/svg+xml" });
+      return response.end(LOGO_SVG);
     }
 
     // ----- Stored files -----

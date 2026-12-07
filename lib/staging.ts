@@ -7,6 +7,7 @@ export type KeptReason =
   | { kind: "run"; run: MediaRunUse }
   | { kind: "draft"; draft: MediaDraftUse }
   | { kind: "post"; post: MediaPostUse }
+  | { kind: "logo"; colour: string }
   | { kind: "never-used" }
   | { kind: "nothing-needs-it" };
 
@@ -31,6 +32,7 @@ export function stagingState(use: StagedMediaUse | undefined): StagingState {
     ...use.runs.map((run) => ({ kind: "run" as const, run })),
     ...use.drafts.map((draft) => ({ kind: "draft" as const, draft })),
     ...use.posts.map((post) => ({ kind: "post" as const, post })),
+    ...(use.logos ?? []).map((colour) => ({ kind: "logo" as const, colour })),
   ];
   const reasons: KeptReason[] = [...(inLibrary ? [] : [{ kind: "not-saved" as const }]), ...needs];
   if (inLibrary && needs.length === 0) reasons.push(use.used ? { kind: "nothing-needs-it" } : { kind: "never-used" });

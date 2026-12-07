@@ -7,3 +7,16 @@ export interface MediaLibraryLocation {
   volumeId: string;
   setAt: string;
 }
+
+/** The two colours a logo comes in: white for dark backgrounds (today's Ads are navy), black for light ones. */
+export const LOGO_COLOURS = ["white", "black"] as const;
+export type LogoColour = (typeof LOGO_COLOURS)[number];
+
+/** GET api/workspace/logos: which stored file is each colour's logo (plans/workflow-ready-to-test.md Step 2a, Phase D). */
+export interface WorkspaceLogo {
+  colour: LogoColour;
+  mediaId: string;
+  fileName: string;
+  contentType: string;
+  chosenAt: string;
+}

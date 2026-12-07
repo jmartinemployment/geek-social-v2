@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LocationPanel } from "@/app/(app)/library/settings/LocationPanel";
+import { LogosPanel } from "@/app/(app)/library/settings/LogosPanel";
 import { PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
 import { readLibraryWhileRendering } from "@/lib/geekapi/library";
-import { requireWorkspace } from "@/lib/geekapi/server";
+import { renderApi, requireWorkspace } from "@/lib/geekapi/server";
+import { ApiError, failed, type Outcome } from "@/lib/api-error";
+import type { WorkspaceLogo } from "@/lib/geekapi/library-types";
 
 export const metadata: Metadata = { title: "Media Library settings" };
 
@@ -17,6 +20,11 @@ export default function LibrarySettings() {
       <Panel title="Location">
         <Suspense fallback={<Skeleton lines={3} />}>
           <Location />
+        </Suspense>
+      </Panel>
+      <Panel title="Logos">
+        <Suspense fallback={<Skeleton lines={4} />}>
+          <Logos />
         </Suspense>
       </Panel>
       <Panel title="Folders">
@@ -46,4 +54,25 @@ async function Location() {
   const location = await readLibraryWhileRendering();
   if (!location.ok) return <ReadFailed what="Your Media Library" error={location.error} />;
   return <LocationPanel saved={location.value} />;
+}
+
+/** The white and black logos, and the library they are chosen from. */
+async function Logos() {
+  const workspace = await requireWorkspace();
+  if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
+  const location = await readLibraryWhileRendering();
+  if (!location.ok) return <ReadFailed what="Your Media Library" error={location.error} />;
+  const logos = await readLogos();
+  if (!logos.ok) return <ReadFailed what="Your logos" error={logos.error} />;
+  const at = location.value ? { location: location.value.location, volumeId: location.value.volumeId } : null;
+  return <LogosPanel logos={logos.value} location={at} />;
+}
+
+async function readLogos(): Promise<Outcome<WorkspaceLogo[]>> {
+  try {
+    return { ok: true, value: await renderApi.logos() };
+  } catch (err) {
+    if (err instanceof ApiError) return failed(err);
+    throw err;
+  }
 }
