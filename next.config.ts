@@ -36,6 +36,15 @@ const nextConfig: NextConfig = {
       "./node_modules/requires-port/**",
     ],
   },
+  // Runs became Post (7 Dec 2026): an old address, bookmarked or in the planner's history, opens the same screen at its new one.
+  // Temporary (307), so a browser does not hold on to it. /runs/new comes first, because /runs/:id would take "new" as an id.
+  async redirects() {
+    return [
+      { source: "/runs", destination: "/post", permanent: false },
+      { source: "/runs/new", destination: "/post", permanent: false },
+      { source: "/runs/:id", destination: "/post/:id", permanent: false },
+    ];
+  },
   async headers() {
     return NOT_FOR_CRAWLERS.map((area) => ({ source: `${area}/:path*`, headers: NOINDEX }));
   },

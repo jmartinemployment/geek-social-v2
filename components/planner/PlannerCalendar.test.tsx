@@ -116,7 +116,7 @@ test("a failed post picked opens on the right with why it failed, its run, and s
   picked.getByRole("heading", { name: /^Thu 3 Dec, / });
   picked.getByText("Facebook Page: Juniper Ledger");
   picked.getByText("Facebook refused the Reel: this Page's connection has ended.");
-  assert.equal(picked.getByRole("link", { name: "Open the run" }).getAttribute("href"), "/runs/run-9");
+  assert.equal(picked.getByRole("link", { name: "Open the run" }).getAttribute("href"), "/post/run-9");
   assert.equal(picked.getByRole("link", { name: "Schedule again" }).getAttribute("href"), "/planner?view=list#draft-draft-b");
 });
 

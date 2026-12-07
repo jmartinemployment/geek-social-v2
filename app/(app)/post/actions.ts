@@ -69,5 +69,5 @@ export async function startRun(_previous: ActionResult | null, form: FormData): 
     runId = (await actionApi.startRun(request)).id;
   });
   if (!result.ok) return result;
-  redirect(`/runs/${runId}`);
+  redirect(`/post/${encodeURIComponent(runId)}`);
 }

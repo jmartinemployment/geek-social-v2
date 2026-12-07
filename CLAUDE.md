@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
-- Next.js App Router. Signed-in pages live under `app/(app)/`: accounts, ctas, dashboard, library, planner, runs (including `runs/new` and `runs/[id]`), and uploads (the Media Server page). Sign-in and sign-up routes are under `app/api/auth/`.
+- Next.js App Router. Signed-in pages live under `app/(app)/`: accounts, ctas, dashboard, library, planner, post (`post`, ready for new pieces, and `post/[id]`, an earlier one; the old `/runs` addresses redirect there in `next.config.ts`), and uploads (the Media Server page). Sign-in and sign-up routes are under `app/api/auth/`.
 - This app has no database. Server code in `lib/geekapi/` calls GeekAPI with the signed-in person's token. Browser code does not call GeekAPI directly.
 - Live updates: `app/api/live` is a server-sent-events route. `lib/server/hub-bridge.ts` holds a SignalR connection to GeekAPI with the person's token, and `lib/live-protocol.ts` forwards the messages from `/hubs/workflow-realtime` and `/hubs/publishing`. Messages carry ids and states only, and the page reads the changed item again. Nothing polls.
 - Sessions: `proxy.ts` runs before each render, renews the access token, and sets the cookies on the same request. Session code is in `lib/session.ts` and `lib/session-renewal.ts`.

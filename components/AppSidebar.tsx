@@ -4,10 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { APP_SECTIONS } from "@/lib/app-sections";
 
-/** The section a path belongs to: Runs holds every run page, the others hold everything under their own address. */
+/** The section a path belongs to: each holds everything under its own address (Post holds every earlier post, /post/<id>). */
 export function sectionOf(path: string): string | null {
-  if (path === "/runs" || path.startsWith("/runs/")) return "/runs/new";
-  const found = APP_SECTIONS.find((section) => section.href !== "/runs/new" && (path === section.href || path.startsWith(`${section.href}/`)));
+  const found = APP_SECTIONS.find((section) => path === section.href || path.startsWith(`${section.href}/`));
   return found ? found.href : null;
 }
 

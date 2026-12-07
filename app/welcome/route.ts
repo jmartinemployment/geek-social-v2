@@ -32,7 +32,7 @@ export async function GET() {
     // 409 is GeekAPI saying this account's one workspace now exists: another tab's first visit made it a moment ago.
     if (!(err instanceof ApiError && err.status === 409)) return failed(err);
   }
-  return to("/runs/new");
+  return to("/post");
 }
 
 function to(path: string): NextResponse {

@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
-import { startRun } from "@/app/(app)/runs/new/actions";
+import { startRun } from "@/app/(app)/post/actions";
 import { BriefFields, EditBriefLink, ProjectResearch } from "@/components/run/ProjectBrief";
 import {
   ArticleBody,
@@ -69,18 +69,18 @@ import {
 import { kindWords, pageTypeWords, placeWords, platformWords, stepWords } from "@/lib/words";
 
 /**
- * The one run screen (plans/screens.md, Stage 2 item 8; drawings 1-content.png and 2-new-run.png), in two states. New (`/runs/new`):
+ * The Post screen (plans/screens.md, Stage 2 item 8; drawings 1-content.png and 2-new-run.png), in two states. New (`/post`):
  * the Project column chooses what the run starts from, the Brief column shows the project's Content Creator brief read-only and asks
- * what to make and where it goes, and Write the pieces is offered once nothing GeekAPI would refuse is left. Run (`/runs/[id]`): the same
+ * what to make and where it goes, and Write the pieces is offered once nothing GeekAPI would refuse is left. Earlier (`/post/[id]`): the same
  * columns with the run's choices read-only, the Pieces it wrote with its log, and What goes out, every piece on every place it goes.
- * Runs and New run are this one screen, so there is no list of runs: "Open an earlier run", above the columns in both states, opens any
+ * There is no list page of earlier posts: "Earlier posts", above the columns in both states, opens any
  * of them. Everything here is read from GeekAPI through the page; nothing is edited here (a piece is a draft in the planner, the brief
  * is Content Creator's).
  */
 
 export interface NewRunScreen {
   mode: "new";
-  /** The workspace's runs, newest first, for "Open an earlier run". */
+  /** The workspace's runs, newest first, for "Earlier posts". */
   earlier: Outcome<EarlierRun[]>;
   ragAccess: boolean;
   /** Whether the workspace is the demo account's, which may start project runs but is not the RAG owner. */
@@ -95,7 +95,7 @@ export interface NewRunScreen {
 
 export interface RunStateScreen {
   mode: "run";
-  /** The workspace's runs, newest first, this one among them, for "Open an earlier run". */
+  /** The workspace's runs, newest first, this one among them, for "Earlier posts". */
   earlier: Outcome<EarlierRun[]>;
   run: AgentRun;
   /** The project and its brief; null for a run that did not start from a project. */
@@ -127,41 +127,53 @@ const COLUMN = {
 
 const subLabel = "text-xs font-semibold tracking-[.02em] text-soft";
 
-// ----- Open an earlier run -----
+// ----- Earlier posts -----
 
-/** The picker's value for New run; a run's value is its id. */
-const NEW_RUN = "";
+/** The picker's value while no earlier post is open; an earlier post's value is its run's id. */
+const NONE_OPEN = "";
 
 /**
- * "Open an earlier run", above the columns in both states: New run, then the workspace's runs newest first, each labelled by when it
- * started, what it started from, the words it was given and its state. Choosing one opens it; on a run's page that run is the one
- * chosen. Runs that could not be read are said in place, never shown as none.
+ * "Earlier posts", above the columns in both states: the workspace's runs newest first, each labelled by when it started, what it
+ * started from, the words it was given and its state. Choosing one opens it; on an earlier post's page it is the one chosen, and Post
+ * in the sidebar opens the screen ready for new pieces again. There is no "new" choice in the list. None yet is said in words, and
+ * runs that could not be read are said in place, never shown as none.
  */
-function EarlierRuns({ earlier, current }: { earlier: Outcome<EarlierRun[]>; current: string | null }) {
+function EarlierPosts({ earlier, current }: { earlier: Outcome<EarlierRun[]>; current: string | null }) {
   const router = useRouter();
   const timeWords = useTimeWords();
-  const open = (value: string) => router.push(value === NEW_RUN ? "/runs/new" : `/runs/${encodeURIComponent(value)}`);
+  const open = (id: string) => {
+    if (id !== NONE_OPEN) router.push(`/post/${encodeURIComponent(id)}`);
+  };
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-[22px] py-2.5 text-sm">
-      {earlier.ok ? (
+      {!earlier.ok ? (
         <>
-          <label htmlFor="earlier-run" className="font-semibold text-navy">
-            Open an earlier run
+          <span className="font-semibold text-navy">Earlier posts</span>
+          <ReadFailed what="Your earlier posts" error={earlier.error} />
+        </>
+      ) : earlier.value.length === 0 ? (
+        <>
+          <span className="font-semibold text-navy">Earlier posts</span>
+          <span className="text-soft">None yet.</span>
+        </>
+      ) : (
+        <>
+          <label htmlFor="earlier-post" className="font-semibold text-navy">
+            Earlier posts
           </label>
-          <select id="earlier-run" value={current ?? NEW_RUN} onChange={(event) => open(event.target.value)} className={`${fieldClass} w-auto max-w-full`}>
-            <option value={NEW_RUN}>New run</option>
+          {/* fieldClass is full width; this one sits beside its label, as wide as its longest entry. */}
+          <select id="earlier-post" value={current ?? NONE_OPEN} onChange={(event) => open(event.target.value)} className={`${fieldClass} w-auto! max-w-full`}>
+            {current === null ? (
+              <option value={NONE_OPEN} disabled>
+                Choose one to open
+              </option>
+            ) : null}
             {earlier.value.map((run) => (
               <option key={run.id} value={run.id}>
                 {earlierRunWords(run, timeWords(run.createdAt))}
               </option>
             ))}
           </select>
-          {earlier.value.length === 0 ? <span className="text-soft">No runs yet.</span> : null}
-        </>
-      ) : (
-        <>
-          <span className="font-semibold text-navy">Open an earlier run</span>
-          <ReadFailed what="Your runs" error={earlier.error} />
         </>
       )}
     </div>
@@ -411,7 +423,7 @@ function NewRun(props: NewRunScreen) {
   const [result, submit, pending] = useActionState(startRun, null);
 
   const linkPage = link.projectId === props.projectId ? link.page : "";
-  const chooseProject = (id: string) => router.replace(id ? `/runs/new?project=${encodeURIComponent(id)}` : "/runs/new", { scroll: false });
+  const chooseProject = (id: string) => router.replace(id ? `/post?project=${encodeURIComponent(id)}` : "/post", { scroll: false });
   const without = (counts: Partial<Record<Kind, string>>, kind: Kind) => {
     const kept = { ...counts };
     delete kept[kind];
@@ -481,8 +493,8 @@ function NewRun(props: NewRunScreen) {
           </>
         }
       >
-        <h1 className="sr-only">New run</h1>
-        <EarlierRuns earlier={props.earlier} current={null} />
+        <h1 className="sr-only">Post</h1>
+        <EarlierPosts earlier={props.earlier} current={null} />
         <div className="flex flex-col lg:flex-row">
           <Column title="Project" className={COLUMN.project}>
             {fromProject ? <ProjectChoice projects={props.projects} projectId={props.projectId} onProject={chooseProject} /> : null}
@@ -821,7 +833,7 @@ function RunState(props: RunStateScreen) {
     <Workspace footer={<RunFooter view={view} />}>
       <h1 className="sr-only">{runName(run)}</h1>
       <RunLive runId={run.id} status={run.status} currentStep={run.currentStep} />
-      <EarlierRuns earlier={props.earlier} current={run.id} />
+      <EarlierPosts earlier={props.earlier} current={run.id} />
       <div className="flex flex-col lg:flex-row">
         <ProjectColumn view={view} />
         <BriefColumn view={view} />
@@ -1022,7 +1034,7 @@ function openRow(rows: Row[], picked: string | null): Row | null {
 }
 
 const pieceHref = (runId: string, key: string, n?: number) =>
-  `/runs/${encodeURIComponent(runId)}?piece=${key}${n === undefined ? "" : `&n=${n}`}`;
+  `/post/${encodeURIComponent(runId)}?piece=${key}${n === undefined ? "" : `&n=${n}`}`;
 
 /** Which of a kind's written pieces is open (from 1), or why the one asked for is not there. */
 function pieceNumber(view: RunView, kind: Kind): { n: number; total: number; missing: string | null } {

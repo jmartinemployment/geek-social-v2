@@ -61,7 +61,7 @@ export const config = {
   matcher: [
     "/welcome/:path*",
     "/dashboard/:path*",
-    "/runs/:path*",
+    "/post/:path*",
     "/planner/:path*",
     "/ctas/:path*",
     "/uploads/:path*",

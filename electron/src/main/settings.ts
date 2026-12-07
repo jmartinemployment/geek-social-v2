@@ -23,7 +23,7 @@ export const LIBRARY_SETTINGS_FILE = "media-library.json";
  * app; the window is for the signed-in part, so it opens on the page a sign-in lands on (the website's `DEFAULT_RETURN_TO`), and
  * the website asks for sign-in first when there is none.
  */
-export const START_PATH = "/runs";
+export const START_PATH = "/post";
 
 /** The website this app shows: the installed one, or the one on this computer while the app is not packaged. */
 export function websiteOf(packaged: boolean): string {

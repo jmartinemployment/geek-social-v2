@@ -5,27 +5,27 @@ import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
 import { earlierRuns } from "@/lib/earlier-runs";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
-export const metadata: Metadata = { title: "New run" };
+export const metadata: Metadata = { title: "Post" };
 
-export default function NewRun({ searchParams }: PageProps<"/runs/new">) {
+export default function Post({ searchParams }: PageProps<"/post">) {
   return (
     <Suspense fallback={<div className="p-6"><Skeleton lines={6} /></div>}>
-      <NewRunBody searchParams={searchParams} />
+      <PostBody searchParams={searchParams} />
     </Suspense>
   );
 }
 
 /**
- * Reads what the run screen's new state offers: the workspace's runs, for "Open an earlier run"; the person's projects when the
+ * Reads what the run screen's new state offers: the workspace's runs, for "Earlier posts"; the person's projects when the
  * workspace may use the RAG library, and for the project picked, its brief (so an unfinished one is said before the form is filled) and
  * its long-form pages with their addresses (to start from, or for the short pieces to link to); the videos on the media server; and the
  * CTA library, for the ads.
  */
-async function NewRunBody({ searchParams }: { searchParams: PageProps<"/runs/new">["searchParams"] }) {
+async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["searchParams"] }) {
   const workspace = await requireWorkspace();
   if (!workspace.ok) {
     return (
-      <PageFrame title="New run">
+      <PageFrame title="Post">
         <ReadFailed what="Your workspace" error={workspace.error} />
       </PageFrame>
     );

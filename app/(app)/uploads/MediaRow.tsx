@@ -88,7 +88,7 @@ function Reason({ reason }: { reason: KeptReason }) {
     case "run":
       return (
         <>
-          Kept for a <Link href={`/runs/${encodeURIComponent(reason.run.runId)}`} className="underline">run</Link> that has not finished (
+          Kept for a <Link href={`/post/${encodeURIComponent(reason.run.runId)}`} className="underline">run</Link> that has not finished (
           {runStatusWords(reason.run.status)}).
         </>
       );

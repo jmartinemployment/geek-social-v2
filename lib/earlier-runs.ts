@@ -4,8 +4,8 @@ import { startWords } from "@/lib/run-pieces";
 import { runStatusWords } from "@/lib/words";
 
 /**
- * "Open an earlier run", at the top of the run screen in both its states: Runs and New run are one screen, so the workspace's runs are
- * reached from it rather than from a list page of their own. Each run is kept to what tells it from the others (plans/screens.md,
+ * "Earlier posts", at the top of the Post screen in both its states: the workspace's runs are reached from it rather than from a
+ * list page of their own. Each run is kept to what tells it from the others (plans/screens.md,
  * Stage 2 item 8): when it started, what it started from, the words it was given, and its state. Read on the server; only these few
  * fields reach the browser.
  */

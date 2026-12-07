@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 // Signed-in pages, as listed in CLAUDE.md. A signed-out visitor must not see any of them.
-const signedInPages = ["/dashboard", "/planner", "/library", "/uploads", "/runs", "/accounts", "/ctas"];
+const signedInPages = ["/dashboard", "/planner", "/library", "/uploads", "/post", "/accounts", "/ctas"];
 
 for (const path of signedInPages) {
   test(`${path} is not shown to a signed-out visitor, and throws no page error`, async ({ page }) => {

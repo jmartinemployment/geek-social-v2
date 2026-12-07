@@ -265,7 +265,7 @@ function PickedPost({ post, account, runId }: { post: Post; account: string; run
       ) : null}
       <div className="flex flex-wrap gap-2">
         {runId ? (
-          <Link href={`/runs/${encodeURIComponent(runId)}`} className={buttonClass.secondary}>
+          <Link href={`/post/${encodeURIComponent(runId)}`} className={buttonClass.secondary}>
             Open the run
           </Link>
         ) : null}

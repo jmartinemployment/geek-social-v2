@@ -6,12 +6,12 @@ import { earlierRuns } from "@/lib/earlier-runs";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { kindsOf, runPiecesOf, writesArticle } from "@/lib/run-pieces";
 
-export const metadata: Metadata = { title: "Run" };
+export const metadata: Metadata = { title: "Post" };
 
 /** GeekAPI's largest page of drafts: the newest 200, among which a finished run's graphics are found. */
 const DRAFTS_PAGE = 200;
 
-export default function Run({ params, searchParams }: PageProps<"/runs/[id]">) {
+export default function EarlierPost({ params, searchParams }: PageProps<"/post/[id]">) {
   return (
     <Suspense fallback={<Skeleton lines={8} />}>
       <RunBody params={params} searchParams={searchParams} />
@@ -20,17 +20,17 @@ export default function Run({ params, searchParams }: PageProps<"/runs/[id]">) {
 }
 
 /**
- * Reads what the run screen shows of a run: the run and its log; the workspace's runs, for "Open an earlier run"; for a project run,
+ * Reads what the run screen shows of a run: the run and its log; the workspace's runs, for "Earlier posts"; for a project run,
  * the project's brief and its published pages (the page it starts from or links to); its article when it writes one; the drafts once
  * a run with graphics is complete, for the files they were drawn into; and the CTA library when its ads name a CTA.
  */
-async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]">["params"]; searchParams: PageProps<"/runs/[id]">["searchParams"] }) {
+async function RunBody({ params, searchParams }: { params: PageProps<"/post/[id]">["params"]; searchParams: PageProps<"/post/[id]">["searchParams"] }) {
   const { id } = await params;
   const query = await searchParams;
   const workspace = await requireWorkspace();
   if (!workspace.ok) {
     return (
-      <PageFrame title="Run">
+      <PageFrame title="Post">
         <ReadFailed what="Your workspace" error={workspace.error} />
       </PageFrame>
     );
@@ -43,7 +43,7 @@ async function RunBody({ params, searchParams }: { params: PageProps<"/runs/[id]
   ]);
   if (!read.ok) {
     return (
-      <PageFrame title="Run">
+      <PageFrame title="Post">
         <ReadFailed what="This run" error={read.error} />
       </PageFrame>
     );

@@ -26,9 +26,9 @@ test("the sidebar lists every section in order and marks the one the page is in"
 });
 
 test("every run page is Runs: a new run, an earlier one, and the old list address", () => {
-  assert.deepEqual(marked("/runs/new"), ["Runs"]);
-  assert.deepEqual(marked("/runs/6f1c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f00"), ["Runs"]);
-  assert.equal(sectionOf("/runs"), "/runs/new");
+  assert.deepEqual(marked("/post"), ["Post"]);
+  assert.deepEqual(marked("/post/6f1c9e0a-1b2c-4d3e-8f4a-5b6c7d8e9f00"), ["Post"]);
+  assert.equal(sectionOf("/posts"), null);
 });
 
 test("the dashboard and an address before it is known mark nothing", () => {

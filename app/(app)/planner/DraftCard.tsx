@@ -56,7 +56,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
     try {
       if (draft.postType === "article") {
         if (!draft.runId) throw new Error("This article's run was deleted, so there is no rendering to copy.");
-        const response = await fetch(`/api/runs/${encodeURIComponent(draft.runId)}/article`, { cache: "no-store" });
+        const response = await fetch(`/api/post/${encodeURIComponent(draft.runId)}/article`, { cache: "no-store" });
         const text = await response.text();
         if (!response.ok) throw new Error(readError(text, response.status));
         const article = JSON.parse(text) as ArticleView;
@@ -110,7 +110,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
           <Time value={draft.createdAt} />
         </span>
         {draft.runId ? (
-          <Link href={`/runs/${draft.runId}`} className="font-semibold text-brand-ocean-blue hover:underline">
+          <Link href={`/post/${draft.runId}`} className="font-semibold text-brand-ocean-blue hover:underline">
             Its run
           </Link>
         ) : null}

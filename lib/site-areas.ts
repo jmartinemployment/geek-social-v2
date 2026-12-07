@@ -5,7 +5,7 @@
  *
  * proxy.ts's matcher lists the same areas, because Next reads it as written there; test/site-areas.test.ts holds the two together.
  */
-export const SIGNED_IN_AREAS = ["/welcome", "/dashboard", "/runs", "/planner", "/ctas", "/uploads", "/library", "/accounts"] as const;
+export const SIGNED_IN_AREAS = ["/welcome", "/dashboard", "/post", "/planner", "/ctas", "/uploads", "/library", "/accounts"] as const;
 
 /** Never for a crawler: the app's areas, every API route (sign-in included), and the page shown after signing out. */
 export const NOT_FOR_CRAWLERS = [...SIGNED_IN_AREAS, "/api", "/signed-out"] as const;

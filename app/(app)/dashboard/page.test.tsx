@@ -12,7 +12,7 @@ test("the dashboard lists every section of the app, in order, each a link to its
   assert.deepEqual(
     screen.getAllByRole("link").map((link) => [link.querySelector("span")?.textContent, link.getAttribute("href")]),
     [
-      ["Runs", "/runs/new"],
+      ["Post", "/post"],
       ["Planner", "/planner"],
       ["Media Library", "/library"],
       ["Media Server", "/uploads"],

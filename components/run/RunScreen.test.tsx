@@ -67,7 +67,7 @@ const UNCRAWLED: RagPage = {
   noAddress: NO_ADDRESS,
 };
 
-/** The workspace's runs as "Open an earlier run" lists them, newest first. */
+/** The workspace's runs as "Earlier posts" lists them, newest first. */
 const EARLIER: EarlierRun[] = [
   { id: "run-2", createdAt: "2026-12-05T10:30:00Z", start: "A video", title: "Cash flow Q&A for contractors", state: "In progress" },
   { id: "run-1", createdAt: "2026-12-04T09:00:00Z", start: "The brief", title: null, state: "Completed" },
@@ -77,7 +77,7 @@ const EARLIER: EarlierRun[] = [
 const localTime = (iso: string) =>
   new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
-const picker = () => screen.getByRole("combobox", { name: "Open an earlier run" }) as HTMLSelectElement;
+const picker = () => screen.getByRole("combobox", { name: "Earlier posts" }) as HTMLSelectElement;
 
 const CTA: Cta = {
   id: "cta-1",
@@ -204,27 +204,35 @@ test("a project with no published page says its short pieces carry no link, and 
   assert.ok(writeOffered());
 });
 
-test("New run has Open an earlier run above the columns: New run chosen, then the workspace's runs newest first, each opened when chosen", () => {
+test("Post has Earlier posts above the columns, with no New run choice: the workspace's runs newest first, each opened when chosen", () => {
   pushed.length = 0;
   shown(NEW);
   assert.equal(picker().value, "");
   assert.equal(picker().closest("section"), null);
+  assert.equal(screen.queryByText("New run"), null);
+  assert.equal(screen.queryByText("Open an earlier run"), null);
   assert.deepEqual(
-    within(picker()).getAllByRole("option").map((option) => option.textContent),
+    within(picker()).getAllByRole("option").map((option) => [option.textContent, (option as HTMLOptionElement).disabled]),
     [
-      "New run",
-      `${localTime("2026-12-05T10:30:00Z")} · A video · Cash flow Q&A for contractors · In progress`,
-      `${localTime("2026-12-04T09:00:00Z")} · The brief · Completed`,
+      ["Choose one to open", true],
+      [`${localTime("2026-12-05T10:30:00Z")} · A video · Cash flow Q&A for contractors · In progress`, false],
+      [`${localTime("2026-12-04T09:00:00Z")} · The brief · Completed`, false],
     ],
   );
   fireEvent.change(picker(), { target: { value: "run-1" } });
-  assert.deepEqual(pushed, ["/runs/run-1"]);
+  assert.deepEqual(pushed, ["/post/run-1"]);
+});
+
+test("with no earlier posts, Earlier posts says None yet instead of an empty picker", () => {
+  shown({ ...NEW, earlier: { ok: true, value: [] } });
+  screen.getByText("None yet.");
+  assert.equal(screen.queryByRole("combobox", { name: "Earlier posts" }), null);
 });
 
 test("runs that could not be read are said where the picker would be, never shown as none", () => {
   shown({ ...NEW, earlier: { ok: false, error: { message: "GeekAPI is down", status: 503, code: "store_unavailable" } } });
-  screen.getByText("Your runs could not be read: GeekAPI is down");
-  assert.equal(screen.queryByRole("combobox", { name: "Open an earlier run" }), null);
+  screen.getByText("Your earlier posts could not be read: GeekAPI is down");
+  assert.equal(screen.queryByRole("combobox", { name: "Earlier posts" }), null);
   assert.deepEqual(columns(), ["Project", "Brief", "Pieces"]);
 });
 
@@ -401,13 +409,14 @@ test("a run is the same screen in its run state: four columns, and the choices i
   project.getByText("juniperledger.example");
 });
 
-test("on a run's page, Open an earlier run has that run chosen, and New run opens a new one", () => {
+test("on an earlier post's page, Earlier posts has it chosen, offers no New run, and opens another when chosen", () => {
   pushed.length = 0;
   shown(runScreen());
   assert.equal(picker().value, "run-1");
   assert.equal(picker().closest("section"), null);
-  fireEvent.change(picker(), { target: { value: "" } });
-  assert.deepEqual(pushed, ["/runs/new"]);
+  assert.ok(within(picker()).getAllByRole("option").every((option) => option.textContent !== "New run" && option.textContent !== "Choose one to open"));
+  fireEvent.change(picker(), { target: { value: "run-2" } });
+  assert.deepEqual(pushed, ["/post/run-2"]);
 });
 
 test("Pieces has a row per kind with its count, its places and its state", () => {
@@ -430,7 +439,7 @@ test("the open kind pages through its pieces, read-only, and each graphic names 
   within(open).getByText("Close your books 2");
   within(open).getByText("Violator");
   within(open).getByText("Ribbon");
-  assert.equal(within(open).getByRole("link", { name: "‹ Previous" }).getAttribute("href"), "/runs/run-1?piece=graphic&n=1");
+  assert.equal(within(open).getByRole("link", { name: "‹ Previous" }).getAttribute("href"), "/post/run-1?piece=graphic&n=1");
   assert.equal(within(open).queryByRole("link", { name: "Next ›" }), null);
   within(open).getByText("Next ›");
   assert.equal(within(open).queryAllByRole("textbox").length, 0);
