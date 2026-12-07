@@ -41,15 +41,17 @@ export async function deletePost(postId: string): Promise<ActionResult> {
 }
 
 /**
- * Sends a scheduled post now, through its account. GeekAPI claims the post before it sends, so a second release answers that it is
- * already sent or being sent, and sends nothing. The list is read again whatever GeekAPI answered, since a refusal means the post has
+ * Send now: sends a post now, through its account, before its time. GeekAPI claims the post before it sends, so one it does not take
+ * says why in GeekAPI's words and sends nothing. The list is read again whatever GeekAPI answered, since a refusal means the post has
  * moved on and the list should show where it stands. `act` carries only a message, so this returns the outcome itself.
  */
 export async function releasePost(postId: string): Promise<ReleaseResult> {
   let result: ReleaseResult;
   try {
     const answer = await actionApi.release(postId);
-    result = answer.ok ? { ok: true, outcome: answer.outcome } : { ok: false, error: RELEASE_REFUSED[answer.reason] };
+    result = answer.ok
+      ? { ok: true, outcome: answer.outcome }
+      : { ok: false, error: answer.reason === "refused" ? answer.message : RELEASE_REFUSED.not_found };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     result = { ok: false, error: err.message };

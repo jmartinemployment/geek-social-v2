@@ -17,25 +17,35 @@ test("a release answers the outcome GeekAPI sent, sent by a POST to the post's r
   const { api, asked } = answering(200, { status: "published", platformPostId: "urn:li:share:7", error: null });
   assert.deepEqual(await api.release("post-1"), {
     ok: true,
-    outcome: { status: "published", platformPostId: "urn:li:share:7", error: null },
+    outcome: { status: "published", platformPostId: "urn:li:share:7", error: null, failureKind: null },
   });
   assert.deepEqual(asked, [{ path: "/api/publishing/posts/post-1/release", method: "POST" }]);
 });
 
 test("a failed post or a demo account's not-sent post is an outcome too, with GeekAPI's reason", async () => {
-  assert.deepEqual(await answering(200, { status: "failed", platformPostId: null, error: "LinkedIn refused the token." }).api.release("post-1"), {
-    ok: true,
-    outcome: { status: "failed", platformPostId: null, error: "LinkedIn refused the token." },
-  });
+  assert.deepEqual(
+    await answering(200, { status: "failed", platformPostId: null, error: "Instagram was still processing it.", failureKind: "still_processing" }).api.release("post-1"),
+    {
+      ok: true,
+      outcome: { status: "failed", platformPostId: null, error: "Instagram was still processing it.", failureKind: "still_processing" },
+    },
+  );
   assert.deepEqual(await answering(200, { status: "not_sent", platformPostId: null, error: null }).api.release("post-1"), {
     ok: true,
-    outcome: { status: "not_sent", platformPostId: null, error: null },
+    outcome: { status: "not_sent", platformPostId: null, error: null, failureKind: null },
   });
 });
 
-test("a 409 is a typed answer, not a thrown error: the post is no longer scheduled", async () => {
-  const { api } = answering(409, { error: "This post is already being sent.", code: "conflict" });
-  assert.deepEqual(await api.release("post-1"), { ok: false, reason: "not_scheduled" });
+test("a 409 is a typed answer, not a thrown error, carrying GeekAPI's own sentence", async () => {
+  const { api } = answering(409, {
+    error: "A Reel is prepared 30 minutes before its time, and this one has not been prepared yet, so nothing was sent.",
+    code: "conflict",
+  });
+  assert.deepEqual(await api.release("post-1"), {
+    ok: false,
+    reason: "refused",
+    message: "A Reel is prepared 30 minutes before its time, and this one has not been prepared yet, so nothing was sent.",
+  });
 });
 
 test("a 404 is a typed answer, not a thrown error: there is no such post", async () => {

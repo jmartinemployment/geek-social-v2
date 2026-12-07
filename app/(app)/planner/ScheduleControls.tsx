@@ -8,7 +8,7 @@ import { Time } from "@/components/Time";
 import { ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
 import { accessEndsAt, copiedOut, instantOf, isPublishable, isReel, isYouTubeShort, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
-import type { Post, ScheduleRequest, SocialAccount, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import { NOT_SENT_REASON, UNDER_WAY_POST_STATUSES, accountPlatformWords, platformWords, postStatusWords } from "@/lib/words";
 
 /** Whether posts can be scheduled now: the workspace's accounts, or why there are none to offer. */
@@ -19,11 +19,14 @@ type Answer = boolean | null;
 const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status);
 
 /**
- * One post of a draft: when a scheduled post goes out and through which account, with Release to send it now (after one more click,
- * since it cannot be taken back here) and unscheduling it (which deletes the post and keeps the draft); that it is being sent, where
- * a published post is, or why a post failed or was not sent (and removing that record).
+ * One post of a draft: when a scheduled post goes out (GeekAPI sends it then, with nothing pressed) and through which account, with
+ * Send now to send it before then (after one more click, since it cannot be taken back here) and unscheduling it (which deletes the
+ * post and keeps the draft); that it is being sent, where a published post is, or why a post failed or was not sent (and removing
+ * that record). A Reel is prepared by Meta 30 minutes before its time, so Send now opens only once it has been. A failed post whose
+ * cause has passed (it missed its time, or the network was still processing) can be sent now, or given a new time through
+ * `onPickTime`, which opens the draft's schedule form on its account.
  */
-export function PostLine({ post, scheduling }: { post: Post; scheduling: Scheduling }) {
+export function PostLine({ post, scheduling, onPickTime }: { post: Post; scheduling: Scheduling; onPickTime?: (accountId: string | null) => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -40,6 +43,10 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
       else setProblem(answer.error);
     });
 
+  const network = platformWords(post.platform);
+  // Meta prepares a Reel half an hour before its time; until then there is nothing for Send now to send.
+  const unprepared = isReel(post.postType, post.platform) && post.preparedAt === null;
+
   const release = () =>
     startRelease(async () => {
       setProblem(null);
@@ -52,33 +59,52 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
       else toast.error(`Not published: ${error ?? "GeekAPI recorded no reason."}`);
     });
 
+  // Send now asks once more, since it cannot be taken back here.
+  const confirm = (
+    <>
+      <p className="text-sm font-semibold">
+        {post.status === "scheduled" ? (
+          <>
+            Send now, not at <Time value={post.scheduledFor} />?
+          </>
+        ) : (
+          "Send it now?"
+        )}
+      </p>
+      <button type="button" className={buttonClass.primary} disabled={releasing} onClick={release}>
+        {releasing ? "Sending…" : "Send it"}
+      </button>
+      <button type="button" className={buttonClass.secondary} disabled={releasing} onClick={() => setConfirming(false)}>
+        Keep
+      </button>
+    </>
+  );
+  const sendNow = (
+    <button type="button" className={buttonClass.primary} disabled={busy || releasing || unprepared} onClick={() => setConfirming(true)}>
+      Send now
+    </button>
+  );
+
   let line: React.ReactNode;
   if (post.status === "scheduled") {
     line = (
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm">
-          Goes out <Time value={post.scheduledFor} /> through {through}.
-        </p>
-        {confirming ? (
-          <>
-            <p className="text-sm font-semibold">Release now? It goes out at once.</p>
-            <button type="button" className={buttonClass.primary} disabled={releasing} onClick={release}>
-              {releasing ? "Releasing…" : "Release it"}
-            </button>
-            <button type="button" className={buttonClass.secondary} disabled={releasing} onClick={() => setConfirming(false)}>
-              Keep
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className={buttonClass.primary} disabled={busy || releasing} onClick={() => setConfirming(true)}>
-              Release
-            </button>
-            <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => remove("Unscheduled. The draft stays.")}>
-              {busy ? "Unscheduling…" : "Unschedule"}
-            </button>
-          </>
-        )}
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm">
+            Goes out <Time value={post.scheduledFor} /> through {through}.
+          </p>
+          {confirming ? (
+            confirm
+          ) : (
+            <>
+              {sendNow}
+              <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => remove("Unscheduled. The draft stays.")}>
+                {busy ? "Unscheduling…" : "Unschedule"}
+              </button>
+            </>
+          )}
+        </div>
+        {unprepared ? <p className="text-xs text-muted-foreground">Send now opens once {network} has the video, 30 minutes before its time.</p> : null}
       </div>
     );
   } else if (post.status === "publishing") {
@@ -107,15 +133,35 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
       </div>
     );
   } else if (post.status === "failed") {
+    const tryAgain = isTryAgain(post);
+    const headline =
+      post.failureKind === "missed_time" ? "Missed its time." : post.failureKind === "still_processing" ? `${network} was still processing it.` : "Failed.";
     line = (
       <div className="space-y-2">
         <p className="text-sm">
-          Failed. It was due <Time value={post.scheduledFor} /> through {through}.
+          {headline} It was due <Time value={post.scheduledFor} /> through {through}.
         </p>
         <ErrorNote message={post.errorMessage ?? "GeekAPI recorded no reason."} />
-        <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => remove("Removed the failed post. The draft stays.")}>
-          {busy ? "Removing…" : "Remove"}
-        </button>
+        {tryAgain && unprepared ? (
+          <p className="text-xs text-muted-foreground">{network} prepares a Reel first, so pick a new time at least 30 minutes ahead.</p>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {confirming ? (
+            confirm
+          ) : (
+            <>
+              {tryAgain && !unprepared ? sendNow : null}
+              {tryAgain && onPickTime ? (
+                <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => onPickTime(post.accountId)}>
+                  Pick a new time
+                </button>
+              ) : null}
+              <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => remove("Removed the failed post. The draft stays.")}>
+                {busy ? "Removing…" : "Remove"}
+              </button>
+            </>
+          )}
+        </div>
       </div>
     );
   } else {
@@ -136,16 +182,34 @@ export function PostLine({ post, scheduling }: { post: Post; scheduling: Schedul
 
 /**
  * Scheduling a draft: the button that opens the form, or why it cannot be scheduled now. A draft may be scheduled through
- * several accounts, and again after a post of it failed or was unscheduled. An article and a script are never published
- * from here, and an ad is never posted: it says so in GeekAPI's words, which GeekAPI refuses scheduling one with.
+ * several accounts, and again after a post of it failed or was unscheduled; a failed post whose cause has passed is replaced by
+ * GeekAPI when the draft is scheduled again through its account. An article and a script are never published from here, and an ad
+ * is never posted: it says so in GeekAPI's words, which GeekAPI refuses scheduling one with. The card may hold the form's open state
+ * (`open`, `onOpenChange`) and the account to offer first (`accountId`), for a failed post's "Pick a new time".
  */
-export function ScheduleDraft({ draft, posts, scheduling }: { draft: AgentRunDraft; posts: Post[]; scheduling: Scheduling }) {
-  const [open, setOpen] = useState(false);
+export function ScheduleDraft({
+  draft,
+  posts,
+  scheduling,
+  open: openHere,
+  onOpenChange,
+  accountId,
+}: {
+  draft: AgentRunDraft;
+  posts: Post[];
+  scheduling: Scheduling;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  accountId?: string | null;
+}) {
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openHere ?? ownOpen;
+  const setOpen = onOpenChange ?? setOwnOpen;
   const notPosted = copiedOut(draft.platform);
   if (notPosted) return <p className="text-sm text-soft">{notPosted}</p>;
   if (!isPublishable(draft.postType)) return null;
   if (!scheduling.ok) return <p className="text-xs text-muted-foreground">{scheduling.reason}</p>;
-  if (open) return <ScheduleForm draft={draft} posts={posts} accounts={scheduling.accounts} onDone={() => setOpen(false)} />;
+  if (open) return <ScheduleForm draft={draft} posts={posts} accounts={scheduling.accounts} firstAccountId={accountId ?? null} onDone={() => setOpen(false)} />;
   return (
     <button type="button" className={buttonClass.primary} onClick={() => setOpen(true)}>
       {posts.length === 0 ? "Schedule" : "Schedule again"}
@@ -153,14 +217,26 @@ export function ScheduleDraft({ draft, posts, scheduling }: { draft: AgentRunDra
   );
 }
 
-function ScheduleForm({ draft, posts, accounts, onDone }: { draft: AgentRunDraft; posts: Post[]; accounts: SocialAccount[]; onDone: () => void }) {
+function ScheduleForm({
+  draft,
+  posts,
+  accounts,
+  firstAccountId,
+  onDone,
+}: {
+  draft: AgentRunDraft;
+  posts: Post[];
+  accounts: SocialAccount[];
+  firstAccountId: string | null;
+  onDone: () => void;
+}) {
   const toast = useToast();
   const candidates = accounts.filter((a) => networkOf(a.platform) === draft.platform);
   const connected = candidates.filter((a) => a.status === "connected");
   // A draft has one post under way per account; GeekAPI refuses a second, so such an account is not offered.
   const taken = new Set(posts.filter(isUnderWay).map((post) => post.accountId));
   const usable = connected.filter((a) => !taken.has(a.id));
-  const [accountId, setAccountId] = useState(usable[0]?.id ?? "");
+  const [accountId, setAccountId] = useState(usable.find((a) => a.id === firstAccountId)?.id ?? usable[0]?.id ?? "");
   const [local, setLocal] = useState("");
   const [privacy, setPrivacy] = useState<YouTubeSettings["privacy"] | "">("");
   const [madeForKids, setMadeForKids] = useState<Answer>(null);

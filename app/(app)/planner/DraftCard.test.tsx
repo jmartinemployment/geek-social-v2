@@ -82,6 +82,7 @@ const post = (change: Partial<Post>): Post => ({
   youTubeMadeForKids: null,
   youTubeAlteredContent: null,
   linkUrl: LINK,
+  failureKind: null,
   ...change,
 });
 
@@ -155,26 +156,77 @@ test("what a draft copies out: its words, its link where its place takes one, th
   assert.equal(copyText(draft({ postType: "short_script", platform: "youtube", bodyText: "Hook: Why?", linkUrl: null }), null), "Hook: Why?");
 });
 
-test("a scheduled post offers Release beside Unschedule", () => {
+test("a scheduled post goes out at its time, and offers Send now beside Unschedule", () => {
   withPosts([post({ status: "scheduled" })]);
-  screen.getByRole("button", { name: "Release" });
+  screen.getByText(/Goes out/);
+  screen.getByRole("button", { name: "Send now" });
   screen.getByRole("button", { name: "Unschedule" });
 });
 
-test("no other status offers Release", () => {
-  for (const status of ["publishing", "published", "failed", "not_sent"]) {
-    withPosts([post({ status, errorMessage: "Facebook refused the Reel." })]);
-    assert.equal(screen.queryByRole("button", { name: "Release" }), null, `a ${status} post`);
+test("no other status offers Send now, nor a failed post whose cause must be fixed first", () => {
+  for (const [status, failureKind] of [
+    ["publishing", null],
+    ["published", null],
+    ["not_sent", null],
+    ["failed", null],
+    ["failed", "rejected"],
+    ["failed", "other"],
+  ] as const) {
+    withPosts([post({ status, failureKind, errorMessage: "Facebook refused the graphic." })]);
+    assert.equal(screen.queryByRole("button", { name: "Send now" }), null, `a ${status} post (${failureKind})`);
+    assert.equal(screen.queryByRole("button", { name: "Pick a new time" }), null, `a ${status} post (${failureKind})`);
     cleanup();
   }
 });
 
-test("Release asks once more before it sends: Keep takes it back, and nothing is sent until Release it", () => {
+test("Send now asks once more before it sends: Keep takes it back, and nothing is sent until Send it", () => {
   withPosts([post({})]);
-  fireEvent.click(screen.getByRole("button", { name: "Release" }));
-  screen.getByText("Release now? It goes out at once.");
-  assert.equal(screen.queryByRole("button", { name: "Release" }), null);
+  fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+  screen.getByText(/Send now, not at/);
+  assert.equal(screen.queryByRole("button", { name: "Send now" }), null);
   fireEvent.click(screen.getByRole("button", { name: "Keep" }));
-  assert.equal(screen.queryByRole("button", { name: "Release it" }), null);
-  screen.getByRole("button", { name: "Release" });
+  assert.equal(screen.queryByRole("button", { name: "Send it" }), null);
+  screen.getByRole("button", { name: "Send now" });
+});
+
+test("a Reel not yet prepared offers Send now disabled, and says it opens 30 minutes before its time", () => {
+  withPosts([post({ platform: "instagram", postType: "short_video", accountId: "acc-instagram", preparedAt: null })]);
+  assert.equal((screen.getByRole("button", { name: "Send now" }) as HTMLButtonElement).disabled, true);
+  screen.getByText("Send now opens once Instagram has the video, 30 minutes before its time.");
+});
+
+test("a prepared Reel offers Send now", () => {
+  withPosts([post({ platform: "instagram", postType: "short_video", accountId: "acc-instagram", preparedAt: "2026-12-05T14:30:00Z" })]);
+  assert.equal((screen.getByRole("button", { name: "Send now" }) as HTMLButtonElement).disabled, false);
+});
+
+test("a post that missed its time can be sent now, or given a new time on its account, or removed", () => {
+  withPosts([
+    post({
+      status: "failed",
+      failureKind: "missed_time",
+      errorMessage: "The post missed its time: GeekAPI reached it 20 minutes late, and a post more than 15 minutes late is not sent.",
+    }),
+  ]);
+  screen.getByText(/Missed its time\./);
+  screen.getByRole("button", { name: "Send now" });
+  screen.getByRole("button", { name: "Remove" });
+
+  fireEvent.click(screen.getByRole("button", { name: "Pick a new time" }));
+  assert.equal((screen.getByLabelText("Account") as HTMLSelectElement).value, "acc-facebook");
+  screen.getByLabelText("When, in your time zone");
+});
+
+test("a post the network was still processing says so, and can be sent now", () => {
+  withPosts([
+    post({
+      status: "failed",
+      failureKind: "still_processing",
+      errorMessage: "Instagram had not finished taking the graphic: its status was IN_PROGRESS. Nothing was published. Try Send now in a few minutes.",
+    }),
+  ]);
+  screen.getByText(/Facebook was still processing it\./);
+  fireEvent.click(screen.getByRole("button", { name: "Send now" }));
+  screen.getByText("Send it now?");
+  screen.getByRole("button", { name: "Send it" });
 });

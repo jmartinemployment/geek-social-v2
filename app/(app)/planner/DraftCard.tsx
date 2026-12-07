@@ -47,6 +47,9 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
   const [problem, setProblem] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
   const [copying, setCopying] = useState(false);
+  // The schedule form's state lives here, so a failed post's "Pick a new time" can open it on that post's account.
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleAccount, setScheduleAccount] = useState<string | null>(null);
   const underWay = posts.some((post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status));
   const hashtags = draft.postType === "authority_post" ? readStored(hashtagsSchema, draft.hashtags, "Its hashtags") : null;
   const graphicAddress = draft.postType === "graphic" ? `/api/drafts/${encodeURIComponent(draft.id)}/graphic.jpg` : null;
@@ -97,12 +100,30 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
           <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{counted(posts.length, "post")}</h4>
           <ul className="space-y-2">
             {posts.map((post) => (
-              <PostLine key={post.id} post={post} scheduling={scheduling} />
+              <PostLine
+                key={post.id}
+                post={post}
+                scheduling={scheduling}
+                onPickTime={(accountId) => {
+                  setScheduleAccount(accountId);
+                  setScheduleOpen(true);
+                }}
+              />
             ))}
           </ul>
         </section>
       ) : null}
-      <ScheduleDraft draft={draft} posts={posts} scheduling={scheduling} />
+      <ScheduleDraft
+        draft={draft}
+        posts={posts}
+        scheduling={scheduling}
+        open={scheduleOpen}
+        onOpenChange={(open) => {
+          setScheduleOpen(open);
+          if (!open) setScheduleAccount(null);
+        }}
+        accountId={scheduleAccount}
+      />
       {problem ? <ErrorNote message={problem} /> : null}
 
       <footer className="flex flex-wrap items-center gap-2 border-t border-border pt-3 text-xs text-muted-foreground">

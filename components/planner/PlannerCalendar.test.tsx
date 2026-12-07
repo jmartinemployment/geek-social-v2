@@ -55,6 +55,7 @@ const post = (id: string, change: Partial<Post>): Post => ({
   youTubeMadeForKids: null,
   youTubeAlteredContent: null,
   linkUrl: null,
+  failureKind: null,
   ...change,
 });
 

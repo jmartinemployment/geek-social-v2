@@ -38,6 +38,12 @@ export interface Post {
   youTubeAlteredContent: boolean | null;
   /** The draft's link, copied with it: each network is sent it in its own way (Instagram not at all: its caption points to the bio). */
   linkUrl: string | null;
+  /**
+   * Why a failed post failed (GeekAPI's PostFailureKinds), null otherwise: `missed_time` (GeekAPI was not running at its time) and
+   * `still_processing` (the network had not finished the media) can be sent again as they are; `rejected` and `other` need their
+   * cause fixed, then the failed post deleted and the draft scheduled again.
+   */
+  failureKind: string | null;
 }
 
 /** A YouTube Short's three answers, asked when it is scheduled and never assumed. */
@@ -128,17 +134,25 @@ export interface DisconnectOutcome {
 }
 
 /**
- * What GeekAPI answers a release with (200): the post was published, failed, or not_sent (a demo account's, which never publishes).
- * A failed post carries GeekAPI's reason in `error`.
+ * What GeekAPI answers a Send now with (200): the post was published, failed, or not_sent (a demo account's, which never publishes).
+ * A failed post carries GeekAPI's reason in `error`, and its kind in `failureKind`.
  */
 export interface ReleaseOutcome {
   status: "published" | "failed" | "not_sent";
   platformPostId: string | null;
   error: string | null;
+  failureKind: string | null;
 }
 
 /**
- * A release as this app reads it. 409 (the post is no longer scheduled: sent, or being sent) and 404 (no such post) are answers
- * here, not thrown: the release sent nothing, and the post is listed as it stands.
+ * A Send now as this app reads it. 409 (GeekAPI did not take the post: it is being sent or sent, it failed in a way whose cause must
+ * be fixed first, or it is a Reel not yet prepared) carries GeekAPI's own sentence; 404 (no such post) is named here. Both are
+ * answers, not thrown: nothing was sent, and the post is listed as it stands.
  */
-export type ReleaseAnswer = { ok: true; outcome: ReleaseOutcome } | { ok: false; reason: "not_scheduled" | "not_found" };
+export type ReleaseAnswer = { ok: true; outcome: ReleaseOutcome } | { ok: false; reason: "refused"; message: string } | { ok: false; reason: "not_found" };
+
+/** The failure kinds that can be sent again as they are: their cause has passed. */
+export const TRY_AGAIN_FAILURES = ["missed_time", "still_processing"] as const;
+
+export const isTryAgain = (post: Pick<Post, "status" | "failureKind">) =>
+  post.status === "failed" && (TRY_AGAIN_FAILURES as readonly (string | null)[]).includes(post.failureKind);

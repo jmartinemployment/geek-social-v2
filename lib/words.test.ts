@@ -35,6 +35,5 @@ test("page types are matched by their letters, as Content Creator matches them",
 });
 
 test("a release GeekAPI does not make says why in the planner's words", () => {
-  assert.equal(RELEASE_REFUSED.not_scheduled, "This post has already been sent, or is being sent.");
   assert.equal(RELEASE_REFUSED.not_found, "This post could not be found. It may have been deleted.");
 });

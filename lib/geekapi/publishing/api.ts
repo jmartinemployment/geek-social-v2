@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { readAnswer, readChecked } from "@/lib/api-error";
+import { readAnswer, readChecked, refusalFrom } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
 import type {
   AccountsView,
@@ -46,6 +46,8 @@ const postSchema = z.object({
   scheduledFor: z.string().min(1),
   publishedAt: z.string().nullable(),
   errorMessage: z.string().nullable(),
+  // Read as null from a GeekAPI that does not send it yet.
+  failureKind: z.string().nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   accountId: z.string().nullable(),
@@ -66,7 +68,8 @@ const releaseOutcomeSchema = z.object({
   status: z.enum(["published", "failed", "not_sent"]),
   platformPostId: z.string().nullable(),
   error: z.string().nullable(),
-}) satisfies z.ZodType<ReleaseOutcome>;
+  failureKind: z.string().nullable().default(null),
+}) satisfies z.ZodType<ReleaseOutcome, unknown>;
 
 /**
  * GeekAPI's api/publishing routes: posts and the connected accounts they go out through. Each method is one call, resolving
@@ -86,24 +89,28 @@ export function publishingApi(send: Send) {
   return {
     posts: async (limit = 200) => readChecked(await send(`${posts}?limit=${limit}`), z.array(postSchema), "your posts"),
     /**
-     * Copies a draft into a post, sent through the account at its time. GeekAPI checks every rule (the account's network, a
+     * Copies a draft into a post, sent through the account at its time, with nothing pressed. GeekAPI checks every rule (the account's network, a
      * time ahead, a Reel half an hour ahead, YouTube's answers, one post under way per draft and account).
      */
     schedule: async (request: ScheduleRequest) => readChecked(await send(posts, json(request)), postSchema, "the scheduled post"),
     /** Deletes a scheduled post (unscheduling it) or a failed one; the draft stays. Refused (409) for one being sent or sent. */
     deletePost: async (postId: string) => readChecked(await send(`${posts}/${id(postId)}`, { method: "DELETE" }), postSchema, "the removed post"),
     /**
-     * Sends a scheduled post now, through its account. GeekAPI claims the post first, so a release of one already sent or being
-     * sent answers 409 and sends nothing; a post GeekAPI does not know answers 404. Both are answers, not thrown. Any other
-     * refusal is thrown as its ApiError.
+     * Send now: sends a post now, through its account, before its time. GeekAPI claims the post first, so one it does not take
+     * (being sent or sent, failed in a way whose cause must be fixed, or a Reel not yet prepared) answers 409 with its own
+     * sentence and sends nothing; a post GeekAPI does not know answers 404. Both are answers, not thrown. Any other refusal is
+     * thrown as its ApiError.
      */
     release: async (postId: string): Promise<ReleaseAnswer> => {
       const response = await send(`${posts}/${id(postId)}/release`, { method: "POST" });
-      if (response.status === 409 || response.status === 404) {
-        await response.body?.cancel();
-        return { ok: false, reason: response.status === 409 ? "not_scheduled" : "not_found" };
+      if (response.status === 409) {
+        return { ok: false, reason: "refused", message: refusalFrom(409, response.statusText, await response.text()).message };
       }
-      return { ok: true, outcome: await readChecked(response, releaseOutcomeSchema, "the released post") };
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return { ok: false, reason: "not_found" };
+      }
+      return { ok: true, outcome: await readChecked(response, releaseOutcomeSchema, "the sent post") };
     },
 
     accounts: async () => readChecked(await send(accounts), accountsViewSchema, "your accounts"),
