@@ -32,9 +32,10 @@ import { fetchMedia, type FetchOrder, type FetchResult } from "./media-fetch.ts"
 /**
  * The Media Library: the folder the person chose in the app's own folder window, on the drive it was on when they chose it.
  *
- * - Only a location chosen here is ever read or written. The locations chosen, and the files saved, are kept in the app's own
- *   settings file under its userData folder, never in the library.
- * - Nothing is written into the library but the original files being saved, and the folders they go in the first time. A save
+ * - Only a location chosen here is ever read or written. The locations chosen are kept in the app's own settings file under its
+ *   userData folder. The files saved are listed in the library itself, `.geek-social-v2/saved.json` (hidden, never listed), the
+ *   same list Chrome keeps, so the window and Chrome never save one file twice.
+ * - Nothing is written into the library but the original files being saved, the folders they go in the first time, and that list. A save
  *   writes its file under a hidden temporary name and then gives it its own name beside it, never over another file; the
  *   temporary name is removed, and so is the file under it if the save fails. Nothing else in the library is ever deleted or
  *   renamed.
@@ -61,16 +62,26 @@ export const TEMPORARY_PREFIX = ".geek-social-v2-saving-";
 const MOST_NAMES = 10_000;
 
 const keptLocation = z.strictObject({ location: z.string().min(1).max(1024), volumeId: z.string().min(1).max(64), chosenAt: z.iso.datetime() });
-const keptSave = z.strictObject({
-  mediaId: z.uuid(),
-  location: z.string().min(1).max(1024),
-  volumeId: z.string().min(1).max(64),
-  libraryName: z.string().min(1).max(1024),
-  bytes: z.number().int().positive(),
-  savedAt: z.iso.datetime(),
-});
-const settingsShape = z.strictObject({ locations: z.array(keptLocation), saved: z.array(keptSave) });
+/**
+ * The app's own settings: the locations chosen on this computer. `saved` is read from files written before the list of saved files
+ * moved into the library itself (7 Dec 2026), and is never written.
+ */
+const settingsShape = z.strictObject({ locations: z.array(keptLocation), saved: z.array(z.unknown()).optional() });
 type Settings = z.output<typeof settingsShape>;
+
+/**
+ * The library's own list of the files saved into it, `.geek-social-v2/saved.json` in the library folder, the same list Chrome keeps
+ * (`lib/browser/chrome-library.ts`), so the window and Chrome never save one file twice. Hidden, so it is never listed.
+ */
+export const SAVED_LIST = [".geek-social-v2", "saved.json"] as const;
+const savedEntry = z.object({
+  mediaId: z.string().min(1).max(64),
+  libraryName: z.string().min(1).max(1024),
+  bytes: z.number().int().nonnegative(),
+  savedAt: z.string().min(1),
+});
+const savedListShape = z.object({ saved: z.array(savedEntry) });
+type SavedList = z.output<typeof savedListShape>;
 
 const NOT_CHOSEN = "This folder has not been chosen in the Geek-Social-v2 app on this computer. Choose it in the Library's settings.";
 const OTHER_CHOSEN = "The folder was chosen on this computer on another drive than the library's. Choose the library's folder again in the Library's settings.";
@@ -143,7 +154,9 @@ export class LibraryReadError extends Error {
 
 export class Library {
   readonly #options: LibraryOptions;
-  readonly #settings: SettingsFile;
+  readonly #settings: RecordFile<Settings>;
+  /** Each library's saved list, by its folder, so changes to one list are made one at a time. */
+  readonly #savedLists = new Map<string, RecordFile<SavedList>>();
   readonly #watches = new Map<string, Watch>();
   readonly #saves = new Set<Running>();
   /** The save under way for each mediaId: a second save of the same file waits for it. */
@@ -153,7 +166,7 @@ export class Library {
 
   constructor(options: LibraryOptions) {
     this.#options = options;
-    this.#settings = new SettingsFile(options.settingsFile);
+    this.#settings = new RecordFile(options.settingsFile, settingsShape, { locations: [] }, "The app's own record of the Media Library", "the app's own folder");
   }
 
   /** Whether a save is under way, so closing the window can wait for it to stop cleanly. */
@@ -296,11 +309,25 @@ export class Library {
     return volumeId === location.volumeId ? { kind: "here" } : { kind: "missing", why: OTHER_DRIVE };
   }
 
+  #savedList(location: LibraryLocation): RecordFile<SavedList> {
+    let list = this.#savedLists.get(location.location);
+    if (!list) {
+      list = new RecordFile(join(location.location, ...SAVED_LIST), savedListShape, { saved: [] }, "The library's list of saved files", "the library");
+      this.#savedLists.set(location.location, list);
+    }
+    return list;
+  }
+
   async #save(location: LibraryLocation, request: SaveRequest, signal: AbortSignal): Promise<SaveAnswer> {
     const state = await this.check(location);
     if (state.kind === "missing") return state;
-    const settings = await this.#settings.read();
-    const earlier = settings.saved.find((saved) => saved.mediaId === request.mediaId && saved.location === location.location && saved.volumeId === location.volumeId);
+    let list: SavedList;
+    try {
+      list = await this.#savedList(location).read();
+    } catch (err) {
+      return { kind: "failed", why: err instanceof Error ? err.message : String(err) };
+    }
+    const earlier = list.saved.find((saved) => saved.mediaId === request.mediaId);
     if (earlier && (await isThere(location.location, earlier.libraryName, earlier.bytes))) return { kind: "saved", libraryName: earlier.libraryName };
     const named = savedName(request);
     if (named.kind === "failed") return named;
@@ -352,9 +379,8 @@ export class Library {
     const libraryName = `${request.folder}/${placed.name}`;
     const savedAt = new Date().toISOString();
     try {
-      await this.#settings.change((now) => ({
-        ...now,
-        saved: [...now.saved.filter((saved) => saved.mediaId !== request.mediaId), { mediaId: request.mediaId, location: location.location, volumeId: location.volumeId, libraryName, bytes: fetched.bytes, savedAt }],
+      await this.#savedList(location).change((now) => ({
+        saved: [...now.saved.filter((saved) => saved.mediaId !== request.mediaId), { mediaId: request.mediaId, libraryName, bytes: fetched.bytes, savedAt }],
       }));
     } catch (err) {
       return { kind: "failed", why: `It was saved as "${libraryName}", but the app could not record that it was (${err instanceof Error ? err.message : codeOf(err)}).` };
@@ -681,38 +707,46 @@ async function placeBeside(temporary: string, folder: string, name: string): Pro
 }
 
 /**
- * The app's own settings file for the library, under its userData folder: the locations chosen on this computer, and the files
- * saved. Each change is written whole to a new file and renamed over the old one, one change at a time.
+ * A JSON record kept in a file: the app's own settings (under its userData folder), or a library's list of saved files (in the
+ * library). Each change is written whole to a new file beside it and renamed over the old one, one change at a time.
  */
-class SettingsFile {
+class RecordFile<T> {
   readonly #path: string;
+  readonly #shape: z.ZodType<T>;
+  readonly #empty: T;
+  readonly #what: string;
+  readonly #where: string;
   #queue: Promise<void> = Promise.resolve();
 
-  constructor(path: string) {
+  constructor(path: string, shape: z.ZodType<T>, empty: T, what: string, where: string) {
     this.#path = path;
+    this.#shape = shape;
+    this.#empty = empty;
+    this.#what = what;
+    this.#where = where;
   }
 
-  async read(): Promise<Settings> {
+  async read(): Promise<T> {
     let text: string;
     try {
       text = await readFile(this.#path, "utf8");
     } catch (err) {
-      if (codeOf(err) === "ENOENT") return { locations: [], saved: [] };
-      throw new Error(`The app's own record of the Media Library could not be read (${codeOf(err)}).`);
+      if (codeOf(err) === "ENOENT") return this.#empty;
+      throw new Error(`${this.#what} could not be read (${codeOf(err)}).`);
     }
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error("The app's own record of the Media Library is not JSON, so it cannot be read.");
+      throw new Error(`${this.#what} is not JSON, so it cannot be read.`);
     }
-    const checked = settingsShape.safeParse(parsed);
-    if (!checked.success) throw new Error("The app's own record of the Media Library holds something it does not write, so it cannot be read.");
+    const checked = this.#shape.safeParse(parsed);
+    if (!checked.success) throw new Error(`${this.#what} holds something it does not write, so it cannot be read.`);
     return checked.data;
   }
 
-  /** Applies `edit` to the settings as they are now and writes the result, after every change asked for before it. */
-  change(edit: (now: Settings) => Settings): Promise<void> {
+  /** Applies `edit` to the record as it is now and writes the result, after every change asked for before it. */
+  change(edit: (now: T) => T): Promise<void> {
     const run = this.#queue.then(async () => this.#write(edit(await this.read())));
     // The next change waits for this one however it ends; this one's caller hears how.
     this.#queue = run.then(
@@ -722,16 +756,16 @@ class SettingsFile {
     return run;
   }
 
-  async #write(settings: Settings): Promise<void> {
+  async #write(record: T): Promise<void> {
     const temporary = `${this.#path}.${randomUUID()}.tmp`;
     try {
       await mkdir(dirname(this.#path), { recursive: true });
-      await writeFile(temporary, `${JSON.stringify(settings, null, 2)}\n`, { flag: "wx", flush: true });
+      await writeFile(temporary, `${JSON.stringify(record, null, 2)}\n`, { flag: "wx", flush: true });
       await rename(temporary, this.#path);
     } catch (err) {
       const left = await removeTemporaryFolder(temporary);
-      const why = `The app's own record of the Media Library could not be written (${codeOf(err)}).`;
-      throw new Error(left === null ? why : `${why} Its half-written copy in the app's own folder could not be removed (${left}).`);
+      const why = `${this.#what} could not be written (${codeOf(err)}).`;
+      throw new Error(left === null ? why : `${why} Its half-written copy in ${this.#where} could not be removed (${left}).`);
     }
   }
 }

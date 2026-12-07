@@ -379,8 +379,8 @@ test("a save fetches the file whole, writes it under a hidden name and then its 
   const after = await snapshot(location, false);
   assert.deepEqual(
     after.filter((entry) => !before.includes(entry)).map((entry) => entry.replace(/ file .*$/, " file")),
-    ["video/shorts folder", "video/shorts/talk.mp4 (clip 1).mp4 file"],
-    "the save added its file, and the folder it goes in, and nothing else",
+    [".geek-social-v2 folder", ".geek-social-v2/saved.json file", "video/shorts folder", "video/shorts/talk.mp4 (clip 1).mp4 file"],
+    "the save added its file, the folder it goes in, and the library's hidden list of saved files, and nothing else",
   );
   assert.deepEqual(before.filter((entry) => !after.includes(entry)), [], "nothing in the library was removed, renamed or changed");
   assert.deepEqual(await readdir(temporary), [], "the fetched copy on this computer is gone");
@@ -428,8 +428,10 @@ test("a save is done once per file: asked again it answers the same name and wri
   assert.deepEqual(await library.save(chosen, request(1)), { kind: "saved", libraryName: name });
   assert.deepEqual(media.fetched, [tokenOf(1)]);
   assert.deepEqual(await snapshot(location), before);
-  const kept = await readFile(join(appData, "media-library.json"), "utf8");
+  // The list of saved files is the library's own, shared with Chrome; the app's settings keep only the locations.
+  const kept = await readFile(join(location, ".geek-social-v2", "saved.json"), "utf8");
   assert.match(kept, /"libraryName": "video\/shorts\/talk\.mp4 \(clip 1\)\.mp4"/);
+  assert.doesNotMatch(await readFile(join(appData, "media-library.json"), "utf8"), /"saved"/);
 
   // The person changed it: it is saved again as a new file, and theirs is left as it is.
   await appendFile(join(location, ...name.split("/")), ", trimmed by hand");
