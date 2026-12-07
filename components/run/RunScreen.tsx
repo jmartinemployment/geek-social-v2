@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
 import { startRun } from "@/app/(app)/post/actions";
-import { BriefFields, EditBriefLink, ProjectResearch } from "@/components/run/ProjectBrief";
+import { BriefFields, ProjectResearch } from "@/components/run/ProjectBrief";
 import {
   ArticleBody,
   CarouselBody,
@@ -521,11 +521,7 @@ function NewRun(props: NewRunScreen) {
             {start === "text" ? <TextFields /> : null}
           </Column>
 
-          <Column
-            title="Brief"
-            className={COLUMN.brief}
-            actions={fromProject && props.projectId ? <EditBriefLink projectId={props.projectId} /> : undefined}
-          >
+          <Column title="Brief" className={COLUMN.brief}>
             {fromProject ? (
               <BriefPane projectId={props.projectId} brief={props.brief} />
             ) : (
@@ -961,7 +957,7 @@ function BriefColumn({ view }: { view: RunView }) {
   }
   const brief = project.value;
   return (
-    <Column title="Brief" className={COLUMN.brief} actions={<EditBriefLink projectId={brief.id} />}>
+    <Column title="Brief" className={COLUMN.brief}>
       {brief.readable && brief.refusal ? <Notice tone="warn">{brief.refusal} A new run from this project is refused until it is.</Notice> : null}
       <BriefFields view={brief} />
       {choices}

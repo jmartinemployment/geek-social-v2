@@ -6,7 +6,6 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { LiveContext } from "@/components/LiveProvider";
 import { RunScreen, type NewRunScreen, type RunStateScreen } from "@/components/run/RunScreen";
-import { briefAddress } from "@/lib/content-creator";
 import type { EarlierRun } from "@/lib/earlier-runs";
 import type { AgentRun, AgentRunDraft, Cta, ProjectBriefView, RagPage } from "@/lib/geekapi/runs/types";
 
@@ -126,7 +125,7 @@ test("a new run is the run screen's new state: Project, Brief and Pieces, with C
   shown(NEW);
   assert.deepEqual(columns(), ["Project", "Brief", "Pieces"]);
   const brief = within(column("Brief"));
-  assert.equal(brief.getByRole("link", { name: "Edit in Content Creator" }).getAttribute("href"), briefAddress("project-1"));
+  assert.equal(brief.queryByRole("link", { name: "Edit in Content Creator" }), null);
   brief.getByText("month end close checklist");
   brief.getByRole("region", { name: "Content type" });
   brief.getByText(/^An Ad goes to Meta ads and Google ads as a paid ad/);
