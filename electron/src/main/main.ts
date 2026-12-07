@@ -21,6 +21,7 @@ import { Library } from "./library.ts";
 import { allowPermission, allowRequest, decide, decideNewWindow } from "./navigation.ts";
 import { LIBRARY_SETTINGS_FILE, startOf, websiteOf } from "./settings.ts";
 import { answerSquirrel, squirrelEventOf } from "./squirrel.ts";
+import { showsUnreachable, unreachablePage } from "./unreachable.ts";
 import { Uploader } from "./uploader.ts";
 
 const PRELOAD = join(__dirname, "../preload/preload.cjs");
@@ -79,10 +80,12 @@ function begin(): void {
     temporary: app.getPath("temp"),
   });
 
-  limitSession(packaged);
+  const start = startOf(packaged);
+  const unreachable = unreachablePage(start);
+  limitSession(packaged, unreachable);
   registerCalls((channel, handler) => ipcMain.handle(channel, handler), { website: new URL(website).origin, files, uploader, library });
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu()));
-  openWindow(uploader, library, startOf(packaged));
+  openWindow(uploader, library, start, unreachable);
 }
 
 /**
@@ -113,15 +116,18 @@ function guard(contents: WebContents): void {
   contents.on("context-menu", (_, params) => editingMenu(params).popup());
 }
 
-/** The window's session: requests only to the website and GeekOAuth, and no permission but the website's writing to the clipboard. */
-function limitSession(packaged: boolean): void {
+/**
+ * The window's session: requests only to the website and GeekOAuth, and the app's own page for when they cannot be reached; and no
+ * permission but the website's writing to the clipboard.
+ */
+function limitSession(packaged: boolean, unreachable: string): void {
   const own = session.defaultSession;
-  own.webRequest.onBeforeRequest((details, answer) => answer({ cancel: !allowRequest(details.url, packaged) }));
+  own.webRequest.onBeforeRequest((details, answer) => answer({ cancel: details.url !== unreachable && !allowRequest(details.url, packaged) }));
   own.setPermissionRequestHandler((_, permission, answer, details) => answer(allowPermission(permission, details.requestingUrl, packaged)));
   own.setPermissionCheckHandler((_, permission, requestingOrigin) => allowPermission(permission, requestingOrigin, packaged));
 }
 
-function openWindow(uploader: Uploader, library: Library, start: string): void {
+function openWindow(uploader: Uploader, library: Library, start: string, unreachable: string): void {
   const opened = new BrowserWindow({
     title: NAME,
     width: 1280,
@@ -166,14 +172,14 @@ function openWindow(uploader: Uploader, library: Library, start: string): void {
       );
     }
   });
-  opened.loadURL(start).catch((err: unknown) => {
-    // The window stays, so the person can reload once the website can be reached.
+  // The website out of reach, at the start or later, shows the app's own page saying so, with Reload, never a blank window.
+  opened.webContents.on("did-fail-load", (_event, errorCode, _description, address, isMainFrame) => {
+    if (!showsUnreachable({ errorCode, isMainFrame, address }, unreachable)) return;
+    opened.loadURL(unreachable).catch(() => undefined);
     opened.show();
-    dialog.showErrorBox(
-      `${NAME} could not reach ${new URL(start).origin}`,
-      `${err instanceof Error ? err.message : String(err)}\n\nCheck the internet connection, then choose Reload from the View menu.`,
-    );
   });
+  // A first load that fails is answered by did-fail-load, which shows the page.
+  opened.loadURL(start).catch(() => undefined);
 }
 
 function show(): void {

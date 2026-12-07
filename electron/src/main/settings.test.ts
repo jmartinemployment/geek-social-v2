@@ -12,8 +12,8 @@ test("the app shows the website at its own address, and the one on this computer
 });
 
 test("the window opens on the app behind sign-in, not the public home page", () => {
-  assert.equal(startOf(true), "https://geek-social.geekatyourspot.com/post");
-  assert.equal(startOf(false), "http://localhost:3008/post");
+  assert.equal(startOf(true), "https://geek-social.geekatyourspot.com/welcome");
+  assert.equal(startOf(false), "http://localhost:3008/welcome");
 });
 
 test("a file goes only to the media server's upload address, exactly", () => {

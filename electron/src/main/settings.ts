@@ -19,11 +19,11 @@ export const MEDIA_ORIGIN = new URL(MEDIA_UPLOAD).origin;
 export const LIBRARY_SETTINGS_FILE = "media-library.json";
 
 /**
- * Where the window opens: the app behind sign-in, not the public home page. The website's marketing pages need no sign-in and no
- * app; the window is for the signed-in part, so it opens on the page a sign-in lands on (the website's `DEFAULT_RETURN_TO`), and
- * the website asks for sign-in first when there is none.
+ * Where the window opens: the website's welcome route, which asks for sign-in when there is none and then sends the person where the
+ * website decides (the dashboard today), not the public home page. So a change to where the app starts arrives with the website,
+ * never with a new copy of the app (plans/workflow-ready-to-test.md Step 2a, "How the window gets changes").
  */
-export const START_PATH = "/post";
+export const START_PATH = "/welcome";
 
 /** The website this app shows: the installed one, or the one on this computer while the app is not packaged. */
 export function websiteOf(packaged: boolean): string {
