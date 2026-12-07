@@ -14,8 +14,8 @@ type Stage = { kind: "idle" } | { kind: "asking" } | { kind: "uploading"; progre
 /**
  * Sending a file to the media server. Inside the Geek-Social-v2 app: choose a file with the app's own picker, ask GeekAPI for its
  * ticket, and hand the ticket to the app, which sends the file and reports its progress. A file sent from outside the Media Library
- * is saved into it once it is stored, so nothing exists only here. In an ordinary browser there is no upload, and the page says
- * where it is done.
+ * is saved into it once it is stored, so nothing exists only here. In Google Chrome the same is done with Chrome's own pickers
+ * (`lib/browser/chrome-library.ts`); in a browser that has none there is no upload, and the page says where it is done.
  */
 export function UploadForm() {
   const host = useHost();
@@ -23,8 +23,8 @@ export function UploadForm() {
   if (host.kind === "browser") {
     return (
       <p className="text-sm text-muted-foreground">
-        Files are sent to the media server from the Geek-Social-v2 app, which shows this site in its own window. This list shows what is
-        staged.
+        Files are sent to the media server from the Geek-Social-v2 app or Google Chrome: this browser cannot open a file on your computer
+        for this site. This list shows what is staged.
       </p>
     );
   }

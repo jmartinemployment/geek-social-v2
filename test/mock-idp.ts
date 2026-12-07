@@ -45,7 +45,12 @@ async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
   return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
 }
 
-export async function startMockIdp(): Promise<MockIdp> {
+/**
+ * `port` fixes the address, for a server that must be told it before it starts (the Playwright library suite). `approveSignIns`
+ * answers GET /connect/authorize the way a person signing in would: it records the request's challenge and nonce and sends the
+ * browser back to the callback with a code, so a browser test signs in for real.
+ */
+export async function startMockIdp(options: { port?: number; approveSignIns?: boolean } = {}): Promise<MockIdp> {
   const signing = await generateKeyPair("RS256");
   const stranger = await generateKeyPair("RS256");
   const jwk: JWK = { ...(await exportJWK(signing.publicKey)), kid: "test-key", alg: "RS256", use: "sig" };
@@ -98,6 +103,19 @@ export async function startMockIdp(): Promise<MockIdp> {
       });
     }
     if (path === "/.well-known/jwks") return json(200, { keys: [jwk] });
+
+    if (path === "/connect/authorize" && request.method === "GET" && options.approveSignIns) {
+      const asked = new URL(request.url ?? "/", issuer).searchParams;
+      const redirect = asked.get("redirect_uri") ?? "";
+      if (asked.get("client_id") !== CLIENT_ID || !redirect.endsWith("/api/auth/callback")) return json(400, { error: "invalid_request" });
+      expectation = { challenge: asked.get("code_challenge") ?? "", nonce: asked.get("nonce") ?? "", code: "good-code" };
+      const back = new URL(redirect);
+      back.searchParams.set("code", "good-code");
+      back.searchParams.set("state", asked.get("state") ?? "");
+      back.searchParams.set("iss", issuer);
+      response.writeHead(302, { location: back.href });
+      return response.end();
+    }
 
     if ((path === "/connect/token" || path === "/connect/revoke") && request.method === "POST") {
       const form = await readForm(request);
@@ -155,7 +173,7 @@ export async function startMockIdp(): Promise<MockIdp> {
     return json(404, { error: "not_found" });
   });
 
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(options.port ?? 0, "127.0.0.1", resolve));
   issuer = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   return {

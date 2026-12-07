@@ -1,0 +1,155 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+/**
+ * The Media Library in Chromium, as Jeff uses it in Google Chrome (plans/workflow-ready-to-test.md, Step 2a, Phase A). Signed in
+ * through the stand-in GeekOAuth, against the stand-in GeekAPI. Chrome's folder picker is stood in for with a real folder in Chrome's
+ * own private storage (OPFS), which Chrome hands out as the same kind of handle; the media server is answered inside the browser,
+ * with the CORS headers it sends Chrome (Phase B).
+ */
+
+const GEEK_API = "http://127.0.0.1:3019";
+const SITE = "http://localhost:3018";
+const FOLDER = "Geek Media";
+
+test.describe.configure({ mode: "serial" });
+
+interface StandInState {
+  library: { location: string; volumeId: string } | null;
+  saved: { mediaId: string; libraryName: string }[];
+  tickets: { fileName: string; contentType: string; bytes: number; libraryName?: string; mediaId: string }[];
+}
+
+/** Text on screen, passing over any hidden copy Next holds while it streams a part. */
+const shown = (page: Page, text: string): Locator => page.getByText(text, { exact: true }).filter({ visible: true });
+
+const standIn = async (): Promise<StandInState> => (await fetch(`${GEEK_API}/__test/state`)).json() as Promise<StandInState>;
+
+test.beforeEach(async ({ page }) => {
+  await fetch(`${GEEK_API}/__test/reset`, { method: "POST" });
+  // Chrome's pickers, answering with the test's folder in Chrome's private storage.
+  await page.addInitScript((name) => {
+    const folder = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+    Object.defineProperty(window, "showDirectoryPicker", { configurable: true, value: async () => folder() });
+  }, FOLDER);
+});
+
+/** Puts a file into the test's library folder, as if the person had put it there. */
+async function putFile(page: Page, path: string, text: string): Promise<void> {
+  await page.evaluate(
+    async ({ name, path, text }) => {
+      let here = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
+      const parts = path.split("/");
+      for (const part of parts.slice(0, -1)) here = await here.getDirectoryHandle(part, { create: true });
+      const writable = await (await here.getFileHandle(parts.at(-1)!, { create: true })).createWritable();
+      await writable.write(text);
+      await writable.close();
+    },
+    { name: FOLDER, path, text },
+  );
+}
+
+/** A file's text in the test's library folder, or null when it is not there. */
+async function readFile(page: Page, path: string): Promise<string | null> {
+  return page.evaluate(
+    async ({ name, path }) => {
+      try {
+        let here = await (await navigator.storage.getDirectory()).getDirectoryHandle(name);
+        const parts = path.split("/");
+        for (const part of parts.slice(0, -1)) here = await here.getDirectoryHandle(part);
+        return await (await (await here.getFileHandle(parts.at(-1)!)).getFile()).text();
+      } catch {
+        return null;
+      }
+    },
+    { name: FOLDER, path },
+  );
+}
+
+/** Signs in (the stand-in approves straight away), opens Media Library settings and chooses the test's folder. */
+async function chooseTheFolder(page: Page): Promise<void> {
+  await page.goto("/library/settings");
+  await expect(shown(page, "No folder chosen yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Choose a folder" }).click();
+  await expect(shown(page, `${FOLDER}, chosen in Chrome`)).toBeVisible();
+  await expect(shown(page, "The library is on this computer.")).toBeVisible();
+}
+
+const cors = { "access-control-allow-origin": SITE, "access-control-allow-headers": "authorization, content-type", "access-control-allow-methods": "GET, HEAD, POST, OPTIONS" };
+
+test("the library's folder is chosen in Chrome, kept with GeekAPI by its name, and shown as chosen in Chrome", async ({ page }) => {
+  await chooseTheFolder(page);
+  const state = await standIn();
+  expect(state.library?.location).toBe(FOLDER);
+  expect(state.library?.volumeId).toMatch(/^chrome-[0-9a-f]{32}$/);
+
+  // Chrome remembers it: a new visit finds the same folder without choosing it again.
+  await page.reload();
+  await expect(shown(page, "The library is on this computer.")).toBeVisible();
+});
+
+test("the library lists its files by folder, Refresh shows a file added since, and a file is sent to the media server", async ({ page }) => {
+  const uploads: { authorization: string | undefined; contentType: string | undefined; bytes: number }[] = [];
+  await page.route("https://geek-media.geekatyourspot.com/**", async (route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    const bytes = request.postDataBuffer()?.length ?? 0;
+    uploads.push({ authorization: request.headers().authorization, contentType: request.headers()["content-type"], bytes });
+    const ticket = (await standIn()).tickets.at(-1)!;
+    return route.fulfill({ status: 201, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify({ mediaId: ticket.mediaId, bytes }) });
+  });
+
+  await chooseTheFolder(page);
+  await putFile(page, "Images/logo.png", "PNG-BYTES!");
+  await page.goto("/library");
+  await expect(shown(page, "logo.png")).toBeVisible();
+
+  await putFile(page, "Documents/brief.pdf", "%PDF-1.7");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  await expect(shown(page, "brief.pdf")).toBeVisible();
+
+  const logoRow = page.getByRole("listitem").filter({ hasText: "logo.png" });
+  await logoRow.getByRole("button", { name: "Send to the media server" }).click();
+  await expect(shown(page, '"logo.png" is on the media server.')).toBeVisible();
+
+  expect(uploads).toEqual([{ authorization: "Bearer head.body.sign", contentType: "image/png", bytes: 10 }]);
+  const ticket = (await standIn()).tickets.at(-1)!;
+  expect(ticket).toMatchObject({ fileName: "logo.png", contentType: "image/png", bytes: 10, libraryName: "Images/logo.png" });
+});
+
+test("a file AI made is saved into the library under its name, GeekAPI is told, and the shared saved list records it", async ({ page }) => {
+  const picture = "AI-PICTURE";
+  await page.route("https://geek-media.geekatyourspot.com/**", (route) => {
+    if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
+    return route.fulfill({ status: 200, headers: { ...cors, "content-type": "image/png", "content-length": String(picture.length) }, body: picture });
+  });
+
+  await chooseTheFolder(page);
+  const mediaId = randomUUID();
+  await fetch(`${GEEK_API}/__test/unsaved`, {
+    method: "POST",
+    body: JSON.stringify({
+      mediaId,
+      kind: "image",
+      origin: "ai",
+      name: "ad spend 1",
+      contentType: "image/png",
+      folder: "Images",
+      fetchUrl: "https://geek-media.geekatyourspot.com/m/aaa.bbb.ccc",
+      fetchExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    }),
+  });
+
+  await page.reload();
+  await expect(shown(page, "Saved 1 file to your Media Library.")).toBeVisible();
+
+  expect(await readFile(page, "Images/ad spend 1.png")).toBe(picture);
+  expect((await standIn()).saved).toEqual([{ mediaId, libraryName: "Images/ad spend 1.png" }]);
+  const savedList = JSON.parse((await readFile(page, ".geek-social-v2/saved.json")) ?? "{}") as { saved: { mediaId: string }[] };
+  expect(savedList.saved.map((entry) => entry.mediaId)).toEqual([mediaId]);
+
+  // The next visit saves nothing twice.
+  await page.reload();
+  await expect(shown(page, "The library is on this computer.")).toBeVisible();
+  expect(await readFile(page, "Images/ad spend 1 (2).png")).toBeNull();
+});

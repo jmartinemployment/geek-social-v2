@@ -12,7 +12,7 @@ import { savePass } from "@/lib/browser/save-pass";
  * Inside the Geek-Social-v2 app, on every signed-in page: saves each stored file that is not yet in the Media Library into it, when
  * the page loads, when a file is made or stored (MediaMade, MediaStored), after the live stream resyncs, when the library's drive
  * comes back, and when the window regains focus. One pass at a time; an event during a pass runs one more pass after it.
- * In an ordinary browser it does nothing.
+ * In Google Chrome it does the same through Chrome's own folder access; in a browser that cannot open a folder it does nothing.
  */
 export function LibrarySaver() {
   const host = useHost();
@@ -55,8 +55,21 @@ function Saver({ app }: { app: GeekSocialApp }) {
     void run();
     const onFocus = () => void run();
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [run]);
+    let stopHearing: (() => void) | null = null;
+    let live = true;
+    void readLibraryLocation().then((located) => {
+      if (!live || !located.ok || located.value === null) return;
+      const location = { location: located.value.location, volumeId: located.value.volumeId };
+      stopHearing = app.library.onChange(location, (change) => {
+        if (change.kind === "drive") void run();
+      });
+    });
+    return () => {
+      live = false;
+      window.removeEventListener("focus", onFocus);
+      stopHearing?.();
+    };
+  }, [app, run]);
 
   useLiveEvent("MediaMade", () => void run());
   useLiveEvent("MediaStored", () => void run());

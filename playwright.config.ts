@@ -6,6 +6,8 @@ import { defineConfig } from "@playwright/test";
 // is never printed. The suite does not sign in: it checks what a signed-out visitor is shown.
 export default defineConfig({
   testDir: "e2e",
+  // The library suite runs against stand-ins with its own config (playwright.library.config.ts).
+  testIgnore: "library.spec.ts",
   fullyParallel: true,
   retries: 0,
   reporter: [["list"]],

@@ -6,12 +6,13 @@ import { Time } from "@/components/Time";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass } from "@/components/ui";
 import type { GeekSocialApp, LibraryState } from "@/lib/browser/app-bridge";
-import { OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
+import { NO_FOLDER_WORDS, OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
 import type { MediaLibraryLocation } from "@/lib/geekapi/library-types";
 
 /**
- * Where the library is. The folder is chosen in the Geek-Social-v2 app's own folder window, which can see this computer's drives; in
- * an ordinary browser the location is shown and the page says to open the app to change it.
+ * Where the library is. The folder is chosen in the Geek-Social-v2 window's own folder window, or in Google Chrome, which opens a
+ * folder for this site once it is allowed (a folder chosen in Chrome is known by its name: Chrome gives no path or drive). In a
+ * browser that cannot open a folder, the location is shown and the page says where it is chosen.
  */
 export function LocationPanel({ saved }: { saved: MediaLibraryLocation | null }) {
   const host = useHost();
@@ -20,22 +21,28 @@ export function LocationPanel({ saved }: { saved: MediaLibraryLocation | null })
       {saved ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
           <dt className="font-semibold">Folder</dt>
-          <dd className="break-all font-mono">{saved.location}</dd>
-          <dt className="font-semibold">Drive</dt>
-          <dd className="break-all font-mono">{saved.volumeId}</dd>
+          {isChromeFolder(saved) ? (
+            <dd className="break-all">
+              <span className="font-mono">{saved.location}</span>, chosen in Chrome
+            </dd>
+          ) : (
+            <>
+              <dd className="break-all font-mono">{saved.location}</dd>
+              <dt className="font-semibold">Drive</dt>
+              <dd className="break-all font-mono">{saved.volumeId}</dd>
+            </>
+          )}
           <dt className="font-semibold">Set</dt>
           <dd>
             <Time value={saved.setAt} />
           </dd>
         </dl>
       ) : (
-        <Notice tone="info">No Media Library is set yet.</Notice>
+        <Notice tone="info">No folder chosen yet.</Notice>
       )}
       {host.kind === "app" ? <InApp app={host.app} saved={saved} /> : null}
       {host.kind === "old-app" ? <Notice tone="info">{OLD_APP_WORDS}</Notice> : null}
-      {host.kind === "browser" ? (
-        <p className="text-sm text-muted-foreground">The folder is chosen in the Geek-Social-v2 app, which can see this computer&apos;s drives.</p>
-      ) : null}
+      {host.kind === "browser" ? <p className="text-sm text-muted-foreground">{NO_FOLDER_WORDS}</p> : null}
     </div>
   );
 }
@@ -67,6 +74,19 @@ function InApp({ app, saved }: { app: GeekSocialApp; saved: MediaLibraryLocation
     };
   }, [app, saved]);
 
+  const unlock = () => {
+    if (!saved || !app.library.unlock) return;
+    const location = { location: saved.location, volumeId: saved.volumeId };
+    setError(null);
+    startSetting(async () => {
+      try {
+        setState(await app.library.unlock!(location));
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
   const choose = () => {
     setError(null);
     startSetting(async () => {
@@ -90,10 +110,22 @@ function InApp({ app, saved }: { app: GeekSocialApp; saved: MediaLibraryLocation
     <div className="space-y-3">
       {saved && state?.kind === "here" ? <Notice tone="good">The library is on this computer.</Notice> : null}
       {saved && state?.kind === "missing" ? <Notice tone="warn">{state.why}</Notice> : null}
-      <button type="button" className={buttonClass.secondary} onClick={choose} disabled={setting}>
-        {setting ? "Choosing…" : saved ? "Choose the folder again" : "Choose a folder"}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        {saved && state?.kind === "missing" && state.unlock && app.library.unlock ? (
+          <button type="button" className={buttonClass.primary} onClick={unlock} disabled={setting}>
+            Unlock
+          </button>
+        ) : null}
+        <button type="button" className={buttonClass.secondary} onClick={choose} disabled={setting}>
+          {setting ? "Choosing…" : saved ? "Choose the folder again" : "Choose a folder"}
+        </button>
+      </div>
       {error ? <ErrorNote message={error} /> : null}
     </div>
   );
+}
+
+/** A folder chosen in Chrome: Chrome gives no drive, so its "drive" is the id made when it was chosen. */
+function isChromeFolder(saved: MediaLibraryLocation): boolean {
+  return saved.volumeId.startsWith("chrome-");
 }

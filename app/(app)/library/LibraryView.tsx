@@ -13,12 +13,12 @@ import {
   type LibraryLocation,
   type UploadProgress,
 } from "@/lib/browser/app-bridge";
-import { OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
+import { NO_FOLDER_WORDS, OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
 import { bytesWords } from "@/lib/bytes";
 
 const TITLES: Record<LibraryFolder, string> = { video: "Video", Images: "Images", Documents: "Documents", Ads: "Ads" };
 
-type Listing = { kind: "reading" } | { kind: "missing"; why: string } | { kind: "listed"; files: Record<LibraryFolder, readonly LibraryFile[]> };
+type Listing = { kind: "reading" } | { kind: "missing"; why: string; unlock?: true } | { kind: "listed"; files: Record<LibraryFolder, readonly LibraryFile[]> };
 
 /** The library's files by folder, read by the app from the person's drive, and read again whenever a file or the drive changes. */
 export function LibraryView({ location }: { location: LibraryLocation }) {
@@ -27,8 +27,7 @@ export function LibraryView({ location }: { location: LibraryLocation }) {
   if (host.kind === "browser") {
     return (
       <Notice tone="info">
-        Your library is on your own drive, at <span className="break-all font-mono">{location.location}</span>. Its files are listed in the
-        Geek-Social-v2 app, which can see that drive.
+        Your library is the folder <span className="break-all font-mono">{location.location}</span>. {NO_FOLDER_WORDS}
       </Notice>
     );
   }
@@ -44,7 +43,7 @@ function InApp({ app, location }: { app: GeekSocialApp; location: LibraryLocatio
   /** The library as it is now on the drive: missing (with why), or every folder's files, newest first. */
   const load = useCallback(async (): Promise<Listing> => {
     const state = await app.library.check(location);
-    if (state.kind === "missing") return { kind: "missing", why: state.why };
+    if (state.kind === "missing") return state;
     const files = {} as Record<LibraryFolder, readonly LibraryFile[]>;
     for (const folder of LIBRARY_FOLDERS) {
       const answer = await app.library.list(location, folder);
@@ -53,6 +52,10 @@ function InApp({ app, location }: { app: GeekSocialApp; location: LibraryLocatio
     }
     return { kind: "listed", files };
   }, [app, location]);
+
+  /** Reads the library again: on load, on a change heard, when the window comes back, and on Refresh. */
+  const [reads, setReads] = useState(0);
+  const refresh = () => setReads((count) => count + 1);
 
   useEffect(() => {
     let live = true;
@@ -69,7 +72,19 @@ function InApp({ app, location }: { app: GeekSocialApp; location: LibraryLocatio
       stop();
       window.removeEventListener("focus", read);
     };
-  }, [app, location, load]);
+  }, [app, location, load, reads]);
+
+  const unlock = async () => {
+    if (!app.library.unlock) return;
+    setError(null);
+    try {
+      const state = await app.library.unlock(location);
+      if (state.kind === "missing") setListing(state);
+      else refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
 
   useEffect(() => app.onProgress((progress) => setSending((now) => (now ? { ...now, progress } : now))), [app]);
 
@@ -108,6 +123,11 @@ function InApp({ app, location }: { app: GeekSocialApp; location: LibraryLocatio
     return (
       <div className="space-y-3">
         <Notice tone="warn">{listing.why}</Notice>
+        {listing.unlock && app.library.unlock ? (
+          <button type="button" className={buttonClass.primary} onClick={() => void unlock()}>
+            Unlock
+          </button>
+        ) : null}
         {error ? <ErrorNote message={error} /> : null}
       </div>
     );
@@ -115,6 +135,11 @@ function InApp({ app, location }: { app: GeekSocialApp; location: LibraryLocatio
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <button type="button" className={buttonClass.secondary} onClick={refresh}>
+          Refresh
+        </button>
+      </div>
       {error ? <ErrorNote message={error} /> : null}
       {LIBRARY_FOLDERS.map((folder) => (
         <Panel key={folder} title={TITLES[folder]}>

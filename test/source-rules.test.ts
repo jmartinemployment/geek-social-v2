@@ -44,8 +44,11 @@ test("no raw WebSocket anywhere, and a raw EventSource only in the live stream c
   assert.deepEqual(offenders(/new\s+EventSource\s*\(/), ["lib/browser/live-stream.ts"]);
 });
 
-test("nothing is kept in browser storage", () => {
-  assert.deepEqual(offenders(/\b(localStorage|sessionStorage|indexedDB)\b/), []);
+test("nothing is kept in browser storage but the Media Library's folder in Chrome", () => {
+  // Chrome gives a folder only as a handle, and a handle can be kept only in IndexedDB. It is the one thing kept there: which
+  // folder the library is, so Chrome can open it again. Everything else stays out of browser storage.
+  assert.deepEqual(offenders(/\b(localStorage|sessionStorage)\b/), []);
+  assert.deepEqual(offenders(/\bindexedDB\b/), ["lib/browser/kept-folder.ts"]);
 });
 
 test("no form posts the page back: a <form> has no method, and its action is a function, never an address", () => {

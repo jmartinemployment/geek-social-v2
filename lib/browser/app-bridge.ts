@@ -35,7 +35,11 @@ const locationAnswer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("cancelled") }),
   z.object({ kind: z.literal("refused"), why }),
 ]);
-const libraryState = z.discriminatedUnion("kind", [z.object({ kind: z.literal("here") }), z.object({ kind: z.literal("missing"), why })]);
+/** "missing" with `unlock` is a folder still remembered that only needs Chrome's permission again (Unlock), not choosing again. */
+const libraryState = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("here") }),
+  z.object({ kind: z.literal("missing"), why, unlock: z.literal(true).optional() }),
+]);
 const libraryFile = z.object({
   /** Made by the app from the file's path, size and date: 32 hex characters, never the path. */
   id: z.string().regex(/^[0-9a-f]{32}$/),
@@ -111,6 +115,11 @@ export interface MediaLibrary {
   save: (location: LibraryLocation, request: SaveRequest) => Promise<SaveAnswer>;
   /** Hears files added or removed under the location, and its drive coming or going. The function it returns stops the listening. */
   onChange: (location: LibraryLocation, listener: (change: LibraryChange) => void) => () => void;
+  /**
+   * Asks again for permission to a folder still remembered (Chrome drops it when it restarts); called from the person's click.
+   * Only Chrome's library has it: the Geek-Social-v2 window keeps its access.
+   */
+  unlock?: (location: LibraryLocation) => Promise<LibraryState>;
 }
 
 export interface GeekSocialApp {
