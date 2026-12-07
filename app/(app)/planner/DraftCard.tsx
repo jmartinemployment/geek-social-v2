@@ -144,7 +144,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
             <>
               {graphicAddress ? (
                 <a href={graphicAddress} className={buttonClass.secondary} download>
-                  Download the graphic
+                  Download the ad
                 </a>
               ) : null}
               <button type="button" onClick={() => void copy()} disabled={copying} className={buttonClass.secondary}>
@@ -221,7 +221,7 @@ function WordsShown({ words, graphicAddress }: { words: Words; graphicAddress: s
       {graphicAddress ? (
         <Image
           src={graphicAddress}
-          alt={`${ad ? "The ad's file" : "The graphic"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
+          alt={`${ad ? "The paid ad's file" : "The ad"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
           width={1080}
           height={1080}
           unoptimized

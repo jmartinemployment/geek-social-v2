@@ -34,23 +34,23 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
   linkedin_organization: {
     button: "Connect a LinkedIn Page",
     host: "LinkedIn",
-    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Text posts, graphics and carousels go out as the Page.",
+    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Text posts, ads and carousels go out as the Page.",
   },
   linkedin_member: {
     button: "Connect your LinkedIn profile",
     host: "LinkedIn",
-    explains: "Sends you to LinkedIn to sign in, then back here. Text posts, graphics and carousels go out as you.",
+    explains: "Sends you to LinkedIn to sign in, then back here. Text posts, ads and carousels go out as you.",
   },
   facebook: {
     button: "Connect a Facebook Page",
     host: "Facebook",
-    explains: "Sends you to Facebook to sign in, then back here. Text posts and graphics go out to the Page, and Shorts as Reels.",
+    explains: "Sends you to Facebook to sign in, then back here. Text posts and ads go out to the Page, and Shorts as Reels.",
   },
   instagram: {
     button: "Connect an Instagram account",
     host: "Facebook",
     explains:
-      "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Graphics go out as posts, and Shorts as Reels.",
+      "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Ads go out as posts, and Shorts as Reels.",
   },
   youtube: {
     button: "Connect a YouTube channel",

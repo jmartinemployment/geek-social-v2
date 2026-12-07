@@ -96,12 +96,12 @@ function withPosts(posts: Post[]) {
 
 test("a graphic shows its picture, its caption and its link, and is scheduled like any post", () => {
   shown(draft({}));
-  screen.getByText("Graphic");
+  screen.getByText("Ad");
   screen.getByText("Facebook");
   screen.getByText("Day 15 is too late to fix last month.");
   assert.equal(screen.getByRole("img").getAttribute("src"), "/api/drafts/draft-1/graphic.jpg");
   assert.equal(screen.getByRole("link", { name: LINK }).getAttribute("href"), LINK);
-  assert.equal(screen.getByRole("link", { name: "Download the graphic" }).getAttribute("href"), "/api/drafts/draft-1/graphic.jpg");
+  assert.equal(screen.getByRole("link", { name: "Download the ad" }).getAttribute("href"), "/api/drafts/draft-1/graphic.jpg");
   screen.getByRole("button", { name: "Schedule" });
 });
 

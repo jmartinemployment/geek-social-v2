@@ -91,8 +91,8 @@ test("GeekAPI's refusals of what a run makes are said before Write the pieces, i
   const refused = (change: Partial<PieceChoice>, start: "brief" | "text" | "video" = "brief", factChange: Partial<NewRunFacts> = {}) =>
     readiness(start, facts(factChange), choice(change));
 
-  assert.equal(refused({ counts: {} }), "Tick at least one short piece to make: Text post, Graphic, Carousel or Video script.");
-  assert.equal(refused({ counts: {} }, "video"), "Tick at least one short piece to make: Text post, Graphic, Carousel, Video script or Short video.");
+  assert.equal(refused({ counts: {} }), "Tick at least one short piece to make: Text post, Ad, Carousel or Video script.");
+  assert.equal(refused({ counts: {} }, "video"), "Tick at least one short piece to make: Text post, Ad, Carousel, Video script or Short video.");
   assert.equal(refused({ counts: { text_post: "11" } }), "Text post: make 1 to 10.");
   assert.equal(refused({ counts: { text_post: "0" } }), "Text post: make 1 to 10.");
   assert.equal(refused({ counts: { carousel: "two" } }), "Carousel: make 1 to 10.");
@@ -111,7 +111,7 @@ test("graphics need a project outside the RAG owner's workspace", () => {
   const graphics = { counts: { graphic: "2" }, places: ["linkedin" as const] };
   assert.equal(
     readiness("text", facts(noProject), choice(graphics)),
-    "A graphic carries its project's mark, and a run from text has no project. Start from the brief or a page to make graphics.",
+    "An ad carries its project's mark, and a batch from text has no project. Start from the brief or a page to make ads.",
   );
   assert.equal(readiness("text", facts({ ...noProject, ragOwner: true }), choice(graphics)), null);
   assert.equal(readiness("brief", facts(), choice(graphics)), null);
@@ -141,7 +141,7 @@ test("graphics sent to an ad place need an active CTA for the ads", () => {
   assert.equal(readiness("brief", facts(), choice({ ...ads, ctaId: "cta-1" })), null);
   assert.equal(
     readiness("brief", facts({ ctas: { ok: true, value: [cta("cta-1", false)] } }), choice({ ...ads, ctaId: "cta-1" })),
-    "Graphics go to Meta ads or Google ads, and an ad points to a CTA, but you have no active CTA. Add one in the CTA library.",
+    "Ads go to Meta ads or Google ads, and a paid ad points to a CTA, but you have no active CTA. Add one in the CTA library.",
   );
   assert.equal(
     readiness("brief", facts({ ctas: { ok: false, error: { message: "GeekAPI is down", status: 503, code: null } } }), choice(ads)),

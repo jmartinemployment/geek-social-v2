@@ -85,7 +85,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
   return (
     <PageFrame
       title="Planner"
-      intro="A run's drafts land here once every piece has passed. Schedule a text post, a graphic, a carousel or a Short through one or more of your connected accounts; an article, a script and an ad are copied out. Unscheduling deletes the post and keeps the draft."
+      intro="A run's drafts land here once every piece has passed. Schedule a text post, an ad, a carousel or a Short through one or more of your connected accounts; an article, a script and a paid ad are copied out. Unscheduling deletes the post and keeps the draft."
       actions={
         <>
           <Link href="/planner" className={buttonClass.onNavy}>

@@ -127,7 +127,7 @@ export function piecesRefusal(start: Start, facts: NewRunFacts, choice: PieceCho
   }
 
   if (ticked.includes("graphic") && (start === "text" || start === "video") && !facts.ragOwner) {
-    return `A graphic carries its project's mark, and a run from ${start === "video" ? "a video" : "text"} has no project. Start from the brief or a page to make graphics.`;
+    return `An ad carries its project's mark, and a batch from ${start === "video" ? "a video" : "text"} has no project. Start from the brief or a page to make ads.`;
   }
 
   if (start === "brief" && facts.pages?.ok && facts.pages.value.length > 0) {
@@ -140,7 +140,7 @@ export function piecesRefusal(start: Start, facts: NewRunFacts, choice: PieceCho
     if (!facts.ctas.ok) return `Your CTAs could not be read, so the ads have no CTA to point to: ${facts.ctas.error.message}`;
     const active = facts.ctas.value.filter((cta) => cta.isActive);
     if (active.length === 0) {
-      return "Graphics go to Meta ads or Google ads, and an ad points to a CTA, but you have no active CTA. Add one in the CTA library.";
+      return "Ads go to Meta ads or Google ads, and a paid ad points to a CTA, but you have no active CTA. Add one in the CTA library.";
     }
     if (!active.some((cta) => cta.id === choice.ctaId)) return "Choose the CTA for the ads.";
   }

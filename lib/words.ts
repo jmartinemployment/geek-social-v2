@@ -38,7 +38,7 @@ export const stepWords = lookup(
     parallel_generation: "Writing the pieces",
     vps_ffmpeg_slicing: "Cutting the clips",
     channel_qa_agent: "Checking the pieces",
-    planner_insertion: "Drawing the graphics and the carousel PDFs, and adding the drafts",
+    planner_insertion: "Drawing the ads and the carousel PDFs, and adding the drafts",
     done: "Done",
   },
   "step",
@@ -51,7 +51,9 @@ export const agentWords = lookup(
     source_brief_agent: "Brief from the source",
     article_agent: "Article",
     text_post_agent: "Text posts",
-    graphic_agent: "Graphics",
+    ad_agent: "Ad specialist",
+    // Batches written before 7 Dec 2026 logged the Ad specialist under its old name; their logs still read it.
+    graphic_agent: "Ad specialist",
     // A run written before Stage 2 logged its one LinkedIn post under this name; its log still reads it.
     linkedin_post_agent: "LinkedIn post",
     carousel_agent: "Carousel",
@@ -113,7 +115,7 @@ export const postTypeWords = lookup(
     carousel_pdf: "LinkedIn carousel",
     short_video: "Short",
     short_script: "Video script",
-    graphic: "Graphic",
+    graphic: "Ad",
   },
   "post type",
 );
@@ -135,7 +137,7 @@ export const platformWords = lookup(
 export const kindWords = lookup(
   {
     text_post: "Text post",
-    graphic: "Graphic",
+    graphic: "Ad",
     carousel: "Carousel",
     video_script: "Video script",
     short_video: "Short video",

@@ -233,8 +233,8 @@ function ContentTypeFrame({ article, kinds, places, fixed }: { article: string; 
           {kinds}
         </div>
         <p className="text-sm text-soft">
-          There is no Ad type and no Image type. An ad is a graphic sent to Meta ads or Google ads, and a graphic&apos;s picture is made by the
-          Image Generator.
+          An Ad goes to Meta ads and Google ads as a paid ad, with its ad words, and to LinkedIn, Facebook or Instagram as a post. Its picture
+          is made by the Image Generator; there is no separate Image type.
         </p>
         <p className="text-sm text-soft">Emails come in Stage 5, once Geek-Accounting&apos;s CRM exists.</p>
       </section>
@@ -675,7 +675,7 @@ function LinkChoice({ pages, value, onChange }: { pages: Outcome<RagPage[]> | nu
   if (pages.value.length === 0) {
     return (
       <Entry label="Short pieces link to">
-        No link: this project has no published page. Its text posts and graphics go out without one.
+        No link: this project has no published page. Its text posts and ads go out without one.
       </Entry>
     );
   }
@@ -697,7 +697,7 @@ function LinkChoice({ pages, value, onChange }: { pages: Outcome<RagPage[]> | nu
       {chosen ? (
         <PageAddress page={chosen} />
       ) : (
-        <p className="text-xs text-soft">Each text post and graphic carries the chosen page&apos;s address; an ad points to its CTA.</p>
+        <p className="text-xs text-soft">Each text post and ad carries the chosen page&apos;s address; a paid ad points to its CTA.</p>
       )}
       <NoAddresses pages={pages.value} />
     </div>
@@ -1230,12 +1230,12 @@ function graphicDraft(drafts: AgentRunDraft[], graphic: StoredGraphic, place: Pl
   if (found.length === 0) {
     return { ok: false, error: "Its draft is not among your newest drafts in the planner (deleted, or older), so its file is not shown." };
   }
-  return { ok: false, error: "More than one draft holds these same words, so which file is this graphic's cannot be told." };
+  return { ok: false, error: "More than one draft holds these same words, so which file is this ad's cannot be told." };
 }
 
 function GraphicFile({ now, graphic, place, size, number }: { now: DraftsNow; graphic: StoredGraphic; place: Place; size: { width: number; height: number }; number: number }) {
   if (now.kind === "not_yet") return <p className="text-xs text-soft">Drawn once every piece has passed the judge, at {size.width} by {size.height}.</p>;
-  if (now.kind === "never") return <p className="text-xs text-soft">Not drawn: the run failed before its graphics were drawn.</p>;
+  if (now.kind === "never") return <p className="text-xs text-soft">Not drawn: the batch failed before its ads were drawn.</p>;
   if (now.kind === "failed") return <ErrorNote message={now.reason} />;
   const draft = graphicDraft(now.drafts, graphic, place, size);
   if (!draft.ok) return <ErrorNote message={draft.error} />;
@@ -1245,7 +1245,7 @@ function GraphicFile({ now, graphic, place, size, number }: { now: DraftsNow; gr
     <figure className="grid gap-1">
       <Image
         src={address}
-        alt={`Graphic ${number} for ${placeWords(place)}, ${size.width} by ${size.height}`}
+        alt={`Ad ${number} for ${placeWords(place)}, ${size.width} by ${size.height}`}
         width={size.width}
         height={size.height}
         unoptimized
@@ -1438,7 +1438,7 @@ function GraphicCards({
         return (
           <OutCard
             key={place}
-            place={`${placeWords(place)}: graphic ${number}`}
+            place={`${placeWords(place)}: ad ${number}`}
             note={instagram ? { words: "Link in bio", tone: "soft" } : linkNote(link)}
           >
             {caption ? <p className="whitespace-pre-wrap">{caption}</p> : <ErrorNote message={`No ${placeWords(place)} caption was written.`} />}
@@ -1450,7 +1450,7 @@ function GraphicCards({
       {AD_PLACES.filter((place) => places.includes(place)).map((place) => (
         <OutCard
           key={place}
-          place={`${placeWords(place)}: graphic ${number}`}
+          place={`${placeWords(place)}: ad ${number}`}
           note={adsCta ? { words: "CTA linked", tone: "good" } : { words: "No CTA", tone: "bad" }}
         >
           <AdWords graphic={graphic} place={place} />
@@ -1545,7 +1545,7 @@ function AdsCta({ view }: { view: RunView }) {
     );
   }
   const ctaId = pieces.value.ctaId;
-  if (ctaId === null) return <ErrorNote message="This run sends graphics to an ad place but names no CTA for the ads." />;
+  if (ctaId === null) return <ErrorNote message="This batch sends ads to Meta ads or Google ads but names no CTA for them." />;
   if (!props.ctas) return null;
   if (!props.ctas.ok) return <ErrorNote message={`The CTA for the ads could not be read: ${props.ctas.error.message}`} />;
   const cta = props.ctas.value.find((candidate) => candidate.id === ctaId);

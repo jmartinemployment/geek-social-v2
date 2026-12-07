@@ -64,7 +64,7 @@ export const GRAPHIC_SIZES: Record<Place, readonly { width: number; height: numb
 /** Each kind's name counted, one and many, as a Pieces row and a sentence say it. */
 const COUNTED: Record<Kind, [string, string]> = {
   text_post: ["text post", "text posts"],
-  graphic: ["graphic", "graphics"],
+  graphic: ["ad", "ads"],
   carousel: ["carousel", "carousels"],
   video_script: ["video script", "video scripts"],
   short_video: ["Short video", "Short videos"],
@@ -77,7 +77,7 @@ export const kindPlural = (kind: Kind): string => COUNTED[kind][1];
 export const KIND_HELP: Record<Kind, string> = {
   text_post: "words and a link",
   graphic:
-    "words on your brand's design, with a picture made by the Image Generator. Sent to Meta ads or Google ads, the graphic is the ad, fitted with its ad words and sizes",
+    "words on your brand's design, with a picture made by the Image Generator. To Meta ads or Google ads it is a paid ad, fitted with its ad words and sizes; to LinkedIn, Facebook or Instagram it is a post",
   carousel: "slides, made into a PDF",
   video_script: "a script to film yourself",
   short_video: "clips cut from a video you upload; only when starting from a video",
@@ -163,7 +163,7 @@ export function countWords(pieces: RunPieces, kind: Kind, written: number | null
 }
 
 /**
- * The sentence the footer of a run says: what it makes, and that its graphics are also its ads. A video script is copied out and a
+ * The sentence the footer of a run says: what it makes, and that its ads also go to the paid ad places. A video script is copied out and a
  * Short video goes out as a clip, each counted as what it is.
  */
 export function summarySentence(pieces: RunPieces): string {
@@ -172,7 +172,7 @@ export function summarySentence(pieces: RunPieces): string {
   const made = listed(kinds.map((kind) => countWords(pieces, kind, null)));
   const ads = AD_PLACES.filter((place) => pieces.places.includes(place)).map((place) => placeWords(place));
   const graphics = pieces.counts.graphic ?? 0;
-  const also = makesAds(pieces) ? ` ${graphics === 1 ? "The graphic is" : `The ${graphics} graphics are`} also the ${listed(ads)}.` : "";
+  const also = makesAds(pieces) ? ` ${graphics === 1 ? "The ad also goes" : `The ${graphics} ads also go`} to ${listed(ads)} as ${graphics === 1 ? "a paid ad" : "paid ads"}.` : "";
   return `This run makes ${made}.${also}`;
 }
 

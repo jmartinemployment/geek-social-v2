@@ -129,21 +129,21 @@ test("a new run is the run screen's new state: Project, Brief and Pieces, with C
   assert.equal(brief.getByRole("link", { name: "Edit in Content Creator" }).getAttribute("href"), briefAddress("project-1"));
   brief.getByText("month end close checklist");
   brief.getByRole("region", { name: "Content type" });
-  brief.getByText(/^There is no Ad type and no Image type\./);
+  brief.getByText(/^An Ad goes to Meta ads and Google ads as a paid ad/);
   brief.getByText("Emails come in Stage 5, once Geek-Accounting's CRM exists.");
   brief.getByText(/^The run writes one article of its own, copied out from the planner/);
-  for (const kind of ["Text post", "Graphic", "Carousel", "Video script"]) brief.getByRole("checkbox", { name: kind });
+  for (const kind of ["Text post", "Ad", "Carousel", "Video script"]) brief.getByRole("checkbox", { name: kind });
   for (const place of ["LinkedIn Page", "Facebook Page", "Instagram", "YouTube", "Meta ads", "Google ads"]) brief.getByRole("checkbox", { name: place });
   // Long form is a later workflow: no tick that does nothing. A Short video is cut from a video, so a run from the brief has no tick for it.
   for (const none of ["Pillar", "Blog", "Tool page", "Short video"]) assert.equal(brief.queryByRole("checkbox", { name: none }), null);
-  brief.getByText(/^Sent to Meta ads or Google ads|the graphic is the ad/);
+  brief.getByText(/To Meta ads or Google ads it is a paid ad/);
   within(column("Project")).getByRole("combobox", { name: "Short pieces link to" });
   within(column("Pieces")).getByText("Nothing written yet");
 });
 
 test("each of GeekAPI's refusals is said before Write the pieces is offered, and it is offered once none is left", () => {
   shown(NEW);
-  footerSays("Tick at least one short piece to make: Text post, Graphic, Carousel or Video script.");
+  footerSays("Tick at least one short piece to make: Text post, Ad, Carousel or Video script.");
   assert.equal(writeOffered(), null);
 
   tick("Text post");
@@ -163,13 +163,13 @@ test("each of GeekAPI's refusals is said before Write the pieces is offered, and
   fireEvent.change(screen.getByRole("combobox", { name: "Short pieces link to" }), { target: { value: "page-1" } });
   assert.ok(writeOffered());
 
-  tick("Graphic");
+  tick("Ad");
   tick("Meta ads");
   footerSays("Choose the CTA for the ads.");
   assert.equal(writeOffered(), null);
   fireEvent.change(screen.getByRole("combobox", { name: "CTA for the ads" }), { target: { value: "cta-1" } });
   assert.ok(writeOffered());
-  within(column("Pieces")).getByText(/^Press Write the pieces\. The run writes an article, 6 text posts and 1 graphic from the brief and the research/);
+  within(column("Pieces")).getByText(/^Press Write the pieces\. The run writes an article, 6 text posts and 1 ad from the brief and the research/);
 });
 
 test("an unfinished brief is said in GeekAPI's words, with the way to finish it, and Write the pieces is not offered", () => {
@@ -189,16 +189,16 @@ test("a run from text offers Short video only from a video, and refuses graphics
     ["Text", "A video"],
   );
   assert.equal(screen.queryByRole("checkbox", { name: "Short video" }), null);
-  tick("Graphic");
+  tick("Ad");
   tick("Instagram");
-  footerSays("A graphic carries its project's mark, and a run from text has no project. Start from the brief or a page to make graphics.");
+  footerSays("An ad carries its project's mark, and a batch from text has no project. Start from the brief or a page to make ads.");
   fireEvent.click(screen.getByRole("button", { name: "A video" }));
   screen.getByRole("checkbox", { name: "Short video" });
 });
 
 test("a project with no published page says its short pieces carry no link, and asks nothing", () => {
   shown({ ...NEW, pages: { ok: true, value: [] } });
-  within(column("Project")).getByText("No link: this project has no published page. Its text posts and graphics go out without one.");
+  within(column("Project")).getByText("No link: this project has no published page. Its text posts and ads go out without one.");
   tick("Carousel");
   tick("LinkedIn Page");
   assert.ok(writeOffered());
@@ -396,7 +396,7 @@ test("a run is the same screen in its run state: four columns, and the choices i
   const brief = within(column("Brief"));
   assert.equal(brief.queryAllByRole("checkbox").length, 0);
   assert.equal(brief.queryAllByRole("spinbutton").length, 0);
-  brief.getByText(/^There is no Ad type and no Image type\./);
+  brief.getByText(/^An Ad goes to Meta ads and Google ads as a paid ad/);
   brief.getByText("Emails come in Stage 5, once Geek-Accounting's CRM exists.");
   brief.getByText("LinkedIn Page, Facebook Page, Instagram and Meta ads");
   brief.getByText("Not ticked: YouTube and Google ads");
@@ -425,17 +425,17 @@ test("Pieces has a row per kind with its count, its places and its state", () =>
     "The run's briefWritten",
     "ArticleLinkedIn, copied outNot written",
     "2 text postsLinkedIn, FacebookWritten",
-    "2 graphicsLinkedIn, Facebook, Instagram, Meta adsWritten",
+    "2 adsLinkedIn, Facebook, Instagram, Meta adsWritten",
     "1 carouselLinkedInWritten",
     "1 video scriptCopied out to recordWritten",
   ]);
-  screen.getByText("This run makes 2 text posts, 2 graphics, 1 carousel and 1 video script. The 2 graphics are also the Meta ads.");
+  screen.getByText("This run makes 2 text posts, 2 ads, 1 carousel and 1 video script. The 2 ads also go to Meta ads as paid ads.");
 });
 
 test("the open kind pages through its pieces, read-only, and each graphic names its violator", () => {
   shown(runScreen({ piece: "graphic", n: 2 }));
   const pieces = within(column("Pieces"));
-  const open = pieces.getByRole("region", { name: "Graphic 2 of 2" });
+  const open = pieces.getByRole("region", { name: "Ad 2 of 2" });
   within(open).getByText("Close your books 2");
   within(open).getByText("Violator");
   within(open).getByText("Ribbon");
@@ -455,14 +455,14 @@ test("What goes out shows every piece on every place it goes at once, whichever 
     "Facebook Page: text post 1",
     "LinkedIn Page: text post 2",
     "Facebook Page: text post 2",
-    "LinkedIn Page: graphic 1",
-    "Facebook Page: graphic 1",
-    "Instagram: graphic 1",
-    "Meta ads: graphic 1",
-    "LinkedIn Page: graphic 2",
-    "Facebook Page: graphic 2",
-    "Instagram: graphic 2",
-    "Meta ads: graphic 2",
+    "LinkedIn Page: ad 1",
+    "Facebook Page: ad 1",
+    "Instagram: ad 1",
+    "Meta ads: ad 1",
+    "LinkedIn Page: ad 2",
+    "Facebook Page: ad 2",
+    "Instagram: ad 2",
+    "Meta ads: ad 2",
     "LinkedIn Page: carousel 1",
   ];
   shown(runScreen());
@@ -472,10 +472,10 @@ test("What goes out shows every piece on every place it goes at once, whichever 
   assert.deepEqual(cards(), every);
 
   const out = within(column("What goes out"));
-  within(out.getByRole("article", { name: "LinkedIn Page: graphic 1" })).getByText("Links to the page");
+  within(out.getByRole("article", { name: "LinkedIn Page: ad 1" })).getByText("Links to the page");
   within(out.getByRole("article", { name: "Facebook Page: text post 2" })).getByText("Links to the page");
-  within(out.getByRole("article", { name: "Instagram: graphic 1" })).getByText("Link in bio");
-  within(out.getByRole("article", { name: "Meta ads: graphic 2" })).getByText("CTA linked");
+  within(out.getByRole("article", { name: "Instagram: ad 1" })).getByText("Link in bio");
+  within(out.getByRole("article", { name: "Meta ads: ad 2" })).getByText("CTA linked");
   within(out.getByRole("article", { name: "LinkedIn Page: carousel 1" })).getByText("1 of 1");
   out.getByText("Article: not written.");
   out.getByText("The video script is not posted: copy it from the planner to record.");
@@ -503,12 +503,12 @@ test("every graphic's file loads lazily, and a card says so when its graphic's d
   const images = out.getAllByRole("img");
   assert.equal(images.length, 5);
   assert.ok(images.every((image) => image.getAttribute("loading") === "lazy"));
-  within(out.getByRole("article", { name: "LinkedIn Page: graphic 2" })).getByText(/^Its draft is not among your newest drafts in the planner/);
+  within(out.getByRole("article", { name: "LinkedIn Page: ad 2" })).getByText(/^Its draft is not among your newest drafts in the planner/);
   cleanup();
 
   shown(runScreen({ drafts: { ok: true, value: [...DRAFTS, { ...DRAFTS[0], id: "g1-li-again" }] } }));
-  within(within(column("What goes out")).getByRole("article", { name: "LinkedIn Page: graphic 1" })).getByText(
-    "More than one draft holds these same words, so which file is this graphic's cannot be told.",
+  within(within(column("What goes out")).getByRole("article", { name: "LinkedIn Page: ad 1" })).getByText(
+    "More than one draft holds these same words, so which file is this ad's cannot be told.",
   );
 });
 
@@ -527,12 +527,12 @@ test("without a published page each piece says it has no link", () => {
 test("each graphic is shown from its draft's file on every place, and each ad at its sizes with its words and its CTA", () => {
   shown(runScreen({ piece: "graphic" }));
   const out = within(column("What goes out"));
-  const linkedIn = within(out.getByRole("article", { name: "LinkedIn Page: graphic 1" }));
+  const linkedIn = within(out.getByRole("article", { name: "LinkedIn Page: ad 1" }));
   assert.equal(linkedIn.getByRole("img").getAttribute("src"), "/api/drafts/g1-li/graphic.jpg");
   linkedIn.getByRole("link", { name: LINK });
-  within(out.getByRole("article", { name: "Instagram: graphic 1" })).getByText("Instagram links no caption: its link is the one in your bio.");
+  within(out.getByRole("article", { name: "Instagram: ad 1" })).getByText("Instagram links no caption: its link is the one in your bio.");
 
-  const meta = within(out.getByRole("article", { name: "Meta ads: graphic 1" }));
+  const meta = within(out.getByRole("article", { name: "Meta ads: ad 1" }));
   assert.deepEqual(
     meta.getAllByRole("img").map((img) => img.getAttribute("src")),
     ["/api/drafts/g1-meta-sq/graphic.jpg", "/api/drafts/g1-meta-tall/graphic.jpg"],
