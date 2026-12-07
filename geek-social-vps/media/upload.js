@@ -148,8 +148,10 @@ export function createUploadHandler({ root, publicKey, minFreeBytes, statfs, now
       admitted = await admit(req);
     } catch (error) {
       if (!(error instanceof UploadRefusal)) throw error;
-      // Nothing was asked of the client yet; close after answering, so a client that sends anyway is not read.
-      res.setHeader('Connection', 'close');
+      // Nothing was asked of the client yet; close after answering, so a client that sends anyway is not read. A page in Chrome
+      // cannot ask first (Expect: 100-continue) and sends the whole body: closing under it would show Chrome a network error
+      // instead of this answer, so for the site's pages the rest is read and dropped, and the answer reaches them.
+      if (!res.getHeader('Access-Control-Allow-Origin')) res.setHeader('Connection', 'close');
       return send(res, error.status, { error: error.message, code: error.code });
     }
 

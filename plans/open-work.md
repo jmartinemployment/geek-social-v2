@@ -146,7 +146,7 @@ Open, in order:
      printf %s "$key_a" | railway variable set GEEK_SOCIAL_MEDIA_API_KEY --stdin --skip-deploys $R
      printf %s "$key_b" | railway variable set GEEK_API_KEY_GEEK_SOCIAL_MEDIA --stdin --skip-deploys $R
      railway variable set GEEK_SOCIAL_MEDIA_URL=https://geek-media.geekatyourspot.com --skip-deploys $R
-     printf 'GEEK_API_MEDIA_PUBLIC_KEY=%s\nGEEK_SOCIAL_MEDIA_API_KEY=%s\nGEEK_API_URL=https://api.geekatyourspot.com\nGEEK_API_KEY=%s\n' "$pub" "$key_a" "$key_b" \
+     printf 'GEEK_API_MEDIA_PUBLIC_KEY=%s\nGEEK_SOCIAL_MEDIA_API_KEY=%s\nGEEK_API_URL=https://api.geekatyourspot.com\nGEEK_API_KEY=%s\nSITE_ORIGIN=https://geek-social.geekatyourspot.com\n' "$pub" "$key_a" "$key_b" \
        | ssh root@2.24.101.90 'umask 077 && cat > /root/geek-social-media.env'
      unset priv pub key_a key_b; rm -rf ~/media-keys
      ```

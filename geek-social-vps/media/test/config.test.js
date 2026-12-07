@@ -34,4 +34,12 @@ describe('the settings', () => {
     assert.throws(() => readConfig({ ...complete, GEEK_API_URL: 'http://api.site.test' }), /https/);
     assert.equal(readConfig({ ...complete, GEEK_API_URL: 'http://127.0.0.1:5000' }).geekApiUrl, 'http://127.0.0.1:5000/');
   });
+
+  it('take the site whose pages may call /upload and /m/ as an origin, and none when it is unset', () => {
+    assert.equal(readConfig(complete).siteOrigin, null);
+    assert.equal(readConfig({ ...complete, SITE_ORIGIN: 'https://geek-social.geekatyourspot.com' }).siteOrigin, 'https://geek-social.geekatyourspot.com');
+    assert.equal(readConfig({ ...complete, SITE_ORIGIN: 'https://geek-social.geekatyourspot.com/' }).siteOrigin, 'https://geek-social.geekatyourspot.com');
+    assert.throws(() => readConfig({ ...complete, SITE_ORIGIN: 'https://geek-social.geekatyourspot.com/library' }), /origin only/);
+    assert.throws(() => readConfig({ ...complete, SITE_ORIGIN: 'http://geek-social.geekatyourspot.com' }), /SITE_ORIGIN/);
+  });
 });

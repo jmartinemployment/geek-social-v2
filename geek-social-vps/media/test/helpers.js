@@ -69,7 +69,7 @@ export function fakeJobs() {
 }
 
 /** A running server on a free port, over a temporary root; close() stops it. */
-export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBytes = 15_000, geekapi = fakeGeekApi(), now = NOW, jobs = fakeJobs(), pushRequest, isUploadUrl } = {}) {
+export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBytes = 15_000, geekapi = fakeGeekApi(), now = NOW, jobs = fakeJobs(), pushRequest, isUploadUrl, siteOrigin = null } = {}) {
   root ??= await tempRoot();
   const log = memoryLog();
   const inFlight = new Map();
@@ -86,6 +86,7 @@ export async function startServer({ root, freeBytes = 100_000_000_000, minFreeBy
     jobs,
     pushRequest,
     isUploadUrl,
+    siteOrigin,
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${server.address().port}`;

@@ -59,7 +59,11 @@ GEEK_API_MEDIA_PUBLIC_KEY=<public key from step 1>
 GEEK_SOCIAL_MEDIA_API_KEY=<key A>
 GEEK_API_URL=https://api.geekatyourspot.com
 GEEK_API_KEY=<key B>
+SITE_ORIGIN=https://geek-social.geekatyourspot.com
 ```
+
+`SITE_ORIGIN` is not a secret: it is the one site whose pages may send files here and fetch them back from Chrome (CORS on
+`/upload` and `/m/` for that origin only). Unset, no browser page may.
 
 ```
 docker compose up -d --build

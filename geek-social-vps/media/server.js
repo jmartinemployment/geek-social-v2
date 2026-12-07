@@ -12,6 +12,7 @@
 // Media is never deleted by the server itself: a stored file stays until the person deletes it (DELETE, from GeekAPI). The start
 // removes only what a stop left half-written (leftovers.js).
 // The internal routes are GeekAPI's alone (X-API-Key: GEEK_SOCIAL_MEDIA_API_KEY). Caddy is in front, with TLS and a 10 GB body limit.
+// /upload and /m/ also answer the Geek-Social-v2 site's pages in Chrome (SITE_ORIGIN): CORS for that one origin, and nothing else.
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { stat, statfs } from 'node:fs/promises';
@@ -68,10 +69,12 @@ async function readJson(req, limit = 64 * 1024) {
 
 /**
  * The server, not yet listening. deps: root, publicKey, apiKey, minFreeBytes, statfs, nowSeconds, geekapi ({ report, deliver }), log,
- * inFlight, jobs ({ enqueue }); for tests, pushRequest and isUploadUrl (publish.js).
+ * inFlight, jobs ({ enqueue }), siteOrigin (the site whose pages may call /upload and /m/ from a browser, or null); for tests,
+ * pushRequest and isUploadUrl (publish.js).
  */
 export function createMediaServer(deps) {
   const { root, apiKey, log, inFlight, jobs } = deps;
+  const siteOrigin = deps.siteOrigin ?? null;
   const handleUpload = createUploadHandler({ ...deps, report: (report) => deps.geekapi.report(report) });
   const publish = createPublishRoutes({
     root,
@@ -128,6 +131,22 @@ export function createMediaServer(deps) {
     const segments = url.pathname.split('/').filter(Boolean);
 
     if (url.pathname === '/health' && req.method === 'GET') return send(res, 200, { ok: true });
+
+    // The two routes a page in Chrome uses: sending a file, and fetching one back to save it into the person's library.
+    const forPages = url.pathname === '/upload' ? ['POST'] : segments[0] === 'm' && segments.length === 2 ? ['GET', 'HEAD'] : null;
+    if (forPages) {
+      const fromSite = siteOrigin !== null && req.headers.origin === siteOrigin;
+      res.setHeader('Vary', 'Origin');
+      if (fromSite) res.setHeader('Access-Control-Allow-Origin', siteOrigin);
+      if (req.method === 'OPTIONS') {
+        if (!fromSite) return send(res, 403, { error: 'Only the Geek-Social-v2 site may call this from a browser.', code: 'forbidden' });
+        if (!forPages.includes(req.headers['access-control-request-method'])) return send(res, 405, { error: `This is called with ${forPages.join(' or ')}.`, code: 'invalid_request' });
+        res.setHeader('Access-Control-Allow-Methods', forPages.join(', '));
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+        res.setHeader('Access-Control-Max-Age', '600');
+        return send(res, 204);
+      }
+    }
 
     if (segments[0] === 'm' && segments.length === 2) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'A file is read with GET.', code: 'invalid_request' });
@@ -214,6 +233,7 @@ async function main() {
     geekapi,
     log,
     inFlight,
+    siteOrigin: config.siteOrigin,
   };
 
   // Before anything is uploaded or cut: what a stop left half-written is removed. No stored file is touched.

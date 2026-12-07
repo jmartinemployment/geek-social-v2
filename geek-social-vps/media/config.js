@@ -24,6 +24,14 @@ function address(name, text, { internal = false } = {}) {
   return url.href;
 }
 
+/** The one site whose pages may send files here and fetch them back from a browser (Chrome): an origin, nothing more. */
+function siteOrigin(text) {
+  const href = address('SITE_ORIGIN', text);
+  const url = new URL(href);
+  if (url.pathname !== '/') throw new Error('SITE_ORIGIN is an origin only, with no path.');
+  return url.origin;
+}
+
 export function readConfig(env) {
   const missing = [];
   const required = (name) => {
@@ -59,5 +67,7 @@ export function readConfig(env) {
     geekApiUrl: address('GEEK_API_URL', geekApiUrl),
     geekApiKey,
     minFreeBytes,
+    // Unset: no browser may send or fetch here, only the Geek-Social-v2 window and GeekAPI (as before 7 Dec 2026).
+    siteOrigin: env.SITE_ORIGIN?.trim() ? siteOrigin(env.SITE_ORIGIN.trim()) : null,
   };
 }
