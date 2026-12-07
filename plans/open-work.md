@@ -82,12 +82,30 @@ M4 spec (from the original plan; built in GeekAPI, `Services/ContentCreator`):
 
 ## 3. Sending posts
 Manual release (6 Dec) is reversed. On 7 Dec Jeff decided that posts go out at their time again, with Release kept as
-Send now. The work, with no polling, is in `plans/redesign-demo-data.md`, section 2.
+**Send now**.
 
-Still true from 6 Dec:
-- A failed post is not sent again until its cause is fixed: delete it, schedule its draft again, then send. GeekRepository
-  refuses the schedule while the failed post exists (`4419d109`).
-- For crawls, the operator's `news` command claiming a queued batch is how a batch starts. That is unchanged (section 2).
+**Live since 7 Dec 2026:**
+- GeekBackend `e8c009c1` to `f76c7306`: the reverts that restore the timers, failure kinds and the Send now rules,
+  migration 0121.
+- Geek-Social-v2 `952da63`: the planner.
+- There is no polling: one timer per post and one Meta status read per send.
+
+**Left:**
+- **Production checks:**
+  - An image post goes out by itself.
+  - A Reel is prepared 30 minutes ahead, then sent.
+  - A post survives a deploy.
+  - Send now sends at once.
+
+  These run as part of `workflow-ready-to-test.md`, step 7.
+- Telling the person by email or a notice when a post misses its time is not built; the planner shows it.
+
+**Still true:**
+- A failed post whose cause must be fixed is deleted and its draft scheduled again. GeekRepository refuses the schedule while
+  it exists (`4419d109`). A missed or still-processing post can be sent again with Send now.
+- For crawls, the operator's `news` command claiming a queued batch is how a batch starts (section 2).
+
+The full design of the timed-posts work is in git history: `plans/redesign-demo-data.md` at `3d7f47b`, section 2.
 
 ## 4. Media server and its keys
 Parts: the media server (`geek-social-vps/media/`, Node, no dependencies), transcription (`geek-social-vps/words/`,
@@ -166,3 +184,10 @@ Traps:
 - Geek-Crawler-Rag has uncommitted changes that aren't ours; commit only the files you name.
 - Its README wrongly says a push does not deploy.
 - In `geek-social-vps/media`, run `npm test`, not bare `node --test`.
+
+## 5. The redesign demo (paused)
+https://claude.ai/artifact/NfYmZ4KQRkiJmXX8MWBdi8 shows made-up data. The app is the work (`workflow-ready-to-test.md`).
+If it's taken up again once Jeff's real data is complete, take one snapshot through the app, never the database:
+- Read the signed-in pages with the Claude in Chrome extension.
+- Read `/api/runs/<id>/steps` and `/article` as JSON.
+- Replace the demo's data arrays, then republish to the same URL.
