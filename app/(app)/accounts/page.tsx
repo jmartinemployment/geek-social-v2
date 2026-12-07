@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { AccountPanels } from "@/app/(app)/accounts/AccountPanels";
+import { AccountRulesPanel } from "@/app/(app)/accounts/AccountRulesPanel";
 import { ConnectResultPanel, type WaitingChoice } from "@/app/(app)/accounts/AccountsParts";
 import { RefreshOnReturn } from "@/components/RefreshOnReturn";
-import { Notice, PageFrame, ReadFailed, Skeleton } from "@/components/ui";
+import { Notice, PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { connectResultForPage, readConnectResult } from "@/lib/server/connect-result";
 
@@ -21,6 +22,15 @@ export default function Accounts() {
       <Suspense fallback={<Skeleton lines={6} />}>
         <Board />
       </Suspense>
+      <Panel title="What each account takes">
+        <p className="mb-3 text-sm text-soft">
+          Each Ad is drawn for the account it is posted to: at this size and format, carrying this logo. The logo sizes are what each
+          network asks for. Filled in from each network&apos;s published sizes; change any and save.
+        </p>
+        <Suspense fallback={<Skeleton lines={5} />}>
+          <Rules />
+        </Suspense>
+      </Panel>
     </PageFrame>
   );
 }
@@ -64,4 +74,11 @@ async function Board() {
       )}
     </div>
   );
+}
+
+/** Each kind of account's rule, as it holds for this workspace. */
+async function Rules() {
+  const rules = await outcome(() => renderApi.accountRules());
+  if (!rules.ok) return <ReadFailed what="What each account takes" error={rules.error} />;
+  return <AccountRulesPanel rules={rules.value} />;
 }

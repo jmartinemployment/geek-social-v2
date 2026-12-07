@@ -3,6 +3,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { refresh } from "next/cache";
+import { z } from "zod";
 import { CONNECT_WORDS, isAccountPlatform } from "@/lib/accounts";
 import { verifySession } from "@/lib/dal";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
@@ -106,6 +107,31 @@ export async function disconnectAccount(accountId: string): Promise<ActionResult
           ? ` ${outcome.accessNote ?? "The platform was not told to withdraw its access."}`
           : "";
     return `Disconnected ${outcome.displayName}.${posts}${access}`;
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+const side = (least: number) => z.number().int().min(least).max(4096);
+const ruleShape = z.strictObject({
+  accountKind: z.enum(["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube"]),
+  adWidth: side(200).nullable(),
+  adHeight: side(200).nullable(),
+  adFormat: z.enum(["jpeg", "png"]).nullable(),
+  adLogo: z.enum(["white", "black"]).nullable(),
+  logoWidth: side(32),
+  logoHeight: side(32),
+  logoFormat: z.enum(["png", "jpeg"]),
+});
+
+/** Keeps the workspace's own rule for one kind of account (plans/workflow-ready-to-test.md Step 2a, Phase E). */
+export async function setAccountRule(rule: unknown): Promise<ActionResult> {
+  const checked = ruleShape.safeParse(rule);
+  if (!checked.success) return { ok: false, error: "That rule has a size or format this site cannot keep: sizes are whole pixels, up to 4096." };
+  const { accountKind, ...change } = checked.data;
+  const result = await act(async () => {
+    await actionApi.setAccountRule(accountKind, change);
+    return "Saved. Ads posted to these accounts from now on follow it.";
   });
   if (result.ok) refresh();
   return result;

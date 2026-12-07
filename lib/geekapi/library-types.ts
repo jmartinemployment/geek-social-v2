@@ -20,3 +20,23 @@ export interface WorkspaceLogo {
   contentType: string;
   chosenAt: string;
 }
+
+/**
+ * GET api/workspace/account-rules: what is posted to one kind of account must be (plans/workflow-ready-to-test.md Step 2a, Phase E):
+ * the Ad's size, format and logo (null for a kind that takes no Ad) and the logo's own size and format. `edited` is the workspace's own
+ * rule; otherwise the published default.
+ */
+export interface AccountRule {
+  accountKind: string;
+  adWidth: number | null;
+  adHeight: number | null;
+  adFormat: "jpeg" | "png" | null;
+  adLogo: "white" | "black" | null;
+  logoWidth: number;
+  logoHeight: number;
+  logoFormat: "png" | "jpeg";
+  edited: boolean;
+  updatedAt: string;
+}
+
+export type AccountRuleChange = Omit<AccountRule, "accountKind" | "edited" | "updatedAt">;
