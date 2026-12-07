@@ -31,6 +31,9 @@ Each step below can be tested on its own. The last step is the real test with Je
 - **After approval, a piece takes the next free daily time at each of its places.** That's the drawing's Days and times:
   one post a day at each place at its hour, US Eastern, holidays skipped. Hours, time zone and holidays are data Jeff edits
   in the app, never code.
+- **An Ad is a post, not paid** (Jeff, 7 Dec 2026: "I haven't and wont be paying for ads"). An Ad is an organic post on
+  LinkedIn, Facebook and Instagram. Paid ads stay, under their own name: **Ads (Paid)** (Meta ads and Google ads, their ad
+  words and sizes, their CTA and Copy). The paid-ad parts of the drawings were Claude's, not Jeff's samples.
 - **Later, not in this build:**
   - The Prize/News/Problem rotation. The drawings mark its Goal, its news source and how much the agent makes ahead as
     "Not decided yet".
@@ -178,7 +181,7 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 ### Step 7. The real test, with Jeff
 Jeff walks it, and Claude reads GeekAPI's log at each point:
 1. Open a project and pick a long page.
-2. Tick Ads, with Meta ads and Google ads.
+2. Tick Ads, going to LinkedIn, Facebook and Instagram.
 3. Write the pieces.
 4. Approve them (and Suggest edits on one).
 5. Plan the schedule, then Schedule.

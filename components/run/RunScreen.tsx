@@ -233,8 +233,7 @@ function ContentTypeFrame({ article, kinds, places, fixed }: { article: string; 
           {kinds}
         </div>
         <p className="text-sm text-soft">
-          An Ad goes to Meta ads and Google ads as a paid ad, with its ad words, and to LinkedIn, Facebook or Instagram as a post. Its picture
-          is made by the Image Generator; there is no separate Image type.
+          An Ad is a post you don&apos;t pay for. Its picture is made by the Image Generator; there is no separate Image type.
         </p>
         <p className="text-sm text-soft">Emails come in Stage 5, once Geek-Accounting&apos;s CRM exists.</p>
       </section>
@@ -242,11 +241,36 @@ function ContentTypeFrame({ article, kinds, places, fixed }: { article: string; 
         <h3 className="font-heading text-base font-bold text-navy">Where it goes</h3>
         {places}
         <p className="text-sm text-soft">
-          Each piece is fitted to every place it goes. Instagram takes graphics and Short videos only, and YouTube Short videos only. Meta
-          ads and Google ads take graphics: each one sent there is the ad.
+          Each piece is fitted to every place it goes. Instagram takes Ads and Short videos only, and YouTube Short videos only. Ads (Paid)
+          take Ads only: each is drawn at that system&apos;s sizes with its ad words, to copy into Meta Ads Manager or Google Ads. Nothing
+          there is posted.
         </p>
       </section>
     </>
+  );
+}
+
+/** One group of Where it goes' tick boxes: the places you post to, or Ads (Paid). */
+function PlaceTicks({ list, places, onPlace }: { list: readonly Place[]; places: Place[]; onPlace: (place: Place, on: boolean) => void }) {
+  return (
+    <ul className="mt-1 grid grid-cols-2 gap-2">
+      {list.map((place) => (
+        <li key={place} className="flex items-center gap-2.5">
+          <input
+            id={`place-${place}`}
+            type="checkbox"
+            name="places"
+            value={place}
+            checked={places.includes(place)}
+            onChange={(event) => onPlace(place, event.target.checked)}
+            className="size-4 shrink-0 accent-orange"
+          />
+          <label htmlFor={`place-${place}`} className="text-sm text-navy">
+            {placeWords(place)}
+          </label>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -323,24 +347,13 @@ function ChoicesForm({
         </ul>
       }
       places={
-        <ul className="grid grid-cols-2 gap-2">
-          {PLACES.map((place) => (
-            <li key={place} className="flex items-center gap-2.5">
-              <input
-                id={`place-${place}`}
-                type="checkbox"
-                name="places"
-                value={place}
-                checked={places.includes(place)}
-                onChange={(event) => onPlace(place, event.target.checked)}
-                className="size-4 shrink-0 accent-orange"
-              />
-              <label htmlFor={`place-${place}`} className="text-sm text-navy">
-                {placeWords(place)}
-              </label>
-            </li>
-          ))}
-        </ul>
+        <div className="grid gap-3">
+          <PlaceTicks list={PLACES.filter((place) => !isAdPlace(place))} places={places} onPlace={onPlace} />
+          <div>
+            <p className={subLabel}>Ads (Paid)</p>
+            <PlaceTicks list={AD_PLACES} places={places} onPlace={onPlace} />
+          </div>
+        </div>
       }
     />
   );
@@ -706,14 +719,14 @@ function CtaChoice({ ctas, value, onChange }: { ctas: Outcome<Cta[]>; value: str
   if (active.length === 0) {
     return (
       <Link href="/ctas" className={buttonClass.secondary}>
-        Add a CTA for the ads
+        Add a CTA for Ads (Paid)
       </Link>
     );
   }
   return (
     <div className="flex items-center gap-3">
       <label htmlFor="ctaId" className="text-soft">
-        CTA for the ads
+        CTA for Ads (Paid)
       </label>
       <select id="ctaId" name="ctaId" required value={value} onChange={(e) => onChange(e.target.value)} className={`${fieldClass} w-auto`}>
         <option value="" disabled>
@@ -1513,14 +1526,14 @@ function AdWords({ graphic, place }: { graphic: StoredGraphic; place: Place }) {
 
 // ----- The footer -----
 
-/** What the run copies out rather than posts: its article, its ads and its scripts, as "Copy …" names them. */
+/** What the run copies out rather than posts: its article, its Ads (Paid) and its scripts, as "Copy …" names them. */
 function copyOutWords(view: RunView): string | null {
   if (!view.pieces.ok) return null;
   const pieces = view.pieces.value;
   const scripts = pieces.counts.video_script ?? 0;
   const parts = [
     ...(writesArticle(view.run) ? ["the article"] : []),
-    ...(makesAds(pieces) ? ["the ads"] : []),
+    ...(makesAds(pieces) ? ["the Ads (Paid)"] : []),
     ...(scripts > 0 ? [scripts === 1 ? "the script" : "the scripts"] : []),
   ];
   return parts.length > 0 ? `Copy ${listed(parts)}` : null;
@@ -1533,7 +1546,7 @@ function AdsCta({ view }: { view: RunView }) {
   if (brief?.adsCta) {
     return (
       <span>
-        <span className="text-soft">CTA for the ads: </span>
+        <span className="text-soft">CTA for Ads (Paid): </span>
         <a href={brief.adsCta.targetUrl} target="_blank" rel="noreferrer" className="font-semibold text-navy underline">
           {brief.adsCta.label}
         </a>
@@ -1541,17 +1554,17 @@ function AdsCta({ view }: { view: RunView }) {
     );
   }
   const ctaId = pieces.value.ctaId;
-  if (ctaId === null) return <ErrorNote message="This batch sends ads to Meta ads or Google ads but names no CTA for them." />;
+  if (ctaId === null) return <ErrorNote message="This batch makes Ads (Paid) but names no CTA for them." />;
   if (!props.ctas) return null;
-  if (!props.ctas.ok) return <ErrorNote message={`The CTA for the ads could not be read: ${props.ctas.error.message}`} />;
+  if (!props.ctas.ok) return <ErrorNote message={`The CTA for Ads (Paid) could not be read: ${props.ctas.error.message}`} />;
   const cta = props.ctas.value.find((candidate) => candidate.id === ctaId);
   return cta ? (
     <span>
-      <span className="text-soft">CTA for the ads: </span>
+      <span className="text-soft">CTA for Ads (Paid): </span>
       <span className="font-semibold text-navy">{cta.label}</span>
     </span>
   ) : (
-    <ErrorNote message="The CTA chosen for the ads is no longer in your CTA library." />
+    <ErrorNote message="The CTA chosen for Ads (Paid) is no longer in your CTA library." />
   );
 }
 

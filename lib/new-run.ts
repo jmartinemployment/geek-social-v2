@@ -137,12 +137,12 @@ export function piecesRefusal(start: Start, facts: NewRunFacts, choice: PieceCho
   }
 
   if (ticked.includes("graphic") && choice.places.some(isAdPlace)) {
-    if (!facts.ctas.ok) return `Your CTAs could not be read, so the ads have no CTA to point to: ${facts.ctas.error.message}`;
+    if (!facts.ctas.ok) return `Your CTAs could not be read, so Ads (Paid) have no CTA to point to: ${facts.ctas.error.message}`;
     const active = facts.ctas.value.filter((cta) => cta.isActive);
     if (active.length === 0) {
-      return "Ads go to Meta ads or Google ads, and a paid ad points to a CTA, but you have no active CTA. Add one in the CTA library.";
+      return "Ads (Paid) point to a CTA, but you have no active CTA. Add one in the CTA library.";
     }
-    if (!active.some((cta) => cta.id === choice.ctaId)) return "Choose the CTA for the ads.";
+    if (!active.some((cta) => cta.id === choice.ctaId)) return "Choose the CTA for Ads (Paid).";
   }
   return null;
 }

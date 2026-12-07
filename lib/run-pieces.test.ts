@@ -37,7 +37,7 @@ const pieces = (change: Partial<RunPieces>): RunPieces => ({ counts: {}, places:
 
 test("the sentences say what the run makes, from what, and that its graphics are also its ads", () => {
   const made = pieces({ counts: { text_post: 6, graphic: 4, carousel: 2 }, places: ["linkedin", "facebook", "meta_ads", "google_ads"] });
-  assert.equal(summarySentence(made), "This run makes 6 text posts, 4 ads and 2 carousels. The 4 ads also go to Meta ads and Google ads as paid ads.");
+  assert.equal(summarySentence(made), "This run makes 6 text posts, 4 ads and 2 carousels. The 4 ads are also made for Ads (Paid): Meta ads and Google ads.");
   assert.equal(
     makesSentence({ sourceType: "rag_project", ragPageId: null }, made),
     "The run writes an article, 6 text posts, 4 ads and 2 carousels from the brief and the project's research, fits each piece to every place it goes, and checks every quote and figure before they reach your planner.",
@@ -46,7 +46,7 @@ test("the sentences say what the run makes, from what, and that its graphics are
     makesSentence({ sourceType: "video", ragPageId: null }, fixedPieces("video")),
     "The run writes an article, 1 text post, 1 carousel and 3 to 5 Short videos from what is said in the video, fits each piece to every place it goes, and checks every quote and figure before they reach your planner.",
   );
-  assert.equal(summarySentence(pieces({ counts: { graphic: 1 }, places: ["google_ads"] })), "This run makes 1 ad. The ad also goes to Google ads as a paid ad.");
+  assert.equal(summarySentence(pieces({ counts: { graphic: 1 }, places: ["google_ads"] })), "This run makes 1 ad. The ad is also made for Ads (Paid): Google ads.");
 });
 
 test("how a run started is said in the words New run offers", () => {

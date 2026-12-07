@@ -135,16 +135,16 @@ test("a page with no address in the crawl cannot be linked to or started from, a
   assert.equal(readiness("brief", facts({ pages: { ok: true, value: [unlinked] } }), choice({ linkPage: NO_LINK })), null);
 });
 
-test("graphics sent to an ad place need an active CTA for the ads", () => {
+test("Ads (Paid) need an active CTA", () => {
   const ads = { counts: { graphic: "1" }, places: ["meta_ads" as const] };
-  assert.equal(readiness("brief", facts(), choice(ads)), "Choose the CTA for the ads.");
+  assert.equal(readiness("brief", facts(), choice(ads)), "Choose the CTA for Ads (Paid).");
   assert.equal(readiness("brief", facts(), choice({ ...ads, ctaId: "cta-1" })), null);
   assert.equal(
     readiness("brief", facts({ ctas: { ok: true, value: [cta("cta-1", false)] } }), choice({ ...ads, ctaId: "cta-1" })),
-    "Ads go to Meta ads or Google ads, and a paid ad points to a CTA, but you have no active CTA. Add one in the CTA library.",
+    "Ads (Paid) point to a CTA, but you have no active CTA. Add one in the CTA library.",
   );
   assert.equal(
     readiness("brief", facts({ ctas: { ok: false, error: { message: "GeekAPI is down", status: 503, code: null } } }), choice(ads)),
-    "Your CTAs could not be read, so the ads have no CTA to point to: GeekAPI is down",
+    "Your CTAs could not be read, so Ads (Paid) have no CTA to point to: GeekAPI is down",
   );
 });

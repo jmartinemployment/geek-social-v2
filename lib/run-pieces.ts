@@ -18,7 +18,10 @@ export type Kind = (typeof KINDS)[number];
 export const PLACES = ["linkedin", "facebook", "instagram", "youtube", "meta_ads", "google_ads"] as const;
 export type Place = (typeof PLACES)[number];
 
-/** The two places an ad goes: copied out into Meta Ads Manager or Google Ads, never posted. */
+/**
+ * Ads (Paid): Meta ads and Google ads, where an Ad is also drawn at that system's sizes with its ad words, to copy into Meta Ads
+ * Manager or Google Ads. Never posted. Jeff's Ads are posts he does not pay for (7 Dec 2026), so paid ones are named apart.
+ */
 export const AD_PLACES = ["meta_ads", "google_ads"] as const satisfies readonly Place[];
 /** The places a graphic is a social post on, with its caption. */
 export const SOCIAL_GRAPHIC_PLACES = ["linkedin", "facebook", "instagram"] as const satisfies readonly Place[];
@@ -76,8 +79,7 @@ export const kindPlural = (kind: Kind): string => COUNTED[kind][1];
 /** What each kind is, in the line under its name on Content type. */
 export const KIND_HELP: Record<Kind, string> = {
   text_post: "words and a link",
-  graphic:
-    "words on your brand's design, with a picture made by the Image Generator. To Meta ads or Google ads it is a paid ad, fitted with its ad words and sizes; to LinkedIn, Facebook or Instagram it is a post",
+  graphic: "your words, a shape and a picture made by the Image Generator, on your brand's design: a post on LinkedIn, Facebook or Instagram",
   carousel: "slides, made into a PDF",
   video_script: "a script to film yourself",
   short_video: "clips cut from a video you upload; only when starting from a video",
@@ -172,7 +174,7 @@ export function summarySentence(pieces: RunPieces): string {
   const made = listed(kinds.map((kind) => countWords(pieces, kind, null)));
   const ads = AD_PLACES.filter((place) => pieces.places.includes(place)).map((place) => placeWords(place));
   const graphics = pieces.counts.graphic ?? 0;
-  const also = makesAds(pieces) ? ` ${graphics === 1 ? "The ad also goes" : `The ${graphics} ads also go`} to ${listed(ads)} as ${graphics === 1 ? "a paid ad" : "paid ads"}.` : "";
+  const also = makesAds(pieces) ? ` ${graphics === 1 ? "The ad is also made" : `The ${graphics} ads are also made`} for Ads (Paid): ${listed(ads)}.` : "";
   return `This run makes ${made}.${also}`;
 }
 

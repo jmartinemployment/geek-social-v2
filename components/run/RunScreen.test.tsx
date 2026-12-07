@@ -128,14 +128,15 @@ test("a new run is the run screen's new state: Project, Brief and Pieces, with C
   assert.equal(brief.queryByRole("link", { name: "Edit in Content Creator" }), null);
   brief.getByText("month end close checklist");
   brief.getByRole("region", { name: "Content type" });
-  brief.getByText(/^An Ad goes to Meta ads and Google ads as a paid ad/);
+  brief.getByText(/^An Ad is a post you don't pay for\./);
   brief.getByText("Emails come in Stage 5, once Geek-Accounting's CRM exists.");
   brief.getByText(/^The run writes one article of its own, copied out from the planner/);
   for (const kind of ["Text post", "Ad", "Carousel", "Video script"]) brief.getByRole("checkbox", { name: kind });
   for (const place of ["LinkedIn Page", "Facebook Page", "Instagram", "YouTube", "Meta ads", "Google ads"]) brief.getByRole("checkbox", { name: place });
   // Long form is a later workflow: no tick that does nothing. A Short video is cut from a video, so a run from the brief has no tick for it.
   for (const none of ["Pillar", "Blog", "Tool page", "Short video"]) assert.equal(brief.queryByRole("checkbox", { name: none }), null);
-  brief.getByText(/To Meta ads or Google ads it is a paid ad/);
+  brief.getByText(/a post on LinkedIn, Facebook or Instagram/);
+  brief.getByText("Ads (Paid)");
   within(column("Project")).getByRole("combobox", { name: "Short pieces link to" });
   within(column("Pieces")).getByText("Nothing written yet");
 });
@@ -164,9 +165,9 @@ test("each of GeekAPI's refusals is said before Write the pieces is offered, and
 
   tick("Ad");
   tick("Meta ads");
-  footerSays("Choose the CTA for the ads.");
+  footerSays("Choose the CTA for Ads (Paid).");
   assert.equal(writeOffered(), null);
-  fireEvent.change(screen.getByRole("combobox", { name: "CTA for the ads" }), { target: { value: "cta-1" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "CTA for Ads (Paid)" }), { target: { value: "cta-1" } });
   assert.ok(writeOffered());
   within(column("Pieces")).getByText(/^Press Write the pieces\. The run writes an article, 6 text posts and 1 ad from the brief and the research/);
 });
@@ -395,7 +396,7 @@ test("a run is the same screen in its run state: four columns, and the choices i
   const brief = within(column("Brief"));
   assert.equal(brief.queryAllByRole("checkbox").length, 0);
   assert.equal(brief.queryAllByRole("spinbutton").length, 0);
-  brief.getByText(/^An Ad goes to Meta ads and Google ads as a paid ad/);
+  brief.getByText(/^An Ad is a post you don't pay for\./);
   brief.getByText("Emails come in Stage 5, once Geek-Accounting's CRM exists.");
   brief.getByText("LinkedIn Page, Facebook Page, Instagram and Meta ads");
   brief.getByText("Not ticked: YouTube and Google ads");
@@ -428,7 +429,7 @@ test("Pieces has a row per kind with its count, its places and its state", () =>
     "1 carouselLinkedInWritten",
     "1 video scriptCopied out to recordWritten",
   ]);
-  screen.getByText("This run makes 2 text posts, 2 ads, 1 carousel and 1 video script. The 2 ads also go to Meta ads as paid ads.");
+  screen.getByText("This run makes 2 text posts, 2 ads, 1 carousel and 1 video script. The 2 ads are also made for Ads (Paid): Meta ads.");
 });
 
 test("the open kind pages through its pieces, read-only, and each graphic names its violator", () => {
@@ -549,12 +550,12 @@ test("a graphic not yet drawn says when it will be, and the footer offers the ru
   cleanup();
 
   shown(runScreen());
-  assert.equal(screen.getByRole("link", { name: "Copy the article, the ads and the script" }).getAttribute("href"), "/planner?view=list&copy=run-1");
+  assert.equal(screen.getByRole("link", { name: "Copy the article, the Ads (Paid) and the script" }).getAttribute("href"), "/planner?view=list&copy=run-1");
   screen.getByRole("link", { name: "Book a free books review" });
   cleanup();
 
   shown(runScreen({ article: null }, { ragPageId: "page-1" }));
-  screen.getByRole("link", { name: "Copy the ads and the script" });
+  screen.getByRole("link", { name: "Copy the Ads (Paid) and the script" });
 });
 
 test("a run stored before it was asked what to make still renders: its one post, carousel and script, and no link", () => {
