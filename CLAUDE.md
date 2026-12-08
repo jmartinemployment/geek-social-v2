@@ -21,7 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Live updates: `app/api/live` is a server-sent-events route. `lib/server/hub-bridge.ts` holds a SignalR connection to GeekAPI with the person's token, and `lib/live-protocol.ts` forwards the messages from `/hubs/workflow-realtime` and `/hubs/publishing`. Messages carry ids and states only, and the page reads the changed item again. Nothing polls.
 - Sessions: `proxy.ts` runs before each render, renews the access token, and sets the cookies on the same request. Session code is in `lib/session.ts` and `lib/session-renewal.ts`.
 - Media: the files live on a separate Node service, `geek-social-vps/media/`, which runs on a VPS through `docker compose`. It is not run from this repo. The Electron app uploads from the person's computer to it.
-- `plans/` holds planning documents, tracked in git; `plans/workflow-ready-to-test.md` is the plan of record. `plans/screenshots/` holds the screenshots Jeff pastes, kept on this computer and not committed.
+- `plans/` holds planning documents, tracked in git; `plans/workflow-ready-to-test.md` is the plan of record. `plans/screenshots/` holds the screenshots Jeff pastes. Geek-Social's own screens are committed; other companies' screens are listed in `.gitignore` and stay on this computer, because the repo is public.
 
 ## Rules that apply here
 

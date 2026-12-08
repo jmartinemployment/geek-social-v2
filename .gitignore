@@ -45,6 +45,10 @@ next-env.d.ts
 
 # Other companies' screens, for layout reference only; never committed (docs/design-references/README.md). The repo is public.
 /docs/design-references/
+# The same for the other companies' screens Jeff sent on 7 Dec 2026 (02 to 24: Sprout Social, Zoho, Sked, Buffer, Vista Social,
+# Hootsuite and frames of a YouTube video; catalogued in docs/design-references/README.md). Geek-Social's own screens are committed.
+/plans/screenshots/2026-12-07T14-26-19-*.jpg
+/plans/screenshots/2026-12-07T14-34-41-24.jpg
 
 # python
 __pycache__/
