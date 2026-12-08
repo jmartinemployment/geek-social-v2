@@ -355,6 +355,10 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
   Failed batches with no drafts are left out of that list (Step 2a review, 7 Dec).
 
 ### Step 5. Approvals (`8-approvals`)
+**Changed 8 Dec (Jeff's project brief, hard requirement 2, and "we just hadn't gotten to the Calendar yet"):** approving happens
+in the Planner calendar. A draft shows on the calendar, and clicking it opens a modal where Jeff approves it. Nothing is published
+without his approval. The calendar is drawn when the screen walk reaches it; until then the separate `/approvals` page below is not
+built.
 - **Data:**
   - Migration on `content_creator.agent_run_drafts`: `review_state` (`waiting`, `rewriting`, `approved`, `stopped`),
     `review_note`, `stopped_reason`, `reviewed_at`.
