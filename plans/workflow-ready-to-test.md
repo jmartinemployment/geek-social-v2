@@ -271,6 +271,18 @@ from its newest crawl, and a batch can start from any of them.
   The Content Creator pages stay as **A page** (to be renamed in Step 3).
 - **Tests:** GeekAPI (the list, the start's checks, the worker's text and link), the site (the choice and the request).
 
+### Problem, Prize and News (being designed with Jeff, 8 Dec 2026; nothing built)
+Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed for multi-agent specialists, not from today's code
+(Jeff: "do not base on what the code has today; we are adding Multi-Agentic specialists").
+- **The tool is the unit.** A tool (a project's partner, such as Cometly, bir.ch, Triple Whale) solves many problems and offers many
+  prizes, or rewards. News counts when it relates to one of a tool's problems or prizes.
+- **Specialists do the research Jeff did by hand.** A Problem specialist and a Prize specialist read each partner's crawled site and
+  Jeff's tool page for it, and find the tool's problems and prizes, each with its evidence or proof. A News specialist finds news
+  (Geek-News-Aggregator's verified articles) tied to one of them. Each writes its own kind of post. Jeff, 8 Dec: "it took me forever
+  to research and enter all this information."
+- **Still open:** whether the problems and prizes found are kept as a list Jeff approves once and later batches draw from, or found
+  fresh each batch; how posts rotate among the three kinds; what a News post links to.
+
 ### Step 3. Projects (`9-project`)
 Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Addresses:** `/projects/<projectId>` opens on the project's latest batch; `?batch=<id>` opens another. `/post` goes with
