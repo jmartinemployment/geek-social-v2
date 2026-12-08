@@ -40,7 +40,15 @@ export async function startRun(_previous: ActionResult | null, form: FormData): 
   if (typeof pieces === "string") return { ok: false, error: pieces };
 
   let request: StartRequest;
-  if (start === "brief" || start === "page") {
+  if (start === "site") {
+    const ragProjectId = String(form.get("ragProjectId") ?? "").trim();
+    const ragAngle = String(form.get("ragAngle") ?? "").trim();
+    const siteRunId = String(form.get("siteRunId") ?? "").trim();
+    const sitePageId = String(form.get("sitePageId") ?? "").trim();
+    if (!ragProjectId) return { ok: false, error: "Choose a project." };
+    if (!siteRunId || !sitePageId) return { ok: false, error: "Choose the page of your site the run starts from." };
+    request = { sourceType: "rag_project", ragProjectId, ragAngle: ragAngle || null, ragPageId: null, siteRunId, sitePageId, ...pieces };
+  } else if (start === "brief" || start === "page") {
     const ragProjectId = String(form.get("ragProjectId") ?? "").trim();
     const ragAngle = String(form.get("ragAngle") ?? "").trim();
     if (!ragProjectId) return { ok: false, error: "Choose a project." };

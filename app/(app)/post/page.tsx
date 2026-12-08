@@ -36,10 +36,11 @@ async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["se
   const asked = typeof query.project === "string" && query.project ? query.project : null;
   const projects = ragAccess ? await outcome(() => renderApi.ragProjects()) : null;
   const projectId = asked && projects?.ok && projects.value.some((project) => project.id === asked) ? asked : null;
-  const [earlier, brief, pages, media, ctas] = await Promise.all([
+  const [earlier, brief, pages, sitePages, media, ctas] = await Promise.all([
     outcome(async () => earlierRuns(await renderApi.runs())),
     projectId ? outcome(() => renderApi.ragProject(projectId)) : Promise.resolve(null),
     projectId ? outcome(() => renderApi.ragPages(projectId)) : Promise.resolve(null),
+    projectId ? outcome(() => renderApi.sitePages(projectId)) : Promise.resolve(null),
     outcome(() => renderApi.media()),
     outcome(() => renderApi.ctas()),
   ]);
@@ -54,6 +55,7 @@ async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["se
       projectId={projectId}
       brief={brief}
       pages={pages}
+      sitePages={sitePages}
       media={media}
       ctas={ctas}
     />

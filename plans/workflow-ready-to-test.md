@@ -251,6 +251,21 @@ today, without the use-case pages (Ad Spend Optimization, published 20 Aug). Jef
 
 **Also done 7 Dec, not pushed:** the Brief column has no **Edit in Content Creator** button (`1600428`).
 
+### Step 2c. Start from a page of your site (Jeff, 8 Dec 2026)
+Found 8 Dec: Jeff crawled his site and saw none of its pages on the Post page. The Post page lists only the project's Content Creator
+pages; the crawl only supplied their addresses, so a crawl never added a page there. Agreed: the Post page lists the pages of the site
+from its newest crawl, and a batch can start from any of them.
+- **GeekAPI:** `GET api/geek-content-creator/rag-projects/{id}/site-pages`: the newest finished crawl of the project's site (`SiteCrawls`,
+  whatever started it), its date, and each page it holds (https, 200, with a title): title, address, section (the first part of its
+  path). The start takes `siteRunId` and `sitePageId` on a project batch: GeekAPI reads the page's text from the RAG library (as
+  `OwnSiteArticles.ReadAsync` does), refuses a page not in that crawl, and keeps the text and title as the batch's source text and
+  title, and the address as the link (`RunPieces.LinkUrl`). No migration: a project batch may carry source text (`ck_agent_runs_source`).
+- **Worker:** a project batch with no Content Creator page and source text is written from that text; its short pieces link to the
+  kept address.
+- **Post page:** Start from gets **A page of your site**: the pages grouped by section, the crawl's date, and the chosen page's address.
+  The Content Creator pages stay as **A page** (to be renamed in Step 3).
+- **Tests:** GeekAPI (the list, the start's checks, the worker's text and link), the site (the choice and the request).
+
 ### Step 3. Projects (`9-project`)
 Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Addresses:** `/projects/<projectId>` opens on the project's latest batch; `?batch=<id>` opens another. `/post` goes with

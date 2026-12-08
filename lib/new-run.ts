@@ -1,16 +1,20 @@
 import type { Outcome } from "@/lib/api-error";
-import type { Cta, ProjectBriefView, RagPage } from "@/lib/geekapi/runs/types";
+import type { Cta, ProjectBriefView, RagPage, SitePageList } from "@/lib/geekapi/runs/types";
 import { KINDS, MAX_COUNT, MAX_SHORTS, MIN_COUNT, MIN_SHORTS, TAKING, isAdPlace, kindPlural, listed, type Kind, type Place } from "@/lib/run-pieces";
 import { kindWords, placeWords } from "@/lib/words";
 
-/** What a new run starts from: a project's brief, one of its published pages, pasted text, or a video on the media server. */
-export type Start = "brief" | "page" | "text" | "video";
+/**
+ * What a new run starts from: a project's brief, one of its published Content Creator pages, a page of the site from its newest crawl
+ * (Step 2c), pasted text, or a video on the media server.
+ */
+export type Start = "brief" | "page" | "site" | "text" | "video";
 
-export const START_WORDS: Record<Start, string> = { brief: "The brief", page: "A page", text: "Text", video: "A video" };
+export const START_WORDS: Record<Start, string> = { brief: "The brief", page: "A page", site: "A page of your site", text: "Text", video: "A video" };
 
 export const START_HELP: Record<Start, string> = {
   brief: "Written from the project's brief and its research alone. No existing page is needed.",
   page: "Written from one of the project's published long-form pages. The page is the long-form piece, and the short pieces link to it.",
+  site: "Written from any page of your site, as its newest crawl read it. The page is the long-form piece, and the short pieces link to it.",
   text: "Written from the text you paste. Every quote and figure in the pieces must come from it.",
   video: "Written from what is said in the video, which is transcribed first. Its Shorts are cut from it.",
 };
@@ -19,6 +23,7 @@ export const START_HELP: Record<Start, string> = {
 export const SOURCE: Record<Start, [string, boolean]> = {
   brief: ["rag_project", false],
   page: ["rag_project", true],
+  site: ["rag_project", true],
   text: ["text", false],
   video: ["video", false],
 };
@@ -49,6 +54,8 @@ export interface NewRunFacts {
   projectId: string | null;
   brief: Outcome<ProjectBriefView> | null;
   pages: Outcome<RagPage[]> | null;
+  /** The pages of the project's site from its newest crawl, for a run from one (Step 2c); null when not read. */
+  sitePages?: Outcome<SitePageList> | null;
   /** How many videos the media server holds to start from, or null when it could not be read. */
   videos: number | null;
   ctas: Outcome<Cta[]>;
@@ -70,6 +77,15 @@ export function readiness(start: Start, facts: NewRunFacts, choice: PieceChoice)
 }
 
 function sourceReadiness(start: Start, facts: NewRunFacts): string | null {
+  if (start === "site") {
+    if (!facts.projectId) return "Choose a project to run.";
+    if (!facts.brief) return "The project's brief has not been read.";
+    if (!facts.brief.ok) return "The project's brief could not be read, so the run cannot start.";
+    if (facts.brief.value.refusal) return facts.brief.value.refusal;
+    if (!facts.sitePages || !facts.sitePages.ok) return "Your site's pages could not be read, so a run cannot start from one.";
+    if (facts.sitePages.value.pages.length === 0) return "The newest crawl of your site holds no page to start from.";
+    return null;
+  }
   if (start === "brief" || start === "page") {
     if (!facts.projectId) return "Choose a project to run.";
     if (!facts.brief) return "The project's brief has not been read.";

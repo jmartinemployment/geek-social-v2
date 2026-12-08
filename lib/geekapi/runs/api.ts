@@ -16,6 +16,7 @@ import type {
   UnsavedMediaView,
   RagPage,
   RagProject,
+  SitePageList,
   StartRequest,
 } from "@/lib/geekapi/runs/types";
 import type { TicketRequest } from "@/lib/upload/ticket";
@@ -91,6 +92,12 @@ export const ragPageSchema = z
 
 const ragPagesSchema = z.object({ pages: z.array(ragPageSchema) });
 
+const sitePagesSchema = z.object({
+  runId: z.string().min(1),
+  crawledAt: z.string().min(1).nullable(),
+  pages: z.array(z.object({ pageId: z.string().min(1), title: z.string().min(1), url: z.url(), section: z.string().min(1) })),
+}) satisfies z.ZodType<SitePageList>;
+
 /**
  * GeekAPI's api/geek-content-creator routes: Content Creator's multi-agent runs, the drafts they write, the CTA library, RAG
  * projects and media. Each method is one call, resolving to what the route promises or throwing the ApiError that says why
@@ -165,5 +172,8 @@ export function runsApi(send: Send) {
      */
     ragPages: async (projectId: string) =>
       (await readChecked(await send(`${base}/rag-projects/${id(projectId)}/pages`), ragPagesSchema, "the project's pages")).pages,
+    /** The pages of the project's site from its newest finished crawl, to start a run from (Step 2c). */
+    sitePages: async (projectId: string) =>
+      readChecked(await send(`${base}/rag-projects/${id(projectId)}/site-pages`), sitePagesSchema, "your site's pages"),
   };
 }

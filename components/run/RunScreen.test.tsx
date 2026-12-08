@@ -284,6 +284,30 @@ test("the page pickers say which crawl of the site the addresses come from, and 
   assert.equal(within(column("Project")).queryByText(/^Addresses from the crawl/), null);
 });
 
+test("A page of your site lists the newest crawl's pages by section, with the crawl's date and the chosen page's address", () => {
+  const sitePages = {
+    ok: true as const,
+    value: {
+      runId: "crawl-1",
+      crawledAt: "2026-12-08T08:40:00Z",
+      pages: [
+        { pageId: "site-1", title: "Close faster", url: "https://geekatyourspot.com/blog/close-faster", section: "blog" },
+        { pageId: "site-2", title: "Ad Spend Optimization", url: "https://geekatyourspot.com/use-cases/ad-spend-optimization", section: "use-cases" },
+      ],
+    },
+  };
+  shown({ ...NEW, sitePages });
+  const project = within(column("Project"));
+  fireEvent.click(project.getByRole("button", { name: "A page of your site" }));
+  const select = project.getByRole("combobox", { name: "Page of your site" });
+  assert.deepEqual([...select.querySelectorAll("optgroup")].map((group) => group.getAttribute("label")), ["blog", "use-cases"]);
+  project.getByText(/^2 pages from the crawl of your site made/);
+  assert.equal((document.querySelector('input[name="siteRunId"]') as HTMLInputElement).value, "crawl-1");
+
+  fireEvent.change(select, { target: { value: "site-2" } });
+  project.getByText("https://geekatyourspot.com/use-cases/ad-spend-optimization");
+});
+
 test("a project none of whose pages has an address cannot start a run from a page, and says so before Write the pieces", () => {
   shown({ ...NEW, pages: { ok: true, value: [UNCRAWLED] } });
   fireEvent.click(within(column("Project")).getByRole("button", { name: "A page" }));

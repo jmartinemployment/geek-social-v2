@@ -206,10 +206,36 @@ export interface PiecesRequest {
   ctaId: string | null;
 }
 
+/**
+ * GET api/geek-content-creator/rag-projects/{id}/site-pages: the pages of the project's site from its newest finished crawl, whatever
+ * started it (plans/workflow-ready-to-test.md Step 2c): the crawl, when it was made, and each page's id in it, title, address and
+ * section (the first part of its path; "home" for the home page).
+ */
+export interface SitePage {
+  pageId: string;
+  title: string;
+  url: string;
+  section: string;
+}
+
+export interface SitePageList {
+  runId: string;
+  crawledAt: string | null;
+  pages: SitePage[];
+}
+
 /** POST api/geek-content-creator/agent-runs. */
 export type StartRequest = PiecesRequest &
   (
-    | { sourceType: "rag_project"; ragProjectId: string; ragAngle: string | null; ragPageId: string | null }
+    | {
+        sourceType: "rag_project";
+        ragProjectId: string;
+        ragAngle: string | null;
+        ragPageId: string | null;
+        /** A page of the site to start from (Step 2c), with the crawl it was listed from; never with ragPageId or linkPageId. */
+        siteRunId?: string | null;
+        sitePageId?: string | null;
+      }
     | { sourceType: "text"; sourceTitle: string | null; sourceText: string }
     | { sourceType: "video"; sourceMediaId: string; sourceTitle: string | null }
   );

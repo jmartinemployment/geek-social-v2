@@ -31,7 +31,7 @@ import { briefAddress } from "@/lib/content-creator";
 import { earlierRunWords, type EarlierRun } from "@/lib/earlier-runs";
 import { runName } from "@/lib/geekapi/runs/names";
 import { writtenPieces, type Read, type StoredBrief, type StoredGraphic, type WrittenPieces } from "@/lib/geekapi/runs/outputs";
-import type { AgentRun, AgentRunDraft, AgentRunStep, ArticleView, Cta, MediaView, ProjectBriefView, RagPage, RagProject } from "@/lib/geekapi/runs/types";
+import type { AgentRun, AgentRunDraft, AgentRunStep, ArticleView, Cta, MediaView, ProjectBriefView, RagPage, RagProject, SitePageList } from "@/lib/geekapi/runs/types";
 import { NO_LINK, START_HELP, START_WORDS, hasAddress, offeredKinds, readiness, wholeNumber, type PieceChoice, type Start } from "@/lib/new-run";
 import {
   AD_PLACES,
@@ -89,6 +89,8 @@ export interface NewRunScreen {
   projectId: string | null;
   brief: Outcome<ProjectBriefView> | null;
   pages: Outcome<RagPage[]> | null;
+  /** The pages of the project's site from its newest crawl, for "A page of your site" (Step 2c). */
+  sitePages?: Outcome<SitePageList> | null;
   media: Outcome<MediaView>;
   ctas: Outcome<Cta[]>;
 }
@@ -296,7 +298,7 @@ function ChoicesForm({
   const offered = offeredKinds(start);
   return (
     <ContentTypeFrame
-      article={start === "page" ? PAGE_ARTICLE : NEW_ARTICLE}
+      article={start === "page" || start === "site" ? PAGE_ARTICLE : NEW_ARTICLE}
       kinds={
         <ul className="mt-2 grid gap-2.5">
           {KINDS.map((kind) => {
@@ -421,6 +423,7 @@ function ChoicesRead({ run, pieces, written }: { run: AgentRun; pieces: Read<Run
 const START_TEXT_FROM: Record<Start, string> = {
   brief: "from the brief and the research",
   page: "from the page",
+  site: "from the page of your site",
   text: "from the text you paste",
   video: "from what is said in the video",
 };
@@ -454,8 +457,8 @@ function NewRun(props: NewRunScreen) {
     });
   const place = (where: Place, on: boolean) => setPlaces((current) => (on ? PLACES.filter((p) => p === where || current.includes(p)) : current.filter((p) => p !== where)));
 
-  const starts: Start[] = props.ragAccess ? ["brief", "page", "text", "video"] : ["text", "video"];
-  const fromProject = start === "brief" || start === "page";
+  const starts: Start[] = props.ragAccess ? ["brief", "page", "site", "text", "video"] : ["text", "video"];
+  const fromProject = start === "brief" || start === "page" || start === "site";
   // A run is started from a person's video: staging also holds images, PDFs and the Shorts cut from videos.
   const videos = props.media.ok ? props.media.value.media.filter((item) => item.kind === "source" && item.contentType.startsWith("video/")) : null;
   const choice: PieceChoice = { counts, places, linkPage, ctaId };
@@ -465,6 +468,7 @@ function NewRun(props: NewRunScreen) {
       projectId: props.projectId,
       brief: props.brief,
       pages: props.pages,
+      sitePages: props.sitePages ?? null,
       videos: videos ? videos.length : null,
       ctas: props.ctas,
     },
@@ -473,7 +477,7 @@ function NewRun(props: NewRunScreen) {
   const ticked = KINDS.filter((kind) => counts[kind] !== undefined);
   const wantsCta = ticked.includes("graphic") && places.some(isAdPlace);
   const planned = [
-    ...(start === "page" ? [] : ["an article"]),
+    ...(start === "page" || start === "site" ? [] : ["an article"]),
     ...ticked.map((kind) => {
       const count = wholeNumber(counts[kind]);
       return count === null ? kindWords(kind).toLowerCase() : kindCounted(kind, count);
@@ -514,7 +518,9 @@ function NewRun(props: NewRunScreen) {
             <p className="-mt-1.5 text-sm text-soft">{START_HELP[start]}</p>
             {fromProject && props.projectId && props.projects?.ok ? (
               <>
-                {start === "page" ? (
+                {start === "site" ? (
+                  <SitePageChoice key={props.projectId} sitePages={props.sitePages ?? null} />
+                ) : start === "page" ? (
                   <PageChoice key={props.projectId} pages={props.pages} />
                 ) : (
                   <LinkChoice pages={props.pages} value={linkPage} onChange={(page) => setLink({ projectId: props.projectId, page })} />
@@ -654,6 +660,54 @@ function CrawlNote({ pages }: { pages: RagPage[] }) {
     <p className="text-xs text-soft">
       Addresses from the crawl of your site made <Time value={crawledAt} />.
     </p>
+  );
+}
+
+/**
+ * "Page of your site": every page the newest crawl of the site holds, grouped by section, with the crawl's date and the chosen page's
+ * address (Step 2c). The crawl's id goes with the page, so a page listed from a crawl since replaced is refused, to choose again.
+ */
+function SitePageChoice({ sitePages }: { sitePages: Outcome<SitePageList> | null }) {
+  const [value, setValue] = useState("");
+  if (!sitePages) return null;
+  if (!sitePages.ok) return <ErrorNote message={`Your site's pages could not be read: ${sitePages.error.message}`} />;
+  const { runId, crawledAt, pages } = sitePages.value;
+  if (pages.length === 0) return <p className="text-sm text-soft">The newest crawl of your site holds no page to start from.</p>;
+  const sections = [...new Set(pages.map((page) => page.section))];
+  const chosen = pages.find((page) => page.pageId === value) ?? null;
+  return (
+    <div className="space-y-1">
+      <label htmlFor="sitePageId" className={labelClass}>
+        Page of your site
+      </label>
+      <select id="sitePageId" name="sitePageId" required value={value} onChange={(e) => setValue(e.target.value)} className={fieldClass}>
+        <option value="" disabled>
+          Choose a page
+        </option>
+        {sections.map((section) => (
+          <optgroup key={section} label={section}>
+            {pages
+              .filter((page) => page.section === section)
+              .map((page) => (
+                <option key={page.pageId} value={page.pageId}>
+                  {page.title}
+                </option>
+              ))}
+          </optgroup>
+        ))}
+      </select>
+      <input type="hidden" name="siteRunId" value={runId} />
+      {chosen ? <p className="break-all text-xs text-soft">{chosen.url}</p> : null}
+      <p className="text-xs text-soft">
+        {pages.length} pages from the crawl of your site{crawledAt ? (
+          <>
+            {" "}
+            made <Time value={crawledAt} />
+          </>
+        ) : null}
+        .
+      </p>
+    </div>
   );
 }
 
@@ -884,7 +938,7 @@ function ProjectColumn({ view }: { view: RunView }) {
           <span className="text-soft">None: this run writes from {run.sourceType === "video" ? "a video" : "the text pasted into it"}.</span>
         </Entry>
       )}
-      <StartFrom starts={["brief", "page", "text", "video"]} current={startWords(run)} />
+      <StartFrom starts={["brief", "page", "site", "text", "video"]} current={startWords(run)} />
       {run.ragPageId !== null ? (
         <Entry label="Page to start from">
           <PageName pages={props.pages} pageId={run.ragPageId} />

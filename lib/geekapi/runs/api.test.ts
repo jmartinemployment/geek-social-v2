@@ -135,3 +135,15 @@ test("a failed address lookup is GeekAPI's refusal of the whole answer, with its
     return true;
   });
 });
+
+test("the pages of a project's site are read from its newest crawl, and an answer without the crawl is refused", async () => {
+  const listed = await runsApi(
+    answering({
+      runId: "crawl-1",
+      crawledAt: "2026-12-08T08:40:00Z",
+      pages: [{ pageId: "page-9", title: "Ad Spend Optimization", url: "https://geekatyourspot.com/use-cases/ad-spend-optimization", section: "use-cases" }],
+    }),
+  ).sitePages("project-1");
+  assert.deepEqual([listed.runId, listed.crawledAt, listed.pages[0]!.title], ["crawl-1", "2026-12-08T08:40:00Z", "Ad Spend Optimization"]);
+  await assert.rejects(runsApi(answering({ pages: [] })).sitePages("project-1"));
+});

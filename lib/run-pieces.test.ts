@@ -52,6 +52,8 @@ test("the sentences say what the run makes, from what, and that its graphics are
 test("how a run started is said in the words New run offers", () => {
   assert.equal(startWords({ sourceType: "rag_project", ragPageId: "page-1" }), "A page");
   assert.equal(startWords({ sourceType: "rag_project", ragPageId: null }), "The brief");
+  // A run from a page of the site keeps the page's title as its own (Step 2c).
+  assert.equal(startWords({ sourceType: "rag_project", ragPageId: null, sourceTitle: "Ad Spend Optimization" }), "A page of your site");
   assert.equal(startWords({ sourceType: "video", ragPageId: null }), "A video");
 });
 

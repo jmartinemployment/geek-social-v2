@@ -144,8 +144,9 @@ export const makesAds = (pieces: RunPieces): boolean => kindsOf(pieces).includes
 export const writesArticle = (run: Pick<AgentRun, "sourceType" | "ragPageId">): boolean => !(run.sourceType === "rag_project" && run.ragPageId !== null);
 
 /** How the run started, in the words New run offers. */
-export function startWords(run: Pick<AgentRun, "sourceType" | "ragPageId">): string {
-  if (run.sourceType === "rag_project") return run.ragPageId !== null ? "A page" : "The brief";
+export function startWords(run: Pick<AgentRun, "sourceType" | "ragPageId"> & Partial<Pick<AgentRun, "sourceTitle">>): string {
+  // A run from a page of the site (Step 2c) keeps the page's title as its own; a run from the brief has none.
+  if (run.sourceType === "rag_project") return run.ragPageId !== null ? "A page" : run.sourceTitle ? "A page of your site" : "The brief";
   if (run.sourceType === "text") return "Text";
   if (run.sourceType === "video") return "A video";
   return sourceTypeWords(run.sourceType);
