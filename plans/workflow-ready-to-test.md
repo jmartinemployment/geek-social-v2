@@ -308,6 +308,15 @@ Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed f
   7. Each kept problem and prize also said Jeff's way, for South Florida small businesses.
   Running it needs the index searched with the library's key, which is sealed on Railway; from here that means the RAG server
   (2.24.101.90) over SSH, only with Jeff's yes.
+- **The test, run 8 Dec on the indexed crawls** (Cometly `462c7066`, 2,495 pages, 92,371 passages; Jeff's site `ac26b01a`): 31
+  searches, 6 passages each, run on the RAG server; every quote checked by code against the passages. Found: 11 problems and 15
+  prizes. 9 problems pair with a prize; 2 dropped (one person across devices; phone and in-store sales: no Cometly passage says
+  Cometly does either). 3 prizes answer no problem (setup speed, AI assistants, enterprise service). 83% of the passages retrieved
+  were blog posts: the problems come from posts that rarely name Cometly, the prizes from Cometly's own marketing. No figure is
+  backed by measured data: "15-30% more" is a Cometly blog post's expectation for website conversions only (another post says
+  20-30%); "up to a third" has no Cometly passage, and Jeff's own blog credits 30% to Triple Whale; ClickFunnels 31%, Trainual 40%
+  and 9.3/10 have no period or baseline; two posts give $99 and $149 a month. Cometly calls itself "purpose-built for B2B SaaS".
+  Jeff's Cometly page applies 15-30% to phone calls and offline sales, which nothing in Cometly's crawl supports.
 - **Still open:** whether the problems and prizes found are kept as a list Jeff approves once and later batches draw from, or found
   fresh each batch; how posts rotate among the three kinds; what a News post links to.
 
