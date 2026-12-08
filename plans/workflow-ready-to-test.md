@@ -287,8 +287,10 @@ Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed f
   so whether its figures are backed elsewhere on its site is not known. The specialists read a partner's whole site, not one page,
   say it Jeff's way for his audience, and post no figure they cannot trace to its source.
 - **Tried by hand on Cometly, 8 Dec** (81 of cometly.com's 4,600+ pages: every product, solution, industry, customer-story and
-  comparison page; the rest, mostly blog posts, not opened. Jeff is crawling the whole site the same day, so the specialists will
-  search all of it): 23 problems and about 25 prizes found. 21 problems pair with a prize; 2 are dropped by the rule
+  comparison page; the rest, mostly blog posts, not opened. Jeff is crawling it the same day, but a crawl stops at 2,500 pages a
+  site (Geek-Crawler-v2 `MAX_PAGES_PER_SITE`), taking product and customer pages first, then other pages, then editorial ones
+  (blog addresses with how-to or what-is- in them, held to 20% of the crawl), so about 2,100 of Cometly's pages will not be in it.
+  A specialist's search returns 6 passages (`RagLibraryTools.PassagesPerSearch`), so it sees what it asks for, not the whole crawl): 23 problems and about 25 prizes found. 21 problems pair with a prize; 2 are dropped by the rule
   (Google Ads budget control, "isn't supported yet"; SSO, "on our roadmap"). No performance figure on those pages has its metric,
   period and baseline defined: the ClickFunnels and Trainual stories carry no figure at all, and "+40%" is worded two different ways.
   Jeff's Cometly tool page cites Cometly for "15-30% more conversions" and states "up to a third" of conversions hidden: neither
