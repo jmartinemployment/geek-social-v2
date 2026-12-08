@@ -280,6 +280,12 @@ Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed f
   Jeff's tool page for it, and find the tool's problems and prizes, each with its evidence or proof. A News specialist finds news
   (Geek-News-Aggregator's verified articles) tied to one of them. Each writes its own kind of post. Jeff, 8 Dec: "it took me forever
   to research and enter all this information."
+- **Every problem pairs with a prize, or it is dropped** (Jeff, 8 Dec: "every problem should have a solution or Prize otherwise it
+  should be dropped"). A problem the tool offers no prize for is not posted.
+- **Sources, as read on 8 Dec:** Jeff's tool page states the prizes better (with a cited figure); the partner's own site states the
+  problems more clearly but for its own audience (Cometly's speaks to SaaS and B2B marketers), and several of its figures have
+  nothing behind them on the page. The specialists read both, say it Jeff's way for his audience, and post no figure that cannot be
+  traced to its source.
 - **Still open:** whether the problems and prizes found are kept as a list Jeff approves once and later batches draw from, or found
   fresh each batch; how posts rotate among the three kinds; what a News post links to.
 
