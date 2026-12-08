@@ -4,10 +4,31 @@ import { refresh } from "next/cache";
 import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
+import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
 export type ReleaseResult = { ok: true; outcome: ReleaseOutcome } | { ok: false; error: string };
+
+/** An approval: the draft as GeekAPI answered it, approved, or GeekAPI's sentence that says why it was not approved. */
+export type ApproveResult = { ok: true; draft: AgentRunDraft } | { ok: false; error: string };
+
+/**
+ * Approves a daily draft waiting in the Planner calendar. Approving schedules and publishes nothing. GeekAPI refuses a draft being
+ * rewritten or stopped, in its own words, which are shown as they are. The planner is read again whatever GeekAPI answered, since a
+ * refusal means the draft has moved on and the calendar should show where it stands.
+ */
+export async function approveDraft(draftId: string): Promise<ApproveResult> {
+  let result: ApproveResult;
+  try {
+    result = { ok: true, draft: await actionApi.approveDraft(draftId) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
 
 /** Deletes a draft. GeekAPI refuses while a post from it is scheduled or being sent; its sent and failed posts stay. */
 export async function deleteDraft(draftId: string): Promise<ActionResult> {

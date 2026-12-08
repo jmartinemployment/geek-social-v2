@@ -120,7 +120,10 @@ export const postTypeWords = lookup(
   "post type",
 );
 
-/** The place a draft is written for. Meta ads and Google ads are drafts only: an ad is copied out, never posted. */
+/**
+ * The place a draft is written for. Meta ads and Google ads are drafts only: an ad is copied out, never posted. A Google Business
+ * Profile post is copied out too, until Google approves its API access.
+ */
 export const platformWords = lookup(
   {
     linkedin: "LinkedIn",
@@ -129,9 +132,37 @@ export const platformWords = lookup(
     instagram: "Instagram",
     meta_ads: "Meta ads",
     google_ads: "Google ads",
+    google_business: "Google Business Profile",
   },
   "platform",
 );
+
+/** A daily post's kind (GeekAPI's DailyPostKinds), one a day in turn. */
+export const postKindWords = lookup(
+  {
+    problem: "Problem",
+    prize: "Prize",
+    news: "News",
+  },
+  "kind",
+);
+
+/** Where a draft stands with the person who approves it (GeekAPI's DraftReviewStates). */
+export const reviewStateWords = lookup(
+  {
+    waiting: "Waiting for approval",
+    rewriting: "Being rewritten",
+    approved: "Approved",
+    stopped: "Stopped",
+  },
+  "review state",
+);
+
+/** A draft's review states, in the order a draft moves through them. */
+export const REVIEW_STATES = ["waiting", "rewriting", "approved", "stopped"] as const;
+
+/** A draft's review state; one from a GeekAPI before approvals has none and reads approved, as GeekAPI reads every earlier draft. */
+export const reviewStateOf = (draft: { reviewState?: string }): string => draft.reviewState ?? "approved";
 
 /** The short pieces a run is asked to make (GeekAPI's AgentRunPieceKinds), as the run screen's Content type names them. */
 export const kindWords = lookup(

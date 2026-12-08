@@ -86,17 +86,29 @@ export interface CarouselSlide {
 }
 
 
+/** Where a draft stands with the person who approves it (GeekAPI's DraftReviewStates). Stopped is set by the checks, never by a button. */
+export type DraftReviewState = "waiting" | "rewriting" | "approved" | "stopped";
+
+/** The three kinds of daily post, one a day in turn (GeekAPI's DailyPostKinds). */
+export type DailyPostKind = "problem" | "prize" | "news";
+
 /**
  * A piece a run wrote for one place, kept by Content Creator: a text post, a graphic (on an ad place, the ad, one draft per size), a
  * carousel, a Short, an article or a script. Scheduling copies it into a post (Publishing's), so an edit here never reaches a post
  * already scheduled.
+ *
+ * A daily draft (method `daily_post`) is written by the workspace's daily plan, not by a run: one graphic for each of Facebook,
+ * Instagram, LinkedIn and Google Business Profile, with the headline drawn on it in `title` and its caption in `bodyText`. It carries
+ * the day it is planned for and its kind, and waits for the person's approval in the Planner calendar.
  */
 export interface AgentRunDraft {
   id: string;
   workspaceId: string;
-  /** The run that wrote it; null once that run is deleted. */
+  /** The run that wrote it; null once that run is deleted, and always null on a daily draft, which no run writes. */
   runId: string | null;
+  /** `repurpose` (a run's) or `daily_post` (the daily plan's). */
   method: string;
+  /** The place it is written for. `google_business` (Google Business Profile) cannot be connected yet, so its drafts are copied out. */
   platform: string;
   postType: string;
   title: string | null;
@@ -111,6 +123,21 @@ export interface AgentRunDraft {
    * or the CTA an ad points to. Null when it has none. No edit changes it.
    */
   linkUrl: string | null;
+  /**
+   * Where it stands with the person who approves it (`DraftReviewState`; a state this app does not know is shown as it is). A daily
+   * draft is written waiting; every earlier draft reads approved. Absent from a GeekAPI before approvals, which this app reads as
+   * approved too.
+   */
+  reviewState?: string;
+  /** When it was approved; null until then, and absent from a GeekAPI before approvals. */
+  reviewedAt?: string | null;
+  /**
+   * The day a daily draft is planned for, as "YYYY-MM-DD": a date, not an instant, so it is placed by its own letters and never moved by
+   * a time zone. Null on every other draft, and absent from a GeekAPI before the daily posts.
+   */
+  plannedFor?: string | null;
+  /** A daily draft's kind (`DailyPostKind`); null on every other draft, and absent from a GeekAPI before the daily posts. */
+  postKind?: string | null;
 }
 
 /** PATCH api/geek-content-creator/drafts/{id}. */

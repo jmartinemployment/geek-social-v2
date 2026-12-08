@@ -1,13 +1,28 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
+import type { ApproveResult } from "@/app/(app)/planner/actions";
+import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import { NOT_SENT_REASON, POST_STATUSES, accountPlatformWords, platformWords, postStatusWords, postTypeWords } from "@/lib/words";
+import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import {
+  NOT_SENT_REASON,
+  POST_STATUSES,
+  REVIEW_STATES,
+  accountPlatformWords,
+  platformWords,
+  postKindWords,
+  postStatusWords,
+  postTypeWords,
+  reviewStateOf,
+  reviewStateWords,
+} from "@/lib/words";
 
 const subscribe = () => () => {};
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -61,6 +76,41 @@ export function visiblePosts(posts: Post[], accounts: AccountOption[], offAccoun
   });
 }
 
+/** The places a day's daily drafts are listed in, in GeekAPI's order (DailyPostPlaces); any other place comes after them. */
+const PLACE_ORDER = ["facebook", "instagram", "linkedin", "google_business"];
+const placeRank = (platform: string) => (PLACE_ORDER.includes(platform) ? PLACE_ORDER.indexOf(platform) : PLACE_ORDER.length);
+
+/** The drafts planned for a day: the daily drafts. Every other draft has no day and is not on the calendar. */
+export const plannedDrafts = (drafts: AgentRunDraft[]): AgentRunDraft[] => drafts.filter((draft) => Boolean(draft.plannedFor));
+
+/**
+ * The review states a planned draft may be filtered by: each one a planned draft is in, in the order a draft moves through them, and
+ * any state this app does not know, shown as it is.
+ */
+export function reviewOptions(drafts: AgentRunDraft[]): string[] {
+  const present = new Set(plannedDrafts(drafts).map(reviewStateOf));
+  const known = REVIEW_STATES.filter((state) => present.has(state));
+  const unknown = [...present].filter((state) => !(REVIEW_STATES as readonly string[]).includes(state));
+  return [...known, ...unknown];
+}
+
+/**
+ * The planned drafts the filters leave, by day: a review state off hides drafts in it. A daily draft is placed on the date it is planned
+ * for, as that date reads, never moved by a time zone: it names a day, not an instant. A draft goes through no account, so the account
+ * filter leaves it.
+ */
+export function draftsByDay(drafts: AgentRunDraft[], offReviews: Set<string>): Map<string, AgentRunDraft[]> {
+  const byDay = new Map<string, AgentRunDraft[]>();
+  const shown = plannedDrafts(drafts)
+    .filter((draft) => !offReviews.has(reviewStateOf(draft)))
+    .sort((a, b) => placeRank(a.platform) - placeRank(b.platform) || a.platform.localeCompare(b.platform) || a.id.localeCompare(b.id));
+  for (const draft of shown) {
+    const key = draft.plannedFor as string;
+    byDay.set(key, [...(byDay.get(key) ?? []), draft]);
+  }
+  return byDay;
+}
+
 function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
     <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -73,15 +123,22 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: ()
 /**
  * The Planner's month: every post on the day it goes out, filtered by account and status, with the post picked opening on the right
  * with why it is where it is: when and where it goes, or why it failed. A post's draft is scheduled, edited or deleted in the list.
+ * Each daily draft is on the day it is planned for, with its picture, place, kind and review state; clicking one opens it in a modal
+ * dialog where Jeff approves it. Approving schedules and publishes nothing.
  */
 export function PlannerCalendar({
   posts,
+  drafts,
   accounts,
   accountsProblem,
   runOfDraft,
   capped,
+  draftsCapped,
+  approve,
 }: {
   posts: Post[];
+  /** The drafts read; those planned for a day (the daily drafts) are on the calendar. */
+  drafts: AgentRunDraft[];
   /** The connected accounts, or null when they could not be read (`accountsProblem` says why). */
   accounts: SocialAccount[] | null;
   accountsProblem: string | null;
@@ -89,6 +146,10 @@ export function PlannerCalendar({
   runOfDraft: Record<string, string | null>;
   /** True when GeekAPI's page of posts was full, so older posts may be missing. */
   capped: boolean;
+  /** True when GeekAPI's page of drafts was full, so older daily drafts may be missing. */
+  draftsCapped: boolean;
+  /** Approves a daily draft (the planner's server action). */
+  approve: (draftId: string) => Promise<ApproveResult>;
 }) {
   const zone = useZone();
   const today = useSyncExternalStore(
@@ -100,10 +161,16 @@ export function PlannerCalendar({
   const month = shown ?? monthOf(today);
   const [offAccounts, setOffAccounts] = useState<Set<string>>(() => new Set());
   const [offStatuses, setOffStatuses] = useState<Set<string>>(() => new Set());
+  const [offReviews, setOffReviews] = useState<Set<string>>(() => new Set());
   const [pickedId, setPickedId] = useState<string | null>(null);
+  // The daily draft open in the dialog, as it was when opened, and the button that opened it.
+  const [opened, setOpened] = useState<{ draft: AgentRunDraft; opener: HTMLElement } | null>(null);
 
   const accountList = useMemo(() => accountOptions(posts, accounts), [posts, accounts]);
   const statuses = useMemo(() => statusOptions(posts), [posts]);
+  const reviews = useMemo(() => reviewOptions(drafts), [drafts]);
+  const draftsOn = draftsByDay(drafts, offReviews);
+  const openNow = opened ? (drafts.find((draft) => draft.id === opened.draft.id) ?? null) : null;
   const visible = visiblePosts(posts, accountList, offAccounts, offStatuses);
   const byDay = new Map<string, Post[]>();
   for (const post of [...visible].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))) {
@@ -145,6 +212,12 @@ export function PlannerCalendar({
                 {postStatusWords(status)}
               </Check>
             ))}
+            {reviews.length > 0 ? <p className="mt-1 text-xs font-semibold text-soft">Daily drafts</p> : null}
+            {reviews.map((state) => (
+              <Check key={`review-${state}`} checked={!offReviews.has(state)} onChange={() => toggle(offReviews, state, setOffReviews)}>
+                {reviewStateWords(state)}
+              </Check>
+            ))}
           </fieldset>
         </div>
       </section>
@@ -173,6 +246,11 @@ export function PlannerCalendar({
         {capped ? (
           <div className="px-4 pt-3">
             <Notice tone="warn">Only your newest 200 posts are read, so an older post is not on the calendar.</Notice>
+          </div>
+        ) : null}
+        {draftsCapped ? (
+          <div className="px-4 pt-3">
+            <Notice tone="warn">Only your newest 200 drafts are read, so an older daily draft is not on the calendar.</Notice>
           </div>
         ) : null}
         {zone === "UTC" ? <p className="px-4 pt-2 text-xs text-soft">Days and times in UTC.</p> : null}
@@ -216,6 +294,34 @@ export function PlannerCalendar({
                             </span>
                           </button>
                         ))}
+                        {(draftsOn.get(day.key) ?? []).map((draft) => (
+                          <button
+                            key={draft.id}
+                            type="button"
+                            aria-haspopup="dialog"
+                            onClick={(event) => setOpened({ draft, opener: event.currentTarget })}
+                            className="grid w-full gap-1 rounded-[3px] border border-line bg-white p-1.5 text-left hover:border-navy"
+                          >
+                            <span className="flex items-start gap-1.5">
+                              <Image
+                                src={graphicOf(draft)}
+                                alt=""
+                                width={36}
+                                height={36}
+                                unoptimized
+                                className="size-9 shrink-0 border border-line object-cover"
+                              />
+                              <span className="min-w-0">
+                                <span className="block break-words font-semibold">{platformWords(draft.platform)}</span>
+                                <span className="block">{postKindWords(draft.postKind)}</span>
+                              </span>
+                            </span>
+                            {/* A badge keeps to one line; in a day's narrow cell its words may wrap. */}
+                            <span className="block [&>span]:whitespace-normal">
+                              <Badge tone={REVIEW_TONE[reviewStateOf(draft)] ?? "neutral"}>{reviewStateWords(reviewStateOf(draft))}</Badge>
+                            </span>
+                          </button>
+                        ))}
                       </div>
                     </td>
                   ))}
@@ -238,6 +344,17 @@ export function PlannerCalendar({
           )}
         </div>
       </section>
+
+      {opened ? (
+        <DailyDraftDialog
+          key={opened.draft.id}
+          draft={openNow ?? opened.draft}
+          listed={openNow !== null}
+          approve={approve}
+          onClose={() => setOpened(null)}
+          returnFocusTo={opened.opener}
+        />
+      ) : null}
     </div>
   );
 }

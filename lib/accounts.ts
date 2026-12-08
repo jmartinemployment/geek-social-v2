@@ -80,7 +80,8 @@ export const isPublishable = (postType: string) => (PUBLISHABLE_POST_TYPES as re
 
 /**
  * Why a draft for this place is never scheduled, in GeekAPI's own words (PostPlatforms.CopiedOut), or null when it may be. A graphic on
- * Meta ads or Google ads is the ad: its words and its files are copied into the ad manager by hand, so no post is ever one.
+ * Meta ads or Google ads is the ad: its words and its files are copied into the ad manager by hand, so no post is ever one. A Google
+ * Business Profile account cannot be connected yet (Google must approve its API access first), so its daily posts are copied out too.
  */
 export function copiedOut(platform: string): string | null {
   switch (platform) {
@@ -88,6 +89,8 @@ export function copiedOut(platform: string): string | null {
       return "An ad for Meta is not posted: copy its words and its files into Meta Ads Manager.";
     case "google_ads":
       return "An ad for Google is not posted: copy its words and its files into Google Ads.";
+    case "google_business":
+      return "A Google Business Profile post is not posted from here yet: copy its words and its picture into Google Business Profile.";
     default:
       return null;
   }

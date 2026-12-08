@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { approveDraft } from "@/app/(app)/planner/actions";
 import { DraftCard, OrphanPost } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -19,8 +20,9 @@ export const metadata: Metadata = { title: "Planner" };
 const PAGE = 200;
 
 /**
- * The planner: the month calendar of every post (drawing 3-planner.png), or with ?view=list every draft a run wrote with the posts
- * scheduled from it, where a draft is scheduled, copied out or deleted.
+ * The planner: the month calendar of every post and every daily draft on its planned day, where a daily draft is approved in a modal
+ * (drawing 3-planner.png), or with ?view=list every draft with the posts scheduled from it, where a draft is scheduled, copied out or
+ * deleted.
  */
 export default function Planner({ searchParams }: PageProps<"/planner">) {
   return (
@@ -68,15 +70,18 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
         <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"]} />
         {!drafts.ok ? (
           <div className="px-4 pt-4 sm:px-6">
-            <ReadFailed what="Your drafts, which name each post's run," error={drafts.error} />
+            <ReadFailed what="Your drafts, which name each post's run and hold the daily drafts to approve," error={drafts.error} />
           </div>
         ) : null}
         <PlannerCalendar
           posts={posts.value}
+          drafts={drafts.ok ? drafts.value : []}
           accounts={accounts.ok ? accounts.value.accounts : null}
           accountsProblem={accounts.ok ? null : `Your accounts could not be read: ${accounts.error.message}`}
           runOfDraft={runOfDraft}
           capped={posts.value.length === PAGE}
+          draftsCapped={drafts.ok && drafts.value.length === PAGE}
+          approve={approveDraft}
         />
       </>
     );

@@ -1,9 +1,11 @@
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ApproveResult } from "@/app/(app)/planner/actions";
+import { PlannerCalendar, draftsByDay } from "@/components/planner/PlannerCalendar";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
+import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 
 /** Today is 4 December 2026, so the calendar opens on December. */
 beforeEach(() => mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-04T12:00:00Z") }));
@@ -73,10 +75,33 @@ const POSTS = [
   post("c", { bodyText: "I'm profitable but broke", status: "scheduled", scheduledFor: "2026-12-05T15:00:00Z" }),
 ];
 
-function shown(posts = POSTS, accounts: SocialAccount[] | null = ACCOUNTS) {
-  return render(
-    <PlannerCalendar posts={posts} accounts={accounts} accountsProblem={null} runOfDraft={{ "draft-b": "run-9" }} capped={false} />,
+/** An approval that is never expected: the tests that approve pass their own. */
+const NO_APPROVAL = async (): Promise<ApproveResult> => {
+  throw new Error("Nothing should be approved in this test.");
+};
+
+function calendar(posts: Post[], accounts: SocialAccount[] | null, drafts: AgentRunDraft[], approve: (draftId: string) => Promise<ApproveResult>) {
+  return (
+    <PlannerCalendar
+      posts={posts}
+      drafts={drafts}
+      accounts={accounts}
+      accountsProblem={null}
+      runOfDraft={{ "draft-b": "run-9" }}
+      capped={false}
+      draftsCapped={false}
+      approve={approve}
+    />
   );
+}
+
+function shown(
+  posts = POSTS,
+  accounts: SocialAccount[] | null = ACCOUNTS,
+  drafts: AgentRunDraft[] = [],
+  approve: (draftId: string) => Promise<ApproveResult> = NO_APPROVAL,
+) {
+  return render(calendar(posts, accounts, drafts, approve));
 }
 
 const month = () => screen.getByRole("region", { name: /\d{4}$/ });
@@ -154,4 +179,233 @@ test("Not sent is offered as a filter only where a post has it, and a demo accou
 
   fireEvent.click(screen.getByRole("checkbox", { name: "Not sent" }));
   assert.equal(onCalendar().length, 3);
+});
+
+// The daily drafts: one graphic for each place, planned for a day, waiting for Jeff's approval in a modal.
+const CAPTION =
+  "Most small businesses lose a lead after 5 pm.\n\n  <b>Not bold</b> & not a tag.\nSee https://geekatyourspot.com/use-cases/ad-spend-optimization for the full story.";
+
+const daily = (id: string, change: Partial<AgentRunDraft>): AgentRunDraft => ({
+  id,
+  workspaceId: "ws-1",
+  runId: null,
+  method: "daily_post",
+  platform: "facebook",
+  postType: "graphic",
+  title: "Leads go cold after five",
+  bodyText: CAPTION,
+  mediaId: `media-${id}`,
+  carouselSlides: null,
+  hashtags: null,
+  createdAt: "2026-12-08T06:00:00Z",
+  updatedAt: "2026-12-08T06:00:00Z",
+  linkUrl: null,
+  reviewState: "waiting",
+  reviewedAt: null,
+  plannedFor: "2026-12-09",
+  postKind: "problem",
+  ...change,
+});
+
+/** A run's draft from a GeekAPI before approvals and the daily posts: it has no day, so it is not on the calendar. */
+const RUN_DRAFT: AgentRunDraft = {
+  id: "run-draft",
+  workspaceId: "ws-1",
+  runId: "run-9",
+  method: "repurpose",
+  platform: "linkedin",
+  postType: "authority_post",
+  title: null,
+  bodyText: "A run's text post",
+  mediaId: null,
+  carouselSlides: null,
+  hashtags: null,
+  createdAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+  linkUrl: null,
+};
+
+const DAILY = [
+  daily("daily-gbp", { platform: "google_business" }),
+  daily("daily-fb", {}),
+  daily("daily-ig", { platform: "instagram", plannedFor: "2026-12-10", postKind: "prize", reviewState: "approved", reviewedAt: "2026-12-08T10:00:00Z" }),
+  RUN_DRAFT,
+];
+
+const draftButtons = () => within(month()).queryAllByRole("button").filter((button) => button.getAttribute("aria-haspopup") === "dialog");
+const dayCell = (day: string) => within(month()).getByText(day, { selector: "div" }).closest("td") as HTMLElement;
+const dialog = () => screen.getByRole("dialog");
+
+test("each daily draft is on the date it is planned for, never moved by the time zone, with its picture, place, kind and badge", () => {
+  // Honolulu is ten hours behind UTC: "2026-12-09" read as an instant would land on the 8th there.
+  const zone = process.env.TZ;
+  process.env.TZ = "Pacific/Honolulu";
+  try {
+    shown(POSTS, ACCOUNTS, DAILY);
+    assert.equal(draftButtons().length, 3);
+    assert.equal(within(dayCell("8")).queryAllByRole("button").length, 0);
+    const ninth = within(dayCell("9")).getAllByRole("button");
+    assert.deepEqual(
+      ninth.map((button) => button.textContent),
+      ["FacebookProblemWaiting for approval", "Google Business ProfileProblemWaiting for approval"],
+    );
+    assert.equal(ninth[0].querySelector("img")?.getAttribute("src"), "/api/drafts/daily-fb/graphic.jpg");
+    assert.equal(ninth[1].querySelector("img")?.getAttribute("src"), "/api/drafts/daily-gbp/graphic.jpg");
+    const tenth = within(dayCell("10"));
+    tenth.getByText("Instagram");
+    tenth.getByText("Prize");
+    tenth.getByText("Approved");
+    // A draft with no day is not on the calendar, and the posts stay as they are.
+    assert.equal(within(month()).queryByText("A run's text post"), null);
+    assert.equal(onCalendar().length, 3);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+  assert.deepEqual([...draftsByDay([daily("late", { plannedFor: "2026-12-31" }), RUN_DRAFT], new Set()).keys()], ["2026-12-31"]);
+});
+
+test("a review state is a status filter for the daily drafts, and the account filter leaves them", () => {
+  shown(POSTS, ACCOUNTS, DAILY);
+  assert.equal(screen.queryByRole("checkbox", { name: "Being rewritten" }), null);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Waiting for approval" }));
+  assert.deepEqual(
+    draftButtons().map((button) => button.textContent),
+    ["InstagramPrizeApproved"],
+  );
+  fireEvent.click(screen.getByRole("checkbox", { name: "Waiting for approval" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Approved" }));
+  assert.equal(draftButtons().length, 2);
+  fireEvent.click(screen.getByRole("checkbox", { name: "Approved" }));
+
+  fireEvent.click(screen.getByRole("checkbox", { name: "LinkedIn Page: Juniper Ledger" }));
+  assert.equal(draftButtons().length, 3);
+  assert.equal(onCalendar().length, 1);
+  cleanup();
+
+  // With no daily draft there is no review state to filter by.
+  shown(POSTS, ACCOUNTS, [RUN_DRAFT]);
+  assert.equal(screen.queryByRole("checkbox", { name: "Waiting for approval" }), null);
+  assert.equal(screen.queryByRole("checkbox", { name: "Approved" }), null);
+});
+
+test("a daily draft opens in a modal with its picture, headline, caption as plain text, date, place and kind, and Approve", () => {
+  shown(POSTS, ACCOUNTS, DAILY);
+  const opener = within(dayCell("9")).getByRole("button", { name: /^Facebook/ });
+  fireEvent.click(opener);
+
+  const open = dialog();
+  assert.equal(open.getAttribute("aria-modal"), "true");
+  screen.getByRole("dialog", { name: "Daily draft for Facebook" });
+  const inside = within(open);
+  const picture = inside.getByRole("img", { name: "The picture for Facebook: Leads go cold after five" });
+  assert.equal(picture.getAttribute("src"), "/api/drafts/daily-fb/graphic.jpg");
+  inside.getByText("Leads go cold after five");
+  inside.getByText("Wednesday 9 December 2026");
+  inside.getByText("Problem");
+  inside.getByText("Waiting for approval");
+
+  // The caption is its own text: whitespace kept, markup and a URL shown as they are, never as an element or a link.
+  const caption = inside.getByText((_, element) => element?.tagName === "P" && element.textContent === CAPTION);
+  assert.match(caption.className, /whitespace-pre-wrap/);
+  assert.equal(open.querySelector("b"), null);
+  assert.equal(inside.queryAllByRole("link").length, 0);
+
+  const approve = inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+  assert.equal(approve.disabled, false);
+  inside.getByText("Approving schedules and publishes nothing.");
+  // Approve and Close are the only things to do in it.
+  assert.deepEqual(
+    inside.getAllByRole("button").map((button) => button.textContent),
+    ["Close", "Approve"],
+  );
+  assert.equal(document.activeElement, inside.getByRole("button", { name: "Close" }));
+});
+
+test("a Google Business Profile draft says it is copied out, not posted from here", () => {
+  shown(POSTS, ACCOUNTS, DAILY);
+  fireEvent.click(within(dayCell("9")).getByRole("button", { name: /^Google Business Profile/ }));
+  within(dialog()).getByText(
+    "A Google Business Profile post is not posted from here yet: copy its words and its picture into Google Business Profile.",
+  );
+});
+
+test("Approve sends the draft's id, the modal shows it approved, and the calendar shows it approved once it is read again", async () => {
+  const asked: string[] = [];
+  const approve = async (draftId: string): Promise<ApproveResult> => {
+    asked.push(draftId);
+    return { ok: true, draft: daily("daily-fb", { reviewState: "approved", reviewedAt: "2026-12-08T11:00:00Z", updatedAt: "2026-12-08T11:00:00Z" }) };
+  };
+  const { rerender } = shown(POSTS, ACCOUNTS, DAILY, approve);
+  fireEvent.click(within(dayCell("9")).getByRole("button", { name: /^Facebook/ }));
+  await act(async () => {
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Approve" }));
+  });
+
+  assert.deepEqual(asked, ["daily-fb"]);
+  const inside = within(dialog());
+  inside.getByText("You approved it. Nothing was scheduled or published.");
+  inside.getByText("Approved");
+  const button = inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+  assert.equal(button.disabled, true);
+  assert.equal(document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent, "It is already approved.");
+
+  // The server action reads the planner again: the calendar's copy is approved now.
+  const read = DAILY.map((draft) => (draft.id === "daily-fb" ? { ...draft, reviewState: "approved", reviewedAt: "2026-12-08T11:00:00Z" } : draft));
+  rerender(calendar(POSTS, ACCOUNTS, read, approve));
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.equal(within(dayCell("9")).getByRole("button", { name: /^Facebook/ }).textContent, "FacebookProblemApproved");
+});
+
+test("a refused approval shows GeekAPI's sentence, and the draft stays waiting", async () => {
+  const refusal = "This draft is being rewritten, so it cannot be approved now.";
+  shown(POSTS, ACCOUNTS, DAILY, async () => ({ ok: false, error: refusal }));
+  fireEvent.click(within(dayCell("9")).getByRole("button", { name: /^Facebook/ }));
+  await act(async () => {
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Approve" }));
+  });
+  const inside = within(dialog());
+  assert.equal(inside.getByRole("alert").textContent, refusal);
+  inside.getByText("Waiting for approval");
+  assert.equal((inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled, false);
+});
+
+test("a draft that is not waiting offers Approve disabled, with the reason", () => {
+  for (const [state, reason] of [
+    ["rewriting", "It is being rewritten. It can be approved once the rewrite is done and it waits for approval again."],
+    ["stopped", "The checks stopped it, so it cannot be approved as it is."],
+    ["approved", "It is already approved."],
+  ] as const) {
+    shown(POSTS, ACCOUNTS, [daily("daily-fb", { reviewState: state })]);
+    fireEvent.click(within(dayCell("9")).getByRole("button", { name: /^Facebook/ }));
+    const button = within(dialog()).getByRole("button", { name: "Approve" }) as HTMLButtonElement;
+    assert.equal(button.disabled, true, state);
+    assert.equal(document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent, reason, state);
+    cleanup();
+  }
+});
+
+test("Escape and Close close the modal and give focus back to the draft, and Tab stays inside it", () => {
+  shown(POSTS, ACCOUNTS, DAILY);
+  const opener = within(dayCell("9")).getByRole("button", { name: /^Facebook/ });
+  opener.focus();
+  fireEvent.click(opener);
+  const close = within(dialog()).getByRole("button", { name: "Close" });
+  const approve = within(dialog()).getByRole("button", { name: "Approve" });
+
+  approve.focus();
+  fireEvent.keyDown(document, { key: "Tab" });
+  assert.equal(document.activeElement, close);
+  fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
+  assert.equal(document.activeElement, approve);
+
+  fireEvent.keyDown(document, { key: "Escape" });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.equal(document.activeElement, opener);
+
+  fireEvent.click(opener);
+  fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.equal(document.activeElement, opener);
 });

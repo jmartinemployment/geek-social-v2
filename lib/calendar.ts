@@ -81,6 +81,18 @@ export function clockIn(iso: string, zone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone: zone, hour: "numeric", minute: "2-digit" }).format(new Date(iso));
 }
 
+const longDayFormat = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+
+/**
+ * A day key as words, "Wednesday 9 December 2026". The key names a date, not an instant, so it is read at noon UTC and said in UTC:
+ * no time zone moves it to another day. A key that names no day throws: a daily draft without a day is a bug upstream.
+ */
+export function longDay(key: string): string {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(key) ? new Date(`${key}T12:00:00Z`) : new Date(Number.NaN);
+  if (Number.isNaN(date.getTime())) throw new Error(`"${key}" is not a day.`);
+  return longDayFormat.format(date).replace(",", "");
+}
+
 /** The day and time an instant goes out in `zone`, as "Wed 3 Dec, 11:00 AM". */
 export function dayAndClockIn(iso: string, zone: string): string {
   const date = new Date(iso);

@@ -1,6 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentWords, kindWords, pageTypeWords, placeWords, platformWords, postTypeWords, RELEASE_REFUSED, stepWords, runStatusWords, violatorWords } from "@/lib/words";
+import {
+  agentWords,
+  kindWords,
+  pageTypeWords,
+  placeWords,
+  platformWords,
+  postKindWords,
+  postTypeWords,
+  RELEASE_REFUSED,
+  reviewStateOf,
+  reviewStateWords,
+  stepWords,
+  runStatusWords,
+  violatorWords,
+} from "@/lib/words";
 
 test("a known code has its words", () => {
   assert.equal(runStatusWords("waiting_for_vps"), "Waiting for the media server");
@@ -37,4 +51,20 @@ test("page types are matched by their letters, as Content Creator matches them",
 
 test("a release GeekAPI does not make says why in the planner's words", () => {
   assert.equal(RELEASE_REFUSED.not_found, "This post could not be found. It may have been deleted.");
+});
+
+test("a daily draft's place, kind and review state have their words, and a draft without a review state reads approved", () => {
+  assert.equal(platformWords("google_business"), "Google Business Profile");
+  assert.equal(platformWords("facebook"), "Facebook");
+  assert.equal(postKindWords("problem"), "Problem");
+  assert.equal(postKindWords("prize"), "Prize");
+  assert.equal(postKindWords("news"), "News");
+  assert.equal(postKindWords(null), "No kind");
+  assert.equal(reviewStateWords("waiting"), "Waiting for approval");
+  assert.equal(reviewStateWords("approved"), "Approved");
+  assert.equal(reviewStateWords("rewriting"), "Being rewritten");
+  assert.equal(reviewStateWords("stopped"), "Stopped");
+  assert.equal(reviewStateWords("held"), "Unrecognised review state (held)");
+  assert.equal(reviewStateOf({}), "approved");
+  assert.equal(reviewStateOf({ reviewState: "waiting" }), "waiting");
 });

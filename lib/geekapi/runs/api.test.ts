@@ -147,3 +147,55 @@ test("the pages of a project's site are read from its newest crawl, and an answe
   assert.deepEqual([listed.runId, listed.crawledAt, listed.pages[0]!.title], ["crawl-1", "2026-12-08T08:40:00Z", "Ad Spend Optimization"]);
   await assert.rejects(runsApi(answering({ pages: [] })).sitePages("project-1"));
 });
+
+const DAILY_DRAFT = {
+  ...DRAFT,
+  id: "daily-1",
+  runId: null,
+  method: "daily_post",
+  platform: "google_business",
+  postType: "graphic",
+  title: "Leads go cold after five",
+  bodyText: "Most small businesses lose a lead after 5 pm.",
+  mediaId: "media-9",
+  linkUrl: null,
+  reviewState: "waiting",
+  reviewedAt: null,
+  plannedFor: "2026-12-09",
+  postKind: "problem",
+};
+
+test("a daily draft is read with its review state, day and kind, and a draft from a GeekAPI before them is read without", async () => {
+  const [daily, earlier] = await runsApi(answering([DAILY_DRAFT, { ...DRAFT, linkUrl: null }])).drafts();
+  assert.deepEqual([daily.reviewState, daily.reviewedAt, daily.plannedFor, daily.postKind, daily.runId], ["waiting", null, "2026-12-09", "problem", null]);
+  assert.deepEqual([earlier.reviewState, earlier.plannedFor, earlier.postKind], [undefined, undefined, undefined]);
+});
+
+test("a daily draft whose day is not a date is refused with the field named, never placed on a guessed day", async () => {
+  await assert.rejects(runsApi(answering([{ ...DAILY_DRAFT, plannedFor: "2026-12-09T00:00:00Z" }])).drafts(), refusedNaming("0.plannedFor"));
+});
+
+test("approving a draft is a POST with no body to its approve route, and answers the draft approved", async () => {
+  const sent: { path: string; init: RequestInit | undefined }[] = [];
+  const send = async (path: string, init?: RequestInit) => {
+    sent.push({ path, init });
+    return new Response(JSON.stringify({ ...DAILY_DRAFT, reviewState: "approved", reviewedAt: "2026-12-08T11:00:00Z" }), { status: 200 });
+  };
+  const approved = await runsApi(send).approveDraft("daily 1/x");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/api/geek-content-creator/drafts/daily%201%2Fx/approve");
+  assert.equal(sent[0].init?.method, "POST");
+  assert.equal(sent[0].init?.body, undefined);
+  assert.equal(sent[0].init?.headers, undefined);
+  assert.deepEqual([approved.reviewState, approved.reviewedAt], ["approved", "2026-12-08T11:00:00Z"]);
+});
+
+test("an approval GeekAPI refuses is its own sentence and code", async () => {
+  const sentence = "This draft is being rewritten, so it cannot be approved now.";
+  const refusing = async () => new Response(JSON.stringify({ error: sentence, code: "conflict" }), { status: 409 });
+  await assert.rejects(runsApi(refusing).approveDraft("daily-1"), (err: unknown) => {
+    assert.ok(err instanceof ApiError);
+    assert.deepEqual([err.status, err.code, err.message], [409, "conflict", sentence]);
+    return true;
+  });
+});

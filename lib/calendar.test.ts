@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clockIn, dayAndClockIn, dayKey, monthTitle, monthWeeks, shiftMonth } from "@/lib/calendar";
+import { clockIn, dayAndClockIn, dayKey, longDay, monthTitle, monthWeeks, shiftMonth } from "@/lib/calendar";
 
 test("December 2026 is drawn in five weeks, from Sunday 29 November to Saturday 2 January", () => {
   const weeks = monthWeeks({ year: 2026, month: 12 });
@@ -33,4 +33,11 @@ test("months move across a year's end both ways", () => {
 test("a post's time reads as the drawing writes it", () => {
   assert.equal(clockIn("2026-12-03T16:00:00Z", "America/New_York"), "11:00 AM");
   assert.equal(dayAndClockIn("2026-12-03T16:00:00Z", "America/New_York"), "Thu 3 Dec, 11:00 AM");
+});
+
+test("a planned day reads as its own date in words, and a key that names no day throws", () => {
+  assert.equal(longDay("2026-12-09"), "Wednesday 9 December 2026");
+  assert.equal(longDay("2027-01-01"), "Friday 1 January 2027");
+  assert.throws(() => longDay("2026-12-09T00:00:00Z"), /"2026-12-09T00:00:00Z" is not a day/);
+  assert.throws(() => longDay("2026-13-40"), /is not a day/);
 });

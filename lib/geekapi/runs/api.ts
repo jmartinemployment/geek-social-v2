@@ -54,7 +54,10 @@ export const agentRunSchema = z.object({
   completedAt: z.string().nullable(),
 }) satisfies z.ZodType<AgentRun>;
 
-/** A draft as GeekAPI answers it, its link with it: a GeekAPI that does not send `linkUrl` is refused, never read as "no link". */
+/**
+ * A draft as GeekAPI answers it, its link with it: a GeekAPI that does not send `linkUrl` is refused, never read as "no link". Its review
+ * state, its day and its kind may be absent, from a GeekAPI before approvals and the daily posts; a day that is sent must be a date.
+ */
 export const draftSchema = z.object({
   id: z.string().min(1),
   workspaceId: z.string().min(1),
@@ -70,6 +73,10 @@ export const draftSchema = z.object({
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   linkUrl: z.string().nullable(),
+  reviewState: z.string().min(1).optional(),
+  reviewedAt: z.string().min(1).nullish(),
+  plannedFor: z.iso.date().nullish(),
+  postKind: z.string().min(1).nullish(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /**
@@ -129,6 +136,12 @@ export function runsApi(send: Send) {
       readChecked(await send(`${base}/drafts/${id(draftId)}`, json(edit, "PATCH")), draftSchema, "the edited draft"),
     /** Refused (409) while a post from the draft is scheduled or being sent. */
     deleteDraft: async (draftId: string) => readAccepted(await send(`${base}/drafts/${id(draftId)}`, { method: "DELETE" })),
+    /**
+     * Approves a draft waiting for approval, and answers it approved. Approving schedules and publishes nothing. Refused (409, in GeekAPI's
+     * words) while the draft is being rewritten or once it is stopped, and not_found (404) for a draft that is not the person's.
+     */
+    approveDraft: async (draftId: string) =>
+      readChecked(await send(`${base}/drafts/${id(draftId)}/approve`, { method: "POST" }), draftSchema, "the approved draft"),
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (draftId: string) => {
       const response = await send(`${base}/drafts/${id(draftId)}/carousel.pdf`);

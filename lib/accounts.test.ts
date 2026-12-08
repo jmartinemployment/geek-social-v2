@@ -71,11 +71,15 @@ test("a published post's address comes from its network's id only where the id g
   assert.equal(publishedAddress("linkedin", null), null);
 });
 
-test("a graphic is published like a text post, and a draft for an ad place is refused in GeekAPI's own words", () => {
+test("a graphic is published like a text post, and a draft for an ad place or Google Business Profile is refused in GeekAPI's own words", () => {
   assert.equal(isPublishable("graphic"), true);
   assert.equal(isPublishable("short_script"), false);
   assert.equal(copiedOut("meta_ads"), "An ad for Meta is not posted: copy its words and its files into Meta Ads Manager.");
   assert.equal(copiedOut("google_ads"), "An ad for Google is not posted: copy its words and its files into Google Ads.");
+  assert.equal(
+    copiedOut("google_business"),
+    "A Google Business Profile post is not posted from here yet: copy its words and its picture into Google Business Profile.",
+  );
   assert.equal(copiedOut("facebook"), null);
   assert.equal(networkOf("meta_ads"), null);
 });
