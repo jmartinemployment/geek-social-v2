@@ -200,3 +200,15 @@ If it's taken up again once Jeff's real data is complete, take one snapshot thro
 - Read the signed-in pages with the Claude in Chrome extension.
 - Read `/api/runs/<id>/steps` and `/article` as JSON.
 - Replace the demo's data arrays, then republish to the same URL.
+
+## Connected accounts gone from the Accounts page (found 8 Dec 2026)
+- Accounts Jeff connected in November were stored in the first GeekSocial store: `geek_social.social_accounts` (migration 0043)
+  and `geek_social.business_connections` (0093), with YouTube in 0099.
+- On 2 Dec Geek-Social-v2 got a new store, `geek_repurposing.social_accounts` (0105), moved on 3 Dec to
+  `geek_publishing.social_accounts` (0113). No migration copied the old connections into it, and `geek_social` was never dropped.
+- Geek-Social-v2's Accounts page reads only the new table (`/api/publishing/accounts` → `SocialAccountRepository`), so the old
+  connections stopped showing. They were left behind, not deleted. GeekAPI's log from 6 Dec on shows only reads of the account
+  list: no connect and no disconnect.
+- Not yet checked: whether the old rows are still there (only through GeekAPI), and whether their tokens could be carried over
+  (they were encrypted for the old store, and LinkedIn's last 60 days). Reconnecting each account on the Accounts page puts it in
+  the new store.
