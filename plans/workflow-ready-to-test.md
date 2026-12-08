@@ -34,10 +34,11 @@ Each step below can be tested on its own. The last step is the real test with Je
 - **An Ad is a post, not paid** (Jeff, 7 Dec 2026: "I haven't and wont be paying for ads"). An Ad is an organic post on
   LinkedIn, Facebook and Instagram. Paid ads stay, under their own name: **Ads (Paid)** (Meta ads and Google ads, their ad
   words and sizes, their CTA and Copy). The paid-ad parts of the drawings were Claude's, not Jeff's samples.
-- **Geek-Social-v2 and Content Creator reuse the exact same GeekAPI methods** (Jeff, 8 Dec 2026): what Content Creator does, such
-  as finishing a project's brief, Geek-Social-v2 does in its own screens through those methods or shared code. It never opens or
-  links to the Content Creator application. Its last links to it ("Finish it in Content Creator", "Open it in Content Creator") were
-  removed on 8 Dec (`78269e6`); finishing an unfinished brief in Geek-Social-v2 itself is to be built, its scope being asked.
+- **Geek-Social-v2 and Content Creator are identical: two ways to do the same thing** (Jeff, 8 Dec 2026). The GeekAPI methods are
+  interchangeable between them: data missing in one is missing in the other, and whatever can be edited in one can be edited in the
+  other. So the brief is edited in Geek-Social-v2 too (drawing `9-project` already draws its fields as editable, "Saved with the
+  project, so it opens in Content Creator too"), through the same GeekAPI route Content Creator saves it with. Geek-Social-v2 never
+  opens or links to the Content Creator application; its last links to it were removed on 8 Dec (`78269e6`).
 - **Later, not in this build:**
   - The Prize/News/Problem rotation. The drawings mark its Goal, its news source and how much the agent makes ahead as
     "Not decided yet".

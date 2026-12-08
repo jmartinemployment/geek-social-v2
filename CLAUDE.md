@@ -29,10 +29,11 @@ These rules live in other repos. Read them before changing data or status code.
 
 - Postgres: nothing outside GeekRepository connects to Postgres directly. Every call goes through GeekAPI. See `/Users/jeffmartin/development/GeekBackend/AGENTS.md`, "Nothing reaches Postgres except GeekRepository".
 - Status: it is pushed over SignalR, never polled on a timer. See the same file, "Realtime progress (no polling)".
-- Content Creator: this app and Content Creator (`content-creator-v2`) reuse the exact same GeekAPI methods (the Content Creator and
-  Social Media routes, or shared code). Work Content Creator does, such as finishing a project's brief, is done here in this app's own
-  screens by calling those same GeekAPI methods. This app never opens or links to the Content Creator application, and a link out is
-  never a substitute for doing the work here (Jeff, 8 Dec 2026).
+- Content Creator: this app and Content Creator (`content-creator-v2`) are two ways to do the same thing over identical, interchangeable
+  GeekAPI methods (the Content Creator and Social Media routes, or shared code). Data missing in one is missing in the other; whatever
+  can be seen or edited in one can be seen or edited in the other, such as a project's brief. This app does that work in its own
+  screens through those methods. It never opens or links to the Content Creator application, and a link out is never a substitute
+  (Jeff, 8 Dec 2026: "Identical...two ways to do the same thing").
 
 ## Notes on existing docs
 
