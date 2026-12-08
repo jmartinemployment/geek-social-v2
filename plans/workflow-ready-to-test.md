@@ -295,6 +295,19 @@ Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed f
   period and baseline defined: the ClickFunnels and Trainual stories carry no figure at all, and "+40%" is worded two different ways.
   Jeff's Cometly tool page cites Cometly for "15-30% more conversions" and states "up to a third" of conversions hidden: neither
   is on any of the 81 pages; they may be in the blog posts not read.
+- **The test, once Cometly's crawl is indexed (Jeff, 8 Dec: "lets see what the specialist would return based on what we do want
+  it to do").** Draft of the Problem and Prize specialist's job, for Jeff to confirm before it runs:
+  1. Input: one tool (Cometly, a partner of the project), its indexed crawl, and Jeff's own tool page for it in his site's crawl.
+  2. Search both the way the batch's specialists do (6 passages a search), as many searches as it takes: what goes wrong without the
+     tool, what customers get, the customer stories, pricing, integrations.
+  3. Problems: each in a plain sentence, who has it, and a quote with its page, checked against the page.
+  4. Prizes: each with its proof, and a quote with its page, checked the same way.
+  5. Pair each problem with the prize or prizes that solve it. A problem with no prize is dropped, and listed as dropped with why.
+  6. Figures: each traced to a page in the crawl that says what was measured, over what period and against what; otherwise marked
+     "not backed in the crawl" and never used in a post.
+  7. Each kept problem and prize also said Jeff's way, for South Florida small businesses.
+  Running it needs the index searched with the library's key, which is sealed on Railway; from here that means the RAG server
+  (2.24.101.90) over SSH, only with Jeff's yes.
 - **Still open:** whether the problems and prizes found are kept as a list Jeff approves once and later batches draw from, or found
   fresh each batch; how posts rotate among the three kinds; what a News post links to.
 
