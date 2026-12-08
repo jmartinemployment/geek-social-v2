@@ -88,6 +88,15 @@ Geek-OAuth and get rid of this hard-coded bullshit". It is the same rule as `ope
 - **Jeff, once:** give **operator** to his account on the admin screen, then sign out and in, so the new token carries it.
 
 ### Step 2a. Fix the Media Library
+**Built 7 Dec, not pushed:** Phases A, B, D and E. **Left:** Phase C (deploying the media server), which needs Jeff first; then the
+window opened by hand on the real folder, after "push".
+- Phase A, Chrome's library: Geek-Social-v2 `aaa946c`, the shared saved list `58c6a90`.
+- Phase B, the media server answers Chrome: `c2a3f52`.
+- Phase D, logos: GeekBackend `962ef889`, `da69d15c`; Geek-Social-v2 `5276e7d`, `9502e0e`.
+- Phase E, each account's rules: GeekBackend `90ac012b` (rules), `41184ae6` (drafts keep what an Ad is made of), `c2cea2e3` (Ads drawn
+  for their account when scheduled); Geek-Social-v2 `f32c5ca` (Accounts page), `18be6fc` (each account's logo files and
+  `library.write`), `e134386` (the window's start and its "Can't reach" page).
+- The window was rebuilt with all of it and installed in `/Applications/Geek-Social-v2.app` (7 Dec).
 
 #### Context
 - **The Media Library worked only inside the Geek-Social-v2 window, and Jeff used the site in Google Chrome.** The window
@@ -113,8 +122,9 @@ Phases run in order. Each is committed on `main` with its tests passing; nothing
 
 #### How the window gets changes
 - It loads the live site (`WEBSITE`), so every screen in Steps 3 to 8 arrives with the Vercel deploy and a reload.
-- Its start page becomes `/` (now `/post`, `settings.ts:26`). The site's welcome route decides where a signed-in person lands:
-  `/post` now, `/projects` once Step 3 is built, the Dashboard once Step 8 is. Steps 3 to 8 never need a rebuild.
+- Its start page becomes the site's welcome route, `/welcome` (was `/post`), which decides where a signed-in person lands: the
+  dashboard now (`app/welcome/route.ts`), Projects once Step 3 is built. The site's `/` is the public front page with Sign in, so it is
+  not the start. Steps 3 to 8 never need a rebuild.
 - **The only rebuild in the whole plan** is when its bridge (`app-bridge.ts`, `electron/src/`) changes for the logos: Phase D's
   Logos folder and SVG endings and Phase E's `library.write` are built together, and the window is rebuilt and reinstalled once,
   when Phase E lands. Until then the Logos panel works in Chrome, and the window says to update it.
@@ -221,6 +231,12 @@ the same answers and words as `electron/src/main/library.ts`.
   log the location saved, an upload ticket, an upload and a save.
 
 ### Step 2b. A page's address comes from the newest crawl of the site
+**Built 7 Dec, not pushed:** the newest crawl (GeekBackend `dd9e40a8`, Geek-Social-v2 `a2cff9a`): a page is looked for in the newest
+finished crawl of the project's site, and the refusal says when that crawl was made and "write the pieces again". **Left:** the
+scheduled re-crawl. No screen offers it for your own site: Geek-Crawler's Schedules panel lists Partner, Competitors and Local only
+(`Geek-Crawler/src/app/crawl/types.ts:94`), and Content Creator has none. Recommended: add "Your own site" to that panel's list, and Jeff
+makes one weekly schedule with the same address the project's site crawl used. Waiting on Jeff's choice. The duplicated list is
+still open.
 Found 7 Dec: every project refused its pages ("The crawl of your site holds no one page that is …"). Each project is tied to the
 crawl of its site made when the project was made (`ProjectSiteRunId`); GeekAPI looks only there
 (`GccPublishedAddresses.OfAsync`, via `ContentPageAddress`), and that crawl holds about 300 to 350 pages while the site has 557
@@ -239,8 +255,8 @@ today, without the use-case pages (Ad Spend Optimization, published 20 Aug). Jef
 Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Addresses:** `/projects/<projectId>` opens on the project's latest batch; `?batch=<id>` opens another. `/post` goes with
   **no redirect**, as Jeff chose for `/runs` on 7 Dec, since the app's areas aren't indexed. The proxy matcher,
-  `lib/site-areas.ts`, the welcome route, the planner and Media Server links and the Electron start page move to
-  `/projects`.
+  `lib/site-areas.ts`, the welcome route, and the planner and Media Server links move to `/projects`. The window starts at
+  `/welcome`, so it follows with no rebuild.
 - **Project column:**
   - The project picker, with the site. It replaces Earlier posts.
   - **What this project has made**: its batches (runs where `ragProjectId` = the project), newest first, each with its
