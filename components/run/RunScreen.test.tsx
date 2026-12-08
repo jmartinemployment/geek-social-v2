@@ -178,7 +178,7 @@ test("an unfinished brief is said in GeekAPI's words, with the way to finish it,
   tick("Text post");
   tick("LinkedIn Page");
   assert.equal(screen.getAllByText(refusal).length, 2);
-  within(column("Brief")).getByRole("link", { name: "Finish it in Content Creator" });
+  assert.equal(within(column("Brief")).queryByRole("link", { name: /Content Creator/ }), null);
   assert.equal(writeOffered(), null);
 });
 

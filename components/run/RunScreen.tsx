@@ -27,7 +27,6 @@ import { Time, useTimeWords } from "@/components/Time";
 import { Badge, Column, ErrorNote, Notice, ReadFailed, Workspace, buttonClass, counted, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
 import type { Outcome } from "@/lib/api-error";
 import { bytesWords } from "@/lib/bytes";
-import { briefAddress } from "@/lib/content-creator";
 import { earlierRunWords, type EarlierRun } from "@/lib/earlier-runs";
 import { runName } from "@/lib/geekapi/runs/names";
 import { writtenPieces, type Read, type StoredBrief, type StoredGraphic, type WrittenPieces } from "@/lib/geekapi/runs/outputs";
@@ -582,11 +581,7 @@ function BriefPane({ projectId, brief }: { projectId: string | null; brief: Outc
   return (
     <>
       {view.readable && view.refusal ? (
-        <ErrorNote message={view.refusal}>
-          <a href={briefAddress(view.id)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold underline">
-            Finish it in Content Creator
-          </a>
-        </ErrorNote>
+        <ErrorNote message={view.refusal} />
       ) : null}
       <BriefFields view={view} />
     </>

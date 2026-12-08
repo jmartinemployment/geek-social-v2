@@ -1,11 +1,10 @@
 import { ErrorNote, Notice, ReadOnlyField } from "@/components/ui";
-import { briefAddress } from "@/lib/content-creator";
 import type { ProjectBriefView } from "@/lib/geekapi/runs/types";
 
 /**
  * A Content Creator project's brief and research as the run screens show them: read-only, each field by its label on Content Creator's
  * form, in the brief's own words as GeekAPI read them. The brief is edited in Content Creator alone; the Brief column has no button to
- * edit it there (Jeff, 7 Dec 2026). Only a brief that cannot be read, or is unfinished, links there. Holds no state, so the run screen renders it on the server and the New run form in the browser.
+ * edit it there (Jeff, 7 Dec 2026). Nothing here opens Content Creator (Jeff, 8 Dec 2026). Holds no state, so the run screen renders it on the server and the New run form in the browser.
  */
 
 /** The choice fields shown two to a row, as Content Creator's form lays them out; every other field takes the whole row. */
@@ -15,11 +14,7 @@ const PAIRED = new Set(["Primary intent", "Secondary intent", "Buying stage", "A
 export function BriefFields({ view }: { view: ProjectBriefView }) {
   if (!view.readable) {
     return (
-      <ErrorNote message={view.refusal ?? "This project's brief cannot be read."}>
-        <a href={briefAddress(view.id)} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold underline">
-          Open it in Content Creator
-        </a>
-      </ErrorNote>
+      <ErrorNote message={view.refusal ?? "This project's brief cannot be read."} />
     );
   }
 
