@@ -29,8 +29,15 @@ export async function GET() {
   try {
     await routeApi.createWorkspace(name);
   } catch (err) {
-    // 409 is GeekAPI saying this account's one workspace now exists: another tab's first visit made it a moment ago.
     if (!(err instanceof ApiError && err.status === 409)) return failed(err);
+    // 409 is either another tab's first visit having made this account's workspace a moment ago, or GeekAPI refusing a second,
+    // empty workspace because the operator's already belongs to another sign-in. Only a workspace that now exists goes on;
+    // otherwise GeekAPI's reason is shown, never a redirect that would come straight back here.
+    try {
+      await routeApi.workspace();
+    } catch {
+      return failed(err);
+    }
   }
   return to("/post");
 }
