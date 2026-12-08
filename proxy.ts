@@ -67,6 +67,8 @@ export const config = {
     "/uploads/:path*",
     "/library/:path*",
     "/accounts/:path*",
+    // Where the networks send the browser back after a connect's sign-in (the first GeekSocial app's registered addresses).
+    "/connect/:path*",
     "/api/live",
     "/api/runs/:path*",
     "/api/drafts/:path*",

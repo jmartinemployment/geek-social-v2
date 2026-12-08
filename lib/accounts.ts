@@ -59,6 +59,20 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
   },
 };
 
+/**
+ * The pages each network sends the browser back to after its sign-in, `/connect/{callback}/callback`, and the kinds of account that
+ * return to each (GeekAPI's PublishingPlatformSettings.CallbackOf). They are the redirect addresses the first GeekSocial app registered
+ * with each network's app, kept as they are, so GeekAPI sends the same ones. Facebook and Instagram share Meta's: GeekAPI tells them
+ * apart by the platform in the state it signed when the connection started.
+ */
+export const CONNECT_CALLBACKS = {
+  meta: ["facebook", "instagram"],
+  linkedin: ["linkedin_organization"],
+  "linkedin-profile": ["linkedin_member"],
+  youtube: ["youtube"],
+} as const satisfies Record<string, readonly AccountPlatform[]>;
+export type ConnectCallback = keyof typeof CONNECT_CALLBACKS;
+
 /** The kinds of post GeekAPI publishes (PostTypes.Publishable). An article and a video script are copied out instead. */
 export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "short_video", "graphic"] as const;
 

@@ -40,6 +40,13 @@ test("a page request with no session is sent to sign-in, remembering where it wa
   assert.equal(res.headers.get("location"), `${APP}/api/auth/login?returnTo=${encodeURIComponent("/planner?x=1")}`);
 });
 
+test("a network's return to a /connect callback with no session goes to sign-in and comes back with its code and state", async () => {
+  const { proxy } = await import("./proxy");
+  const res = await proxy(new NextRequest(`${APP}/connect/meta/callback?code=CODE1&state=STATE1`));
+  assert.equal(res.status, 307);
+  assert.equal(res.headers.get("location"), `${APP}/api/auth/login?returnTo=${encodeURIComponent("/connect/meta/callback?code=CODE1&state=STATE1")}`);
+});
+
 test("an API request with no session gets a 401 and its message, not a redirect", async () => {
   const { proxy } = await import("./proxy");
   const res = await proxy(new NextRequest(`${APP}/api/live`));

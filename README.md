@@ -14,7 +14,8 @@ The signed-in app for planning and publishing social content. A run produces dra
 
 - `app/(app)/`: signed-in pages (accounts, ctas, dashboard, library, planner, runs, uploads).
 - `app/api/`: sign-in routes (`auth/`), the live stream (`live/`), and draft and run files (`drafts/[id]/`, `runs/[id]/`).
-- `app/(app)/accounts/callback/[platform]`: where GeekAPI sends the browser back after a platform sign-in.
+- `app/(app)/connect/{meta,linkedin,linkedin-profile,youtube}/callback`: where each network sends the browser back after its sign-in. These are the redirect addresses the first GeekSocial app registered with each network's app, and GeekAPI sends them. Facebook and Instagram share Meta's; GeekAPI reads which one from the state it signed.
+- `app/(app)/accounts/callback/[platform]`: the address GeekAPI sent before, kept working.
 - `lib/geekapi/`: calls to GeekAPI, server-side only.
 - `lib/server/`: the SignalR connection to GeekAPI (`hub-bridge.ts`) and the connect results.
 - `lib/live-protocol.ts`: the messages the live stream forwards.

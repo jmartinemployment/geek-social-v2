@@ -114,6 +114,15 @@ export interface ConnectOutcome {
   notices: string[];
 }
 
+/**
+ * POST api/publishing/accounts/callbacks/{callback}/complete: the platform GeekAPI read from the state it signed, which the choice is
+ * made for, and what the sign-in came to.
+ */
+export interface CallbackOutcome {
+  platform: string;
+  outcome: ConnectOutcome;
+}
+
 /** GET api/publishing/accounts/choices/{id}: a held choice, its accounts' names and ids, and when it lapses. */
 export interface ConnectChoiceOffer {
   choiceId: string;

@@ -22,6 +22,14 @@ test("a release answers the outcome GeekAPI sent, sent by a POST to the post's r
   assert.deepEqual(asked, [{ path: "/api/publishing/posts/post-1/release", method: "POST" }]);
 });
 
+test("a sign-in that came back to a /connect callback is finished by a POST naming the callback, and answers GeekAPI's platform", async () => {
+  const outcome = { connected: [], choices: [], choiceId: null, choiceExpiresAt: null, notices: [] };
+  const { api, asked } = answering(200, { platform: "instagram", outcome });
+  assert.deepEqual(await api.completeAtCallback("meta", "CODE1", "STATE1"), { platform: "instagram", outcome });
+  assert.deepEqual(asked, [{ path: "/api/publishing/accounts/callbacks/meta/complete", method: "POST" }]);
+  await answering(200, { platform: "linkedin_member", outcome }).api.completeAtCallback("linkedin-profile", "CODE1", "STATE1");
+});
+
 test("a failed post or a demo account's not-sent post is an outcome too, with GeekAPI's reason", async () => {
   assert.deepEqual(
     await answering(200, { status: "failed", platformPostId: null, error: "Instagram was still processing it.", failureKind: "still_processing" }).api.release("post-1"),

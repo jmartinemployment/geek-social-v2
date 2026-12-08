@@ -4,6 +4,7 @@ import { readAnswer, readChecked, refusalFrom } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
 import type {
   AccountsView,
+  CallbackOutcome,
   ConnectChoiceOffer,
   ConnectOutcome,
   DisconnectOutcome,
@@ -124,6 +125,9 @@ export function publishingApi(send: Send) {
       readAnswer<{ authorizationUrl: string }>(await send(`${accounts}/${id(platform)}/connect/start`, { method: "POST" })),
     completeConnect: async (platform: string, code: string, state: string) =>
       readAnswer<ConnectOutcome>(await send(`${accounts}/${id(platform)}/connect/complete`, json({ code, state }))),
+    /** Finishes a sign-in at one of the `/connect/{callback}/callback` pages: GeekAPI reads the platform from the state it signed. */
+    completeAtCallback: async (callback: string, code: string, state: string) =>
+      readAnswer<CallbackOutcome>(await send(`${accounts}/callbacks/${id(callback)}/complete`, json({ code, state }))),
     connectChoice: async (choiceId: string) => readAnswer<ConnectChoiceOffer>(await send(`${accounts}/choices/${id(choiceId)}`)),
     chooseAccounts: async (platform: string, choiceId: string, platformAccountIds: string[]) =>
       readAnswer<ConnectOutcome>(await send(`${accounts}/${id(platform)}/connect/choose`, json({ choiceId, platformAccountIds }))),
