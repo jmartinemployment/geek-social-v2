@@ -34,6 +34,10 @@ Each step below can be tested on its own. The last step is the real test with Je
 - **An Ad is a post, not paid** (Jeff, 7 Dec 2026: "I haven't and wont be paying for ads"). An Ad is an organic post on
   LinkedIn, Facebook and Instagram. Paid ads stay, under their own name: **Ads (Paid)** (Meta ads and Google ads, their ad
   words and sizes, their CTA and Copy). The paid-ad parts of the drawings were Claude's, not Jeff's samples.
+- **Geek-Social-v2 and Content Creator reuse the exact same GeekAPI methods** (Jeff, 8 Dec 2026): what Content Creator does, such
+  as finishing a project's brief, Geek-Social-v2 does in its own screens through those methods or shared code. It never opens or
+  links to the Content Creator application. Its last links to it ("Finish it in Content Creator", "Open it in Content Creator") were
+  removed on 8 Dec (`78269e6`); finishing an unfinished brief in Geek-Social-v2 itself is to be built, its scope being asked.
 - **Later, not in this build:**
   - The Prize/News/Problem rotation. The drawings mark its Goal, its news source and how much the agent makes ahead as
     "Not decided yet".
@@ -281,7 +285,8 @@ Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Brief column:** `BriefPane` read-only, then `ChoicesForm`, filled in from the last batch.
 - **Pieces and What goes out:** the chosen batch, through today's `PiecesColumn`, `OpenPiece`, `OutColumn` and the
   batch's log.
-- **Footer:** CTA, Copy the ads, Open in Content Creator, Write the pieces, and **Plan the schedule** once step 6 is built.
+- **Footer:** CTA, Copy the ads, Write the pieces, and **Plan the schedule** once step 6 is built. No link to Content Creator: this
+  app does that work itself through the same GeekAPI methods (Decided, 8 Dec).
 - Only a project with no batch shows "Nothing written yet", in a short box.
 - **Reuse:** split `components/run/RunScreen.tsx` (1,575 lines) into `components/project/*`, keeping its parts. The reads
   are today's `renderApi` calls (`app/(app)/post/page.tsx`, `post/[id]/page.tsx`).
