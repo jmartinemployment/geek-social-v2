@@ -1,3 +1,96 @@
+# Fix notes: Meta's "URL Blocked" when connecting Facebook (8 Dec 2026)
+
+## What was wrong
+
+Connecting Facebook on the Accounts page stopped at Meta with "URL Blocked: This redirect failed because the redirect URI is not
+whitelisted". Jeff's Meta app (Facebook Login for Business) has Strict Mode on, and its only Valid OAuth Redirect URI is
+`https://geek-social.geekatyourspot.com/connect/meta/callback`, the address the first GeekSocial app used. GeekAPI sent
+`{GEEK_SOCIAL_V2_APP_URL}/accounts/callback/facebook` instead (`PublishingPlatformSettings.RedirectFor`). Strict Mode accepts only an
+exact match, so Meta refused it. LinkedIn and Google check the same way, so the other connects would have failed for the same reason.
+
+## The redirect addresses the first GeekSocial app used
+
+All of them are on `https://geek-social.geekatyourspot.com`, the first app's origin, which it took from its own sign-in callback.
+
+| Network and app | Kinds of account in Geek-Social-v2 | Redirect address |
+|---|---|---|
+| Meta app, Facebook Login for Business | `facebook` and `instagram` | `https://geek-social.geekatyourspot.com/connect/meta/callback` |
+| LinkedIn Pages app | `linkedin_organization` | `https://geek-social.geekatyourspot.com/connect/linkedin/callback` |
+| LinkedIn profile app | `linkedin_member` | `https://geek-social.geekatyourspot.com/connect/linkedin-profile/callback` |
+| Google OAuth client (YouTube) | `youtube` | `https://geek-social.geekatyourspot.com/connect/youtube/callback` |
+
+Where this comes from:
+
+- The first app's `src/lib/social/connect.ts` (`META_CALLBACK_PATH` and each network's `callbackPath`), its `src/lib/server/meta-redirect.ts`
+  and `connect-redirect.ts`, and its README section "Addresses to register".
+- GeekBackend's `docs/GEEK-SOCIAL-API.md`: the start and complete steps for each network name these exact addresses, and "In the Meta
+  app" lists the Meta one as the Valid OAuth Redirect URI.
+- The first app's git history. Only these four paths ever appear, and none was renamed: the Meta one since `6c4e79b`, LinkedIn Pages and
+  YouTube since `dd8a6d3`, and the LinkedIn profile since `aa82326` (1 Dec). The Instagram plan (`5ad2c05`) records from Jeff's
+  screenshot that Meta's Instagram configuration lists the same Meta address.
+- Google Business Profile: the first app never connected it, and no redirect address for it exists in that repo, its history or
+  GeekBackend's GeekSocial routes. Geek-Social-v2 does not connect it either.
+
+How the first app told Facebook and Instagram apart: it did not need to. It had one Meta connect, "Connect a Facebook Page". Its
+completion stored every Page the login granted and, for each Page with a linked Instagram professional account, a second account with
+platform `instagram` and the Page's token (`docs/GEEK-SOCIAL-API.md`, "Instagram comes with the Page login"). Its state carried no
+platform. Geek-Social-v2 has a separate Facebook connect and Instagram connect, so its callback must learn which one came back.
+
+## What changed
+
+### GeekBackend, `b3a920cb`
+
+- `PublishingPlatformSettings.CallbackOf` maps each kind of account to the callback in the table above, and `RedirectFor` builds
+  `{GEEK_SOCIAL_V2_APP_URL}/connect/{callback}/callback` from it. The sign-in address and the code's exchange both take the address from
+  there, so the exchange always sends the same `redirect_uri` as the sign-in did.
+- A new route, `POST api/publishing/accounts/callbacks/{callback}/complete`, finishes a sign-in at one of those callbacks. GeekAPI
+  reads the platform from the state it signed when the connection started (`ConnectStateSigner.PlatformOf`). The state already carried
+  the platform, signed with HMAC-SHA256 under `PUBLISHING_STATE_KEY`; the platform is now read back only after every check passes: the
+  signature is GeekAPI's, nothing was altered, it is within its 15 minutes, and it was started from the same workspace. The platform must
+  be one that returns to that callback, or nothing is exchanged. The existing completion then reads the same state again with every check.
+  The answer names the platform, so a later choice of Pages is made for Facebook or Instagram as it was started.
+- The routes under `api/publishing/accounts/{platform}/connect/...` are unchanged.
+- At start GeekAPI logs the callback addresses it sends, which are not secret: "Connected accounts return to these addresses, registered
+  with each platform's app by the first GeekSocial app: ...".
+
+### Geek-Social-v2, `c5219bf`
+
+- New routes at the registered addresses: `/connect/meta/callback`, `/connect/linkedin/callback`, `/connect/linkedin-profile/callback` and
+  `/connect/youtube/callback`. Each one finishes the connect as `/accounts/callback/{platform}` does, keeps the result for the Accounts page
+  and sends the browser there. Their shared code is `lib/server/connect-callback.ts`.
+- `/accounts/callback/{platform}` keeps working, on the same shared code.
+- `/connect` is a signed-in area like `/accounts`: `proxy.ts` renews the session there, and a return with no session goes to sign-in and
+  comes back with its code and state. Crawlers are kept out of it. No other `/connect` route existed in this app.
+- The Electron app needs no change. It decides what stays in its window by origin, and a network's sign-in opens in the computer's
+  browser as before.
+
+### Order of the pushes
+
+Geek-Social-v2 was pushed first, so the new pages existed before GeekAPI sent anyone to them. GeekBackend was pushed after it. A connect
+started in the minutes before GeekAPI's deploy carries the old address and fails; starting it again works.
+
+### Checks run
+
+- GeekBackend: `dotnet build` with 0 errors; `GeekBackend.Tests` 6,920 passed, 0 failed (15 of them new).
+- Geek-Social-v2: `npm run typecheck`, `npm run lint`, `npm test` (264 passed, 0 failed, 10 of them new) and `npm run build` with its
+  postbuild check, all passing. The build ran with the placeholder values from `test/set-env.ts` in a temporary `.env.production.local`,
+  deleted afterwards.
+- Not checked: a real connect against Meta, LinkedIn or Google, which only a signed-in person can do. Railway's value of
+  `GEEK_SOCIAL_V2_APP_URL` was not read.
+
+## Jeff's steps for this fix
+
+1. **Register nothing new.** Do not add any redirect address to Meta, LinkedIn or Google. Geek-Social-v2 now uses the addresses the first
+   GeekSocial app registered. If any `/accounts/callback/...` address was added after the earlier note below, nothing uses it any more; it
+   can stay or be removed.
+2. **Read GeekAPI's log after its deploy.** Find "Connected accounts return to these addresses". Every address in it should begin with
+   `https://geek-social.geekatyourspot.com/connect/`. If it begins with anything else, `GEEK_SOCIAL_V2_APP_URL` on GeekAPI is not exactly
+   `https://geek-social.geekatyourspot.com`, and the networks will refuse the address until it is.
+3. **Connect Facebook again** on the Accounts page, then Instagram, the LinkedIn Page, the LinkedIn profile and YouTube.
+
+Only the Meta registration was confirmed by Jeff. The LinkedIn and Google addresses are the ones the first app's README and GeekAPI's docs
+say were registered; their consoles were not looked at. If LinkedIn or Google refuses the address, that registration is the one to check.
+
 # Fix notes: connected accounts gone from the Accounts page, and LinkedIn profile "not configured" (8 Dec 2026)
 
 ## What was wrong
@@ -106,15 +199,9 @@ another service, cannot be told from the code. Railway's own history for GeekAPI
      it says "still set ... with the same value", delete the old one. If it says "with a different value", keep it until every account
      is reconnected, then delete it.
    - Optional: look in Railway's history for GeekAPI's variables to see whether the LinkedIn profile pair was ever set there.
-3. **Redirect addresses.** Each network sends the person back to `{GEEK_SOCIAL_V2_APP_URL}/accounts/callback/{platform}`. With the
-   site at https://geek-social.geekatyourspot.com, register:
-   - LinkedIn profile app, Auth tab, Authorized redirect URLs: `https://geek-social.geekatyourspot.com/accounts/callback/linkedin_member`
-   - LinkedIn Pages app: `https://geek-social.geekatyourspot.com/accounts/callback/linkedin_organization`
-   - Google Cloud OAuth client (YouTube): `https://geek-social.geekatyourspot.com/accounts/callback/youtube`
-   - Meta app, Facebook Login for Business, Valid OAuth Redirect URIs:
-     `https://geek-social.geekatyourspot.com/accounts/callback/facebook` and `https://geek-social.geekatyourspot.com/accounts/callback/instagram`
-
-   The first GeekSocial app returned to other addresses, so these may not be registered yet.
+3. **Redirect addresses: register nothing.** This step used to say to register `/accounts/callback/...` addresses with each network.
+   That was wrong and is withdrawn. Geek-Social-v2 now returns to the addresses the first GeekSocial app registered, which are listed in
+   "Meta's URL Blocked when connecting Facebook" at the top of this file.
 4. **Reconnect on the Accounts page,** signed in with the GeekOAuth account that holds the operator role: the Facebook Page, the
    Instagram account, the LinkedIn Page, the LinkedIn profile (after step 2) and the YouTube channel. The old tokens are not carried
    over: they are sealed under GeekSocial's key in another format, and LinkedIn's last only 60 days, so reconnecting is the way.
