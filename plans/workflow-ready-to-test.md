@@ -286,12 +286,13 @@ Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed f
   problems more clearly but for its own audience (Cometly's speaks to SaaS and B2B marketers). Only Cometly's home page was read,
   so whether its figures are backed elsewhere on its site is not known. The specialists read a partner's whole site, not one page,
   say it Jeff's way for his audience, and post no figure they cannot trace to its source.
-- **Tried by hand on Cometly, 8 Dec** (81 pages of cometly.com: every product, solution, industry, customer-story and comparison
-  page; blog posts not opened): 23 problems and about 25 prizes found. 21 problems pair with a prize; 2 are dropped by the rule
+- **Tried by hand on Cometly, 8 Dec** (81 of cometly.com's 4,600+ pages: every product, solution, industry, customer-story and
+  comparison page; the rest, mostly blog posts, not opened. Jeff is crawling the whole site the same day, so the specialists will
+  search all of it): 23 problems and about 25 prizes found. 21 problems pair with a prize; 2 are dropped by the rule
   (Google Ads budget control, "isn't supported yet"; SSO, "on our roadmap"). No performance figure on those pages has its metric,
   period and baseline defined: the ClickFunnels and Trainual stories carry no figure at all, and "+40%" is worded two different ways.
   Jeff's Cometly tool page cites Cometly for "15-30% more conversions" and states "up to a third" of conversions hidden: neither
-  is on any of the 81 pages.
+  is on any of the 81 pages; they may be in the blog posts not read.
 - **Still open:** whether the problems and prizes found are kept as a list Jeff approves once and later batches draw from, or found
   fresh each batch; how posts rotate among the three kinds; what a News post links to.
 
