@@ -102,7 +102,10 @@ geek-media.geekatyourspot.com {
 }
 ```
 
-and reload Caddy. Then at Namecheap: an A record, `media` → `2.24.101.90`.
+and reload Caddy gracefully, never by restarting its container: the Caddyfile is a single-file bind mount, so edit it in place (the
+same file, not a new one moved over it), then `docker exec rag-caddy-caddy-1 caddy validate --config /etc/caddy/Caddyfile` and
+`docker exec rag-caddy-caddy-1 caddy reload --config /etc/caddy/Caddyfile`. Then at Namecheap: an A record, `geek-media` →
+`2.24.101.90`. Caddy gets the certificate by itself once the name points at the VPS.
 
 ## 5. Check
 
@@ -111,3 +114,20 @@ curl -s https://geek-media.geekatyourspot.com/health                    # {"ok":
 ```
 
 Then on Geek-Social-v2, `/uploads` lists the workspace's files (none yet) instead of "not set up".
+
+## As deployed (8 Dec 2026)
+
+Jeff chose the VPS over Railway for the media server. What was done, and what is left:
+
+| Part | State |
+|---|---|
+| Step 0, Mongo | Skipped. It needs its own approval. Mongo listens on 10.8.0.1 and 172.16.0.1 only, as found |
+| Step 1, keys | Made on the Mac on 8 Dec and set by stdin, never shown: GeekAPI holds the private key, key A and key B; the VPS `.env` holds the public key, key A and key B, copied from the Railway service below and checked by hash |
+| Step 2, GeekAPI | `GEEK_SOCIAL_MEDIA_URL` is `https://geek-media.geekatyourspot.com`; `geek-social-media` is in `GEEK_API_CALLERS`. Until the A record exists GeekAPI logs `media_unavailable` at its start and the media routes answer that the server cannot be reached; nothing else is affected |
+| Step 3, VPS | `/srv/geek-social-media` (1000:1000, 700) and the clone at `/opt/geek-social-v2` made; `.env` mode 600. The work-mode folder, `/etc/tmpfiles.d/vps-workmode.conf` and group 10001 were already there (6 Dec). `docker compose up -d --build` started `geek-social-media-1` (image `geek-social-media:local`, port 8090 on the Docker networks only, on `geek-crawler-rag_default` as `geek-social-media`) and `geek-social-docker-socket-proxy-1`; `geek-social-words` is built and created, not started |
+| Step 3, RAG side | Not done: the three changes to `/docker/geek-crawler-rag/docker-compose.yml` and the Geek-Crawler-Rag deploy. Until then the media server holds the work-mode lock alone |
+| Step 4, Caddy | The `geek-media.geekatyourspot.com` block is in the live `/docker/rag-caddy/Caddyfile` (backup `Caddyfile.bak-20261208`), validated and reloaded. Over http the name answers 308 to https; https waits for the certificate, which waits for DNS |
+| Step 4, git | `Geek-Crawler-Rag/deploy/Caddyfile` differs from the live file: git has a comment line the live file lacks, and lacks the `geek-media` block. Not pushed, because every push to Geek-Crawler-Rag's `main` builds and deploys a new image, which restarts the RAG api |
+| DNS | Wanted: A, `geek-media`, `2.24.101.90`. No CNAME or TXT record for Railway is needed |
+| Railway | The `geek-social-media` service made on 8 Dec is off: its deployment removed, its GitHub source disconnected and its custom domain deleted. The service and its volume are kept |
+| Old words container | `geek-social-vps-words-1` (`/docker/geek-social-vps`, OpenCut-AI, port 8421) still runs; retire it after `words` has transcribed one real video (plans/open-work.md) |
