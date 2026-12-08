@@ -269,6 +269,21 @@ test("a page with no address cannot be picked to link to or to start from, and s
   assert.ok(writeOffered());
 });
 
+test("the page pickers say which crawl of the site the addresses come from, and say nothing when GeekAPI gives no date", () => {
+  const crawledAt = "2026-12-08T14:30:00Z";
+  shown({ ...NEW, pages: { ok: true, value: PAGES.map((page) => ({ ...page, crawledAt })) } });
+  const project = within(column("Project"));
+  const note = project.getByText(/^Addresses from the crawl of your site made/);
+  assert.equal(note.querySelector("time")?.getAttribute("datetime"), crawledAt);
+
+  fireEvent.click(project.getByRole("button", { name: "A page" }));
+  project.getByText(/^Addresses from the crawl of your site made/);
+  cleanup();
+
+  shown(NEW);
+  assert.equal(within(column("Project")).queryByText(/^Addresses from the crawl/), null);
+});
+
 test("a project none of whose pages has an address cannot start a run from a page, and says so before Write the pieces", () => {
   shown({ ...NEW, pages: { ok: true, value: [UNCRAWLED] } });
   fireEvent.click(within(column("Project")).getByRole("button", { name: "A page" }));

@@ -174,6 +174,11 @@ export interface RagPage {
   writtenAt: string;
   address: string | null;
   noAddress: string | null;
+  /**
+   * When the crawl of the site its address was looked for in was made: the newest finished crawl, whatever started it
+   * (plans/workflow-ready-to-test.md Step 2b). Null when it could not be read; absent from a GeekAPI before 8 Dec 2026.
+   */
+  crawledAt?: string | null;
 }
 
 export interface ChosenCta {

@@ -643,6 +643,20 @@ function NoAddresses({ pages }: { pages: RagPage[] }) {
   );
 }
 
+/**
+ * Which crawl of the site the pages' addresses were read from: the newest finished crawl of it, whatever started it (Step 2b of
+ * plans/workflow-ready-to-test.md; Jeff, 8 Dec 2026: "incorporate crawl data of my site into the Posts page").
+ */
+function CrawlNote({ pages }: { pages: RagPage[] }) {
+  const crawledAt = pages.find((page) => page.crawledAt)?.crawledAt;
+  if (!crawledAt) return null;
+  return (
+    <p className="text-xs text-soft">
+      Addresses from the crawl of your site made <Time value={crawledAt} />.
+    </p>
+  );
+}
+
 /** "Page to start from": one of the project's published pages, with its address once chosen. A page with no address cannot be chosen. */
 function PageChoice({ pages }: { pages: Outcome<RagPage[]> | null }) {
   const [value, setValue] = useState("");
@@ -668,6 +682,7 @@ function PageChoice({ pages }: { pages: Outcome<RagPage[]> | null }) {
       ) : (
         <p className="text-xs text-soft">Short pieces link to this page, at the address the crawl of your site holds for it.</p>
       )}
+      <CrawlNote pages={pages.value} />
       <NoAddresses pages={pages.value} />
     </div>
   );
@@ -707,6 +722,7 @@ function LinkChoice({ pages, value, onChange }: { pages: Outcome<RagPage[]> | nu
       ) : (
         <p className="text-xs text-soft">Each text post and ad carries the chosen page&apos;s address; a paid ad points to its CTA.</p>
       )}
+      <CrawlNote pages={pages.value} />
       <NoAddresses pages={pages.value} />
     </div>
   );

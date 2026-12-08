@@ -83,6 +83,7 @@ export const ragPageSchema = z
     writtenAt: z.string().min(1),
     address: z.string().min(1).nullable(),
     noAddress: z.string().min(1).nullable(),
+    crawledAt: z.string().min(1).nullish(),
   })
   .refine((page) => (page.address === null) !== (page.noAddress === null), {
     message: "a page has either its address or the reason it has none",
