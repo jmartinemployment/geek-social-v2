@@ -208,6 +208,8 @@ function WordsShown({ words, graphicAddress }: { words: Words; graphicAddress: s
   const hashtags = words.postType === "authority_post" ? readStored(hashtagsSchema, words.hashtags, "Its hashtags") : null;
   const slides = words.postType === "carousel_pdf" ? readStored(slidesSchema, words.carouselSlides, "Its slides") : null;
   const ad = copiedOut(words.platform) !== null;
+  // A paid ad's place (Meta ads, Google ads) against a place copied out only because it cannot be connected yet (Google Business Profile).
+  const paidAd = words.platform === "meta_ads" || words.platform === "google_ads";
   const long = !ad && words.bodyText.length > EXCERPT;
 
   return (
@@ -215,13 +217,13 @@ function WordsShown({ words, graphicAddress }: { words: Words; graphicAddress: s
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-brand-maastricht-blue">{postTypeWords(words.postType)}</h3>
         <Badge tone="neutral">{platformWords(words.platform)}</Badge>
-        {ad ? <span className="text-xs font-semibold text-soft">The ad, copied out</span> : null}
+        {ad ? <span className="text-xs font-semibold text-soft">{paidAd ? "The ad, copied out" : "Copied out, not posted from here"}</span> : null}
       </header>
       {words.title ? <p className="text-sm font-semibold">{words.title}</p> : null}
       {graphicAddress ? (
         <Image
           src={graphicAddress}
-          alt={`${ad ? "The paid ad's file" : "The ad"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
+          alt={`${paidAd ? "The paid ad's file" : "The ad"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
           width={1080}
           height={1080}
           unoptimized
