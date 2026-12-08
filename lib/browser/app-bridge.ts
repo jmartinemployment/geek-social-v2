@@ -60,6 +60,11 @@ const saveAnswer = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("failed"), why }),
 ]);
 const libraryChange = z.discriminatedUnion("kind", [z.object({ kind: z.literal("files") }), z.object({ kind: z.literal("drive") })]);
+const folderAnswer = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("chosen"), folder: z.string().min(1).max(1024) }),
+  z.object({ kind: z.literal("cancelled") }),
+  z.object({ kind: z.literal("refused"), why }),
+]);
 
 export type ChosenFile = z.output<typeof chosenFile>;
 export type ChooseAnswer = z.output<typeof chooseAnswer>;
@@ -82,8 +87,11 @@ export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
 /** Where a file GeekAPI lists as unsaved is put. */
 export type SaveFolder = "video" | "video/shorts" | "Images" | "Documents";
 
-/** Where the page writes a file it made itself: each account's logo files (plans/workflow-ready-to-test.md Step 2a, Phase E). */
-export type WriteFolder = "Logos";
+/**
+ * A folder inside the library the person chose (the logos folder, Jeff, 8 Dec 2026): its path below the location, "/"-separated, such
+ * as "Images/Logos". The app answers only a folder inside the library.
+ */
+export type FolderAnswer = { kind: "chosen"; folder: string } | { kind: "cancelled" } | { kind: "refused"; why: string };
 /** The types a file the page made may be. */
 export const WRITTEN_TYPES = ["image/png", "image/jpeg"] as const;
 /** The most bytes one file the page made may be. */
@@ -94,7 +102,8 @@ export const MAX_WRITTEN_BYTES = 20 * 1024 * 1024;
  * answer is a save's: "saved" with the name it was written under.
  */
 export interface WriteRequest {
-  readonly folder: WriteFolder;
+  /** The logos folder the person chose, such as "Images/Logos" (library-rules.ts folderProblem). */
+  readonly folder: string;
   readonly name: string;
   readonly contentType: (typeof WRITTEN_TYPES)[number];
   readonly bytes: Uint8Array;
@@ -123,6 +132,8 @@ interface ExposedApp {
     save: (location: LibraryLocation, request: SaveRequest) => Promise<unknown>;
     /** A window built before 7 Dec 2026 has none. */
     write?: (location: LibraryLocation, request: WriteRequest) => Promise<unknown>;
+    /** A window built before 8 Dec 2026 has none. */
+    chooseFolder?: (location: LibraryLocation) => Promise<unknown>;
     onChange: (location: LibraryLocation, listener: (change: unknown) => void) => () => void;
   };
 }
@@ -136,6 +147,11 @@ export interface MediaLibrary {
   save: (location: LibraryLocation, request: SaveRequest) => Promise<SaveAnswer>;
   /** Writes a file the page made (an account's logo file). Absent in a window built before it: the page says to update the app. */
   write?: (location: LibraryLocation, request: WriteRequest) => Promise<SaveAnswer>;
+  /**
+   * The system's folder picker, opened inside the library, for the person to choose a folder in it (the logos folder). Absent in a
+   * window built before it: the page says to install the new one.
+   */
+  chooseFolder?: (location: LibraryLocation) => Promise<FolderAnswer>;
   /** Hears files added or removed under the location, and its drive coming or going. The function it returns stops the listening. */
   onChange: (location: LibraryLocation, listener: (change: LibraryChange) => void) => () => void;
   /**
@@ -206,6 +222,9 @@ export function findApp(scope: { geekSocialApp?: unknown } | undefined): GeekSoc
       save: async (location, request) => read(saveAnswer, await library.save(location, request), "the save"),
       ...(typeof library.write === "function"
         ? { write: async (location: LibraryLocation, request: WriteRequest) => read(saveAnswer, await library.write!(location, request), "the written file") }
+        : {}),
+      ...(typeof library.chooseFolder === "function"
+        ? { chooseFolder: async (location: LibraryLocation) => read(folderAnswer, await library.chooseFolder!(location), "the folder choice") }
         : {}),
       onChange: (location, listener) =>
         library.onChange(location, (value) => {

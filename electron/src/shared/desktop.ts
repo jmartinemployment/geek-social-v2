@@ -16,6 +16,7 @@ export const CHANNEL = {
   libraryChoose: "library:choose",
   librarySave: "library:save",
   libraryWrite: "library:write",
+  libraryChooseFolder: "library:choose-folder",
   libraryWatch: "library:watch",
   libraryUnwatch: "library:unwatch",
   libraryChange: "library:change",
@@ -103,9 +104,12 @@ export interface SaveRequest {
 }
 export type SaveAnswer = { kind: "saved"; libraryName: string } | { kind: "missing"; why: string } | { kind: "failed"; why: string };
 
-/** Where the website writes a file it made itself: each account's logo files (plans/workflow-ready-to-test.md Step 2a, Phase E). */
-export const WRITE_FOLDERS = ["Logos"] as const;
-export type WriteFolder = (typeof WRITE_FOLDERS)[number];
+/**
+ * A folder inside the library the person chose (the logos folder; Jeff, 8 Dec 2026: "Change how the logo folder is chosen"): its path
+ * below the location, "/"-separated, such as "Images/Logos". Only a folder inside the library, in one of the folders the app reads,
+ * is answered as chosen.
+ */
+export type FolderAnswer = { kind: "chosen"; folder: string } | { kind: "cancelled" } | { kind: "refused"; why: string };
 /** The types a file the website made may be. */
 export const WRITTEN_TYPES = ["image/png", "image/jpeg"] as const;
 /** The most bytes one file the website made may be. */
@@ -116,7 +120,8 @@ export const MAX_WRITTEN_BYTES = 20 * 1024 * 1024;
  * answer is a save's: "saved" with the name it was written under.
  */
 export interface WriteRequest {
-  readonly folder: WriteFolder;
+  /** The logos folder the person chose, such as "Images/Logos". */
+  readonly folder: string;
   readonly name: string;
   readonly contentType: (typeof WRITTEN_TYPES)[number];
   readonly bytes: Uint8Array;
@@ -148,6 +153,8 @@ export interface GeekSocialApp {
     save: (location: LibraryLocation, request: SaveRequest) => Promise<SaveAnswer>;
     /** Writes a file the website made (an account's logo file) into the library. */
     write: (location: LibraryLocation, request: WriteRequest) => Promise<SaveAnswer>;
+    /** The app's folder window, opened in the library, for the person to choose a folder inside it: the logos folder. */
+    chooseFolder: (location: LibraryLocation) => Promise<FolderAnswer>;
     /** Hears files added or removed under the location, and its drive coming or going. The function it returns stops the listening. */
     onChange: (location: LibraryLocation, listener: (change: LibraryChange) => void) => () => void;
   };

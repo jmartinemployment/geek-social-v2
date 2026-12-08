@@ -82,6 +82,10 @@ function setUp(changes: Partial<Parts> = {}) {
         did.push(`write ${location.location} ${request.folder} ${request.name} ${request.contentType} ${request.bytes.byteLength}`);
         return { kind: "saved", libraryName: `${request.folder}/${request.name}` };
       },
+      chooseFolder: async (location) => {
+        did.push(`choose folder in ${location.location}`);
+        return { kind: "chosen", folder: "Images/Logos" };
+      },
       watch: async (watchId, location) => void did.push(`watch ${watchId} ${location.volumeId}`),
       unwatch: (watchId) => void did.push(`unwatch ${watchId}`),
     },
@@ -158,7 +162,7 @@ test("a call that carries anything else is refused before anything is done", asy
     [CHANNEL.librarySave, [LOCATION, { ...SAVE, extra: "x" }]],
     [CHANNEL.librarySave, [LOCATION, { fetchUrl: SAVE.fetchUrl, folder: SAVE.folder, name: SAVE.name, contentType: SAVE.contentType }]],
     [CHANNEL.librarySave, [LOCATION]],
-    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "Images" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "Images/Logos/../.." }]],
     [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "../elsewhere" }]],
     [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, contentType: "image/svg+xml" }]],
     [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, bytes: "PNG" }]],
@@ -167,6 +171,10 @@ test("a call that carries anything else is refused before anything is done", asy
     [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, name: "" }]],
     [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, extra: "x" }]],
     [CHANNEL.libraryWrite, [LOCATION]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "Post-History" }]],
+    [CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "Images/.hidden" }]],
+    [CHANNEL.libraryChooseFolder, []],
+    [CHANNEL.libraryChooseFolder, ["/Volumes/Seagate/library"]],
     [CHANNEL.libraryWatch, ["not-an-id", LOCATION]],
     [CHANNEL.libraryWatch, [WATCH_ID]],
     [CHANNEL.libraryUnwatch, ["/Volumes/Seagate/library"]],
@@ -188,6 +196,8 @@ test("each call does what it says", async () => {
   assert.deepEqual(await ask(CHANNEL.librarySave, [LOCATION, SAVE]), { kind: "saved", libraryName: "video/shorts/talk.mp4 (clip 1).mp4" });
   for (const folder of ["video", "Images", "Documents"]) await ask(CHANNEL.librarySave, [LOCATION, { ...SAVE, folder }]);
   assert.deepEqual(await ask(CHANNEL.libraryWrite, [LOCATION, WRITE]), { kind: "saved", libraryName: `Logos/${WRITE.name}` });
+  await ask(CHANNEL.libraryWrite, [LOCATION, { ...WRITE, folder: "Images/Logos" }]);
+  assert.deepEqual(await ask(CHANNEL.libraryChooseFolder, [LOCATION]), { kind: "chosen", folder: "Images/Logos" });
   await ask(CHANNEL.libraryWatch, [WATCH_ID, LOCATION]);
   await ask(CHANNEL.libraryUnwatch, [WATCH_ID]);
   assert.deepEqual(did, [
@@ -206,6 +216,8 @@ test("each call does what it says", async () => {
     `save ${LOCATION.location} ${SAVE.mediaId} Images ${SAVE.name}`,
     `save ${LOCATION.location} ${SAVE.mediaId} Documents ${SAVE.name}`,
     `write ${LOCATION.location} Logos ${WRITE.name} image/png 4`,
+    `write ${LOCATION.location} Images/Logos ${WRITE.name} image/png 4`,
+    `choose folder in ${LOCATION.location}`,
     `watch ${WATCH_ID} ${LOCATION.volumeId}`,
     `unwatch ${WATCH_ID}`,
   ]);
@@ -264,6 +276,7 @@ test("the website never receives a path, through a whole upload, and the ticket 
     choose: () => assert.fail("the library was asked"),
     save: () => assert.fail("the library was asked"),
     write: () => assert.fail("the library was asked"),
+    chooseFolder: () => assert.fail("the library was asked"),
     watch: () => assert.fail("the library was asked"),
     unwatch: () => assert.fail("the library was asked"),
   };

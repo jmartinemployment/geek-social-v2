@@ -70,6 +70,7 @@ function begin(): void {
     // The app's own folder, never the library: nothing but original media is written there.
     settingsFile: join(app.getPath("userData"), LIBRARY_SETTINGS_FILE),
     askFolder: askForLibraryFolder,
+    askFolderIn: askForFolderIn,
     volumeIdOf: (folder) => volumeIdOf(folder, process.platform),
     files,
     tell: (watchId: string, change: LibraryChange) => window?.webContents.send(CHANNEL.libraryChange, { watchId, change } satisfies ToldChange),
@@ -233,6 +234,17 @@ async function askForLibraryFolder(): Promise<string | null> {
     title: "Choose the Media Library's folder",
     message: "Videos, images, documents and ads are kept in their own folders inside it.",
     buttonLabel: "Choose",
+    properties: ["openDirectory", "createDirectory"],
+  });
+}
+
+/** The app's folder window opened inside the library, to choose the folder the logos are kept in. */
+async function askForFolderIn(start: string): Promise<string | null> {
+  return askForPath({
+    title: "Choose your Logos folder",
+    message: "Choose the folder inside your Media Library your logos are in.",
+    buttonLabel: "Choose",
+    defaultPath: start,
     properties: ["openDirectory", "createDirectory"],
   });
 }

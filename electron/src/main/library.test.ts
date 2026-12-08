@@ -421,9 +421,33 @@ test("a file the website made is written into Logos under its name, beside a tak
   assert.ok((await readFile(join(location, "Logos", "LinkedIn Page white logo 300x300.png"))).equals(png), "the first file is as it was");
   assert.deepEqual((await readdir(join(location, "Logos"))).toSorted(), ["LinkedIn Page white logo 300x300 (2).png", "LinkedIn Page white logo 300x300.png"]);
 
+  // Beside logos kept in Images/Logos, as Jeff keeps them.
+  assert.deepEqual(await library.write(chosen, { ...logo, folder: "Images/Logos" }), { kind: "saved", libraryName: "Images/Logos/LinkedIn Page white logo 300x300.png" });
+  assert.ok((await readFile(join(location, "Images", "Logos", "LinkedIn Page white logo 300x300.png"))).equals(png));
+
   const misnamed = await library.write(chosen, { ...logo, name: "logo.jpg" });
   assert.equal(misnamed.kind, "failed");
   assert.deepEqual((await readdir(join(location, "Logos"))).length, 2, "a refused write writes nothing");
+});
+
+test("the folder window opens in the library, and a folder chosen inside it is answered by its path below it", async (t) => {
+  const asked: string[] = [];
+  let answer: string | null = null;
+  const { location, library, chooseFolder } = await setUp(t, { askFolderIn: async (start) => (asked.push(start), answer) });
+  const chosen = await chooseFolder(location);
+
+  answer = join(location, "Images", "Logos");
+  assert.deepEqual(await library.chooseFolder(chosen), { kind: "chosen", folder: "Images/Logos" });
+  assert.deepEqual(asked, [location]);
+
+  answer = null;
+  assert.deepEqual(await library.chooseFolder(chosen), { kind: "cancelled" });
+  answer = location;
+  assert.equal((await library.chooseFolder(chosen)).kind, "refused");
+  answer = join(location, "..");
+  assert.equal((await library.chooseFolder(chosen)).kind, "refused");
+  answer = join(location, "Post-History", "Logos");
+  assert.equal((await library.chooseFolder(chosen)).kind, "refused");
 });
 
 test("a save is done once per file: asked again it answers the same name and writes nothing, until that file is gone or changed", async (t) => {

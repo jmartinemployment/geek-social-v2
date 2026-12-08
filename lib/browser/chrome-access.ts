@@ -8,7 +8,7 @@ import { keptFolder } from "@/lib/browser/kept-folder";
  */
 
 interface ChromeWindow {
-  showDirectoryPicker(options: { id?: string; mode: "readwrite" }): Promise<FolderHandle>;
+  showDirectoryPicker(options: { id?: string; mode: "read" | "readwrite"; startIn?: FolderHandle }): Promise<FolderHandle>;
   showOpenFilePicker(options: { multiple: false; types: { description: string; accept: Record<string, string[]> }[] }): Promise<FileHandle[]>;
 }
 
@@ -34,7 +34,11 @@ function send(request: { url: string; token: string; contentType: string; file: 
 }
 
 const access = (scope: Window & ChromeWindow): ChromeAccess => ({
-  pickFolder: () => scope.showDirectoryPicker({ id: "geek-social-v2-library", mode: "readwrite" }),
+  // A folder inside the library is only read for its place in it: the library's own handle writes.
+  pickFolder: (start) =>
+    start
+      ? scope.showDirectoryPicker({ id: "geek-social-v2-inside", mode: "read", startIn: start })
+      : scope.showDirectoryPicker({ id: "geek-social-v2-library", mode: "readwrite" }),
   pickFile: async (endings) => {
     const [handle] = await scope.showOpenFilePicker({ multiple: false, types: [{ description: "Videos, images and PDFs", accept: endings }] });
     return handle.getFile();

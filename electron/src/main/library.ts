@@ -11,7 +11,6 @@ import {
   MAX_WRITTEN_BYTES,
   MEDIA_TYPES,
   SAVE_FOLDERS,
-  WRITE_FOLDERS,
   WRITTEN_TYPES,
   type ChooseAnswer,
   type LibraryChange,
@@ -26,7 +25,7 @@ import {
   type SaveAnswer,
   type SaveFolder,
   type SaveRequest,
-  type WriteFolder,
+  type FolderAnswer,
   type WriteRequest,
 } from "../shared/desktop.ts";
 import { MAX_BYTES, endingOf, kindOf, typeOf, type ChosenFiles } from "./chosen-file.ts";
@@ -63,7 +62,7 @@ export const saveRequestShape = z.strictObject({
 
 /** A file the website made, as it may cross: a PNG or JPEG for the Logos folder, never empty, at most MAX_WRITTEN_BYTES. */
 export const writeRequestShape = z.strictObject({
-  folder: z.enum(WRITE_FOLDERS),
+  folder: z.string().refine((folder) => insideFolderProblem(folder) === null),
   name: z.string().min(1).max(255),
   contentType: z.enum(WRITTEN_TYPES),
   bytes: z.instanceof(Uint8Array).refine((bytes) => bytes.byteLength > 0 && bytes.byteLength <= MAX_WRITTEN_BYTES),
@@ -105,6 +104,8 @@ export interface LibraryOptions {
   settingsFile: string;
   /** Shows the system's folder window. Null when the person chose nothing. */
   askFolder: () => Promise<string | null>;
+  /** Shows the system's folder window opened in `start`, to choose a folder inside the library. Null when the person chose nothing. */
+  askFolderIn?: (start: string) => Promise<string | null>;
   /** The identity of the drive a folder is on. A DriveError says why it cannot be had. */
   volumeIdOf: (folder: string) => Promise<string>;
   files: Pick<ChosenFiles, "take">;
@@ -206,6 +207,25 @@ export class Library {
     return { kind: "chosen", location: { location: folder, volumeId } };
   }
 
+  /**
+   * The folder window opened in the library, for the person to choose a folder inside it (the logos folder): answered by its path
+   * below the location. A folder outside the library, the library itself, or one the app does not read is refused.
+   */
+  async chooseFolder(location: LibraryLocation): Promise<FolderAnswer> {
+    const state = await this.check(location);
+    if (state.kind === "missing") return { kind: "refused", why: state.why };
+    const ask = this.#options.askFolderIn;
+    if (!ask) return { kind: "refused", why: "This app cannot open a folder window inside the library." };
+    const picked = await ask(location.location);
+    if (picked === null) return { kind: "cancelled" };
+    const below = relative(location.location, picked);
+    if (below === "") return { kind: "refused", why: "That is the library's own folder. Choose the folder inside it that holds your logos." };
+    if (below.startsWith("..") || isAbsolute(below)) return { kind: "refused", why: "That folder is not inside your library. Choose a folder inside it." };
+    const folder = below.split(sep).join("/");
+    const problem = insideFolderProblem(folder);
+    return problem ? { kind: "refused", why: problem } : { kind: "chosen", folder };
+  }
+
   /** Whether the library is here: chosen on this computer, its folder there, and on the drive it was chosen on. */
   async check(location: LibraryLocation): Promise<LibraryState> {
     const ticket = ++this.#tickets;
@@ -278,7 +298,7 @@ export class Library {
     const folderProblemWords = await ensureFolder(location.location, request.folder);
     if (folderProblemWords) return { kind: "failed", why: folderProblemWords };
 
-    const folderPath = join(location.location, request.folder);
+    const folderPath = join(location.location, ...request.folder.split("/"));
     const temporary = join(folderPath, `${TEMPORARY_PREFIX}${randomUUID()}`);
     try {
       await writeFile(temporary, request.bytes, { flag: "wx", flush: true });
@@ -514,6 +534,23 @@ function sameLocation(a: LibraryLocation, b: LibraryLocation): boolean {
   return a.location === b.location && a.volumeId === b.volumeId;
 }
 
+/**
+ * Why a folder inside the library cannot be the logos folder, or null when it can: a "/"-separated path inside one of the folders the
+ * app reads (never Post-History), with no hidden folder and no step out of the library. The site and GeekAPI hold it by the same rule.
+ */
+export function insideFolderProblem(folder: string): string | null {
+  if (folder.trim() === "") return "The logos folder is a folder inside your library.";
+  if (folder.length > 1024) return "The logos folder's path is at most 1024 characters.";
+  if (/\p{Cc}/u.test(folder) || folder.includes("\\")) return "The logos folder's path cannot hold control characters or backslashes.";
+  const parts = folder.split("/");
+  if (parts.some((part) => part === "" || part.trim() !== part)) return 'The logos folder\'s path is folder names joined by "/", with no empty name.';
+  if (parts.some((part) => (part.match(/\./g)?.length ?? 0) >= 2 && /^[. ]+$/.test(part))) return 'The logos folder cannot be outside the library ("..").';
+  if (parts.some((part) => part.startsWith("."))) return "The logos folder cannot be a hidden folder.";
+  return (LIBRARY_FOLDERS as readonly string[]).includes(parts[0]!)
+    ? null
+    : `The logos folder must be inside one of your library's folders: ${LIBRARY_FOLDERS.join(", ")}.`;
+}
+
 /** Whether a change the system told of is one in the library's files: in one of its four folders, and nothing hidden. */
 function isHeard(filename: string | null): boolean {
   if (filename === null) return true;
@@ -651,7 +688,7 @@ export function savedName(request: Pick<SaveRequest, "name" | "contentType" | "f
 }
 
 /** Makes the save's folder the first time, one level at a time, and refuses a level that is a link or a file. */
-async function ensureFolder(location: string, folder: SaveFolder | WriteFolder): Promise<string | null> {
+async function ensureFolder(location: string, folder: SaveFolder | string): Promise<string | null> {
   let at = location;
   const done: string[] = [];
   for (const part of folder.split("/")) {

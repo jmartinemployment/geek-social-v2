@@ -6,6 +6,7 @@ import { ApiError, failed, type Outcome } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { UnsavedMedia } from "@/lib/geekapi/runs/types";
 import { LOGO_COLOURS, type MediaLibraryLocation } from "@/lib/geekapi/library-types";
+import { folderProblem } from "@/lib/browser/library-rules";
 import { libraryNameShape } from "@/lib/upload/ticket";
 
 const locationShape = z.strictObject({ location: z.string().min(1).max(1024), volumeId: z.string().min(1).max(64) });
@@ -17,6 +18,19 @@ export async function setLibraryLocation(request: unknown): Promise<ActionResult
   const result = await act(async () => {
     await actionApi.setMediaLibrary(checked.data.location, checked.data.volumeId);
     return "Your Media Library is set.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/** Keeps the folder inside the library the person chose for their logos (Jeff, 8 Dec 2026: "Change how the logo folder is chosen"). */
+export async function setLogosFolder(folder: unknown): Promise<ActionResult> {
+  if (typeof folder !== "string") return { ok: false, error: "The app did not give a folder this site can keep." };
+  const problem = folderProblem(folder);
+  if (problem) return { ok: false, error: problem };
+  const result = await act(async () => {
+    await actionApi.setLogosFolder(folder);
+    return `Your logos folder is ${folder}.`;
   });
   if (result.ok) refresh();
   return result;

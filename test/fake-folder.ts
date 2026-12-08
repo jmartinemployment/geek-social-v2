@@ -88,6 +88,16 @@ export class FakeFolder implements FolderHandle {
     return other === this;
   }
 
+  async resolve(other: FolderHandle): Promise<string[] | null> {
+    if (other === this) return [];
+    for (const entry of this.entries.values()) {
+      if (!(entry instanceof FakeFolder)) continue;
+      const below = await entry.resolve(other);
+      if (below) return [entry.name, ...below];
+    }
+    return null;
+  }
+
   async removeEntry(name: string): Promise<void> {
     if (!this.entries.delete(name)) throw missing(name);
   }

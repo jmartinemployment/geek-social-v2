@@ -31,7 +31,7 @@ export default function LibrarySettings() {
       <Panel title="Each account's logo files">
         <p className="mb-3 text-sm text-muted-foreground">
           Each kind of account takes its logo at its own size and format, as the Accounts page says. They are made here from your chosen
-          logos and kept in Logos. After choosing a new logo, delete these and make them again.
+          logos and kept beside them, in your Logos folder. After choosing a new logo, delete these and make them again.
         </p>
         <Suspense fallback={<Skeleton lines={4} />}>
           <LogoFiles />
@@ -49,7 +49,7 @@ export default function LibrarySettings() {
           <dt className="font-mono font-semibold">Ads</dt>
           <dd>Ads: PNG or JPEG images.</dd>
           <dt className="font-mono font-semibold">Logos</dt>
-          <dd>Your logo, white and black: SVG first, and PNG, JPEG, WebP or AVIF.</dd>
+          <dd>Your logo, white and black: SVG first, and PNG, JPEG, WebP or AVIF. Any folder you choose as your Logos folder above.</dd>
           <dt className="font-mono font-semibold">Post-History</dt>
           <dd>Yours. Geek-Social never reads or writes it.</dd>
         </dl>
@@ -75,7 +75,7 @@ async function Logos() {
   const logos = await readLogos();
   if (!logos.ok) return <ReadFailed what="Your logos" error={logos.error} />;
   const at = location.value ? { location: location.value.location, volumeId: location.value.volumeId } : null;
-  return <LogosPanel logos={logos.value} location={at} />;
+  return <LogosPanel logos={logos.value} location={at} logosFolder={location.value?.logosFolder ?? null} />;
 }
 
 /** Each account's logo files, from the chosen logos and the Accounts page's rules. */
@@ -89,7 +89,7 @@ async function LogoFiles() {
   const rules = await readRules();
   if (!rules.ok) return <ReadFailed what="What each account takes" error={rules.error} />;
   const at = location.value ? { location: location.value.location, volumeId: location.value.volumeId } : null;
-  return <AccountLogoFiles logos={logos.value} rules={rules.value} location={at} />;
+  return <AccountLogoFiles logos={logos.value} rules={rules.value} location={at} logosFolder={location.value?.logosFolder ?? null} />;
 }
 
 async function readRules(): Promise<Outcome<AccountRule[]>> {

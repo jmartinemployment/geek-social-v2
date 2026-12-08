@@ -10,12 +10,13 @@ import {
   type ListAnswer,
   type LocationAnswer,
   type SaveAnswer,
+  type FolderAnswer,
   type SaveRequest,
   type WriteRequest,
   type UploadOutcome,
   type UploadProgress,
 } from "@/lib/browser/app-bridge";
-import { MOST_NAMES, checkMedia, isMediaFetch, nameAt, savedName, typeOf, writtenName } from "@/lib/browser/library-rules";
+import { MOST_NAMES, checkMedia, folderProblem, isMediaFetch, nameAt, savedName, typeOf, writtenName } from "@/lib/browser/library-rules";
 import { MAX_BYTES, MEDIA_UPLOAD, kindOf, type UploadTicket } from "@/lib/upload/ticket";
 
 /**
@@ -44,6 +45,8 @@ export interface FolderHandle {
   values(): AsyncIterable<FolderHandle | FileHandle>;
   isSameEntry(other: FolderHandle): Promise<boolean>;
   removeEntry(name: string): Promise<void>;
+  /** The path from this folder down to `other`, or null when it is not below this one; [] when it is this one. */
+  resolve?(other: FolderHandle): Promise<string[] | null>;
   queryPermission?(descriptor: { mode: "readwrite" }): Promise<PermissionState>;
   requestPermission?(descriptor: { mode: "readwrite" }): Promise<PermissionState>;
 }
@@ -93,7 +96,8 @@ export interface SendEvents {
 
 /** Everything the library needs from the browser, so the tests can stand in for it. */
 export interface ChromeAccess {
-  pickFolder(): Promise<FolderHandle>;
+  /** Chrome's folder picker: for the library's own folder, or opened in `start` to choose a folder inside it. */
+  pickFolder(start?: FolderHandle): Promise<FolderHandle>;
   pickFile(endings: Readonly<Record<string, string[]>>): Promise<File>;
   kept: KeptFolderStore;
   fetch: typeof fetch;
@@ -447,17 +451,38 @@ export function createChromeApp(access: ChromeAccess): GeekSocialApp {
     return { kind: "failed", why: `Every name for "${name}" is taken in "${folderName}", so it was not saved.` };
   }
 
+  /** Chrome's folder picker opened in the library, for the person to choose a folder inside it: the logos folder. */
+  async function chooseFolder(location: LibraryLocation): Promise<FolderAnswer> {
+    const opened = await open(location);
+    if (opened.kind !== "open") return { kind: "refused", why: opened.why };
+    let picked: FolderHandle;
+    try {
+      picked = await access.pickFolder(opened.root);
+    } catch (err) {
+      if (isNamed(err, "AbortError")) return { kind: "cancelled" };
+      return { kind: "refused", why: `The folder could not be chosen: ${messageOf(err)}` };
+    }
+    const path = (await opened.root.resolve?.(picked)) ?? null;
+    if (path === null) return { kind: "refused", why: `That folder is not inside your library (${opened.root.name}). Choose a folder inside it.` };
+    if (path.length === 0) return { kind: "refused", why: "That is the library's own folder. Choose the folder inside it that holds your logos." };
+    const folder = path.join("/");
+    const problem = folderProblem(folder);
+    return problem ? { kind: "refused", why: problem } : { kind: "chosen", folder };
+  }
+
   /** Writes a file the page made (an account's logo file) under its name or a numbered one, never over another file. */
   async function write(location: LibraryLocation, request: WriteRequest): Promise<SaveAnswer> {
     const opened = await open(location);
     if (opened.kind !== "open") return opened;
     const named = writtenName(request);
     if (named.kind === "failed") return named;
+    const badFolder = folderProblem(request.folder);
+    if (badFolder) return { kind: "failed", why: badFolder };
     if (request.bytes.byteLength === 0 || request.bytes.byteLength > MAX_WRITTEN_BYTES) return { kind: "failed", why: "The file made is empty or too big, so it was not saved." };
 
-    let folder: FolderHandle;
+    let folder: FolderHandle = opened.root;
     try {
-      folder = await opened.root.getDirectoryHandle(request.folder, { create: true });
+      for (const part of request.folder.split("/")) folder = await folder.getDirectoryHandle(part, { create: true });
     } catch (err) {
       return { kind: "failed", why: `The library's "${request.folder}" folder could not be made: ${messageOf(err)}` };
     }
@@ -521,6 +546,7 @@ export function createChromeApp(access: ChromeAccess): GeekSocialApp {
       choose,
       save,
       write,
+      chooseFolder,
       unlock,
       onChange: (_location, listener: (change: LibraryChange) => void) => access.onFocus(() => listener({ kind: "drive" })),
     },

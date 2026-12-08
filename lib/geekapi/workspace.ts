@@ -44,6 +44,9 @@ export function workspaceApi(send: Send) {
     mediaLibrary: async () => readAnswer<MediaLibraryLocation>(await send("/api/workspace/library")),
     setMediaLibrary: async (location: string, volumeId: string) =>
       readAnswer<MediaLibraryLocation>(await send("/api/workspace/library", json({ location, volumeId }, "PUT"))),
+    /** Keeps the folder inside the library the person chose for their logos; 404 before the library's own folder is chosen. */
+    setLogosFolder: async (folder: string) =>
+      readAnswer<MediaLibraryLocation>(await send("/api/workspace/library/logos-folder", json({ folder }, "PUT"))),
     /** Each kind of account's rule as it holds for the workspace: its own, else the published default. */
     accountRules: async () => readAnswer<AccountRule[]>(await send("/api/workspace/account-rules")),
     /** Keeps the workspace's own rule for one kind of account; GeekAPI refuses one it cannot draw. */

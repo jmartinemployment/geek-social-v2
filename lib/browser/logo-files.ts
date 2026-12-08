@@ -1,3 +1,5 @@
+import { LIBRARY_FOLDERS, type LibraryFile, type LibraryFolder, type LibraryLocation, type MediaLibrary } from "@/lib/browser/app-bridge";
+import { isInFolder } from "@/lib/browser/library-rules";
 import type { LogoColour } from "@/lib/geekapi/library-types";
 import type { AccountRule } from "@/lib/geekapi/library-types";
 import { accountPlatformWords } from "@/lib/words";
@@ -8,6 +10,19 @@ import { accountPlatformWords } from "@/lib/words";
  * names, made by the page itself (the same in the Geek-Social-v2 window and in Chrome, both Chromium) and written into the library's
  * Logos folder.
  */
+
+/** Every file in the logos folder the person chose, and the folders below it, or why it cannot be read. */
+export async function listLogosFolder(
+  library: Pick<MediaLibrary, "list">,
+  location: LibraryLocation,
+  folder: string,
+): Promise<{ kind: "listed"; files: LibraryFile[] } | { kind: "missing"; why: string }> {
+  const top = folder.split("/")[0]!;
+  if (!(LIBRARY_FOLDERS as readonly string[]).includes(top)) return { kind: "missing", why: `The logos folder "${folder}" is not inside a folder the library reads. Choose it again.` };
+  const answer = await library.list(location, top as LibraryFolder);
+  if (answer.kind === "missing") return answer;
+  return { kind: "listed", files: answer.files.filter((file) => isInFolder(file.libraryName, folder)) };
+}
 
 /** The navy every Ad is drawn on: what the white logo sits on in a JPEG, which has no transparency. */
 export const NAVY = "#0B162A";
@@ -21,7 +36,7 @@ export interface LogoFile {
   width: number;
   height: number;
   format: "png" | "jpeg";
-  /** Its name in the Logos folder. */
+  /** Its name in the folder it is written to. */
   name: string;
 }
 

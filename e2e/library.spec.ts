@@ -15,7 +15,7 @@ const FOLDER = "Geek Media";
 test.describe.configure({ mode: "serial" });
 
 interface StandInState {
-  library: { location: string; volumeId: string } | null;
+  library: { location: string; volumeId: string; logosFolder: string | null } | null;
   saved: { mediaId: string; libraryName: string }[];
   tickets: { fileName: string; contentType: string; bytes: number; libraryName?: string; mediaId: string }[];
   logos: { colour: string; mediaId: string; fileName: string; contentType: string }[];
@@ -28,10 +28,15 @@ const standIn = async (): Promise<StandInState> => (await fetch(`${GEEK_API}/__t
 
 test.beforeEach(async ({ page }) => {
   await fetch(`${GEEK_API}/__test/reset`, { method: "POST" });
-  // Chrome's pickers, answering with the test's folder in Chrome's private storage.
+  // Chrome's pickers, answering with the test's folder in Chrome's private storage; opened inside it (the Logos folder's choice),
+  // with Images/Logos in it, where Jeff keeps his logos.
   await page.addInitScript((name) => {
     const folder = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
-    Object.defineProperty(window, "showDirectoryPicker", { configurable: true, value: async () => folder() });
+    const logos = async () => (await (await folder()).getDirectoryHandle("Images", { create: true })).getDirectoryHandle("Logos", { create: true });
+    Object.defineProperty(window, "showDirectoryPicker", {
+      configurable: true,
+      value: async (options?: { startIn?: unknown }) => (options?.startIn ? logos() : folder()),
+    });
   }, FOLDER);
 });
 
@@ -155,7 +160,7 @@ test("a file AI made is saved into the library under its name, GeekAPI is told, 
   expect(await readFile(page, "Images/ad spend 1 (2).png")).toBeNull();
 });
 
-test("the white logo is chosen from the library's Logos folder, sent, kept with GeekAPI, and shown in settings", async ({ page }) => {
+test("the white logo is chosen from Images/Logos, where Jeff keeps it, sent, kept with GeekAPI, and shown in settings", async ({ page }) => {
   await page.route("https://geek-media.geekatyourspot.com/**", async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") return route.fulfill({ status: 204, headers: cors });
@@ -165,20 +170,29 @@ test("the white logo is chosen from the library's Logos folder, sent, kept with 
   });
 
   await chooseTheFolder(page);
-  await putFile(page, "Logos/white.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#fff"/></svg>');
-  await putFile(page, "Logos/notes.txt", "not a logo");
+  await putFile(page, "Images/Logos/white.svg", '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#fff"/></svg>');
+  await putFile(page, "Images/Logos/notes.txt", "not a logo");
+  await putFile(page, "Images/ad spend 1.png", "PNG");
 
+  // The Logos folder is chosen first, in the folder picker opened inside the library.
   const white = page.getByRole("region", { name: "White logo" });
+  await expect(white.getByText("Choose your Logos folder above first.")).toBeVisible();
+  await page.getByRole("button", { name: "Choose the Logos folder" }).click();
+  await expect(shown(page, "Your logos folder is Images/Logos.")).toBeVisible();
+  expect((await standIn()).library?.logosFolder).toBe("Images/Logos");
+  await expect(page.getByRole("region", { name: "Logos folder" }).getByText("Images/Logos", { exact: true })).toBeVisible();
+
   await expect(white.getByText("None chosen")).toBeVisible();
   await white.getByRole("button", { name: "Choose from your library" }).click();
-  await expect(white.getByText("Logos/white.svg", { exact: true })).toBeVisible();
-  await expect(white.getByText("Logos/notes.txt")).toHaveCount(0);
+  await expect(white.getByText("Images/Logos/white.svg", { exact: true })).toBeVisible();
+  await expect(white.getByText("Images/Logos/notes.txt")).toHaveCount(0);
+  await expect(white.getByText("Images/ad spend 1.png")).toHaveCount(0);
   await white.getByRole("button", { name: "Use as the white logo" }).click();
   await expect(shown(page, "Your white logo is white.svg.")).toBeVisible();
 
   const state = await standIn();
   const ticket = state.tickets.at(-1)!;
-  expect(ticket).toMatchObject({ fileName: "white.svg", contentType: "image/svg+xml", libraryName: "Logos/white.svg" });
+  expect(ticket).toMatchObject({ fileName: "white.svg", contentType: "image/svg+xml", libraryName: "Images/Logos/white.svg" });
   expect(state.logos).toEqual([expect.objectContaining({ colour: "white", mediaId: ticket.mediaId, fileName: "white.svg", contentType: "image/svg+xml" })]);
 
   await expect(white.getByRole("img", { name: "Your white logo" })).toBeVisible();
@@ -195,9 +209,11 @@ test("each account's logo files are made from the chosen white logo at each acco
   });
 
   await chooseTheFolder(page);
-  await putFile(page, "Logos/white.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><rect width="120" height="40" fill="#fff"/></svg>');
+  await putFile(page, "Images/Logos/white.svg", '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 40"><rect width="120" height="40" fill="#fff"/></svg>');
   await page.reload();
   await expect(shown(page, "Choose your white or black logo above first: these files are made from it.")).toBeVisible();
+  await page.getByRole("button", { name: "Choose the Logos folder" }).click();
+  await expect(shown(page, "Your logos folder is Images/Logos.")).toBeVisible();
 
   const white = page.getByRole("region", { name: "White logo" });
   await white.getByRole("button", { name: "Choose from your library" }).click();
@@ -205,10 +221,10 @@ test("each account's logo files are made from the chosen white logo at each acco
   await expect(shown(page, "Your white logo is white.svg.")).toBeVisible();
   await page.reload();
 
-  await expect(shown(page, "Logos/LinkedIn Page white logo 300x300.png")).toBeVisible();
-  await expect(shown(page, "Logos/YouTube channel white logo 800x800.jpg")).toBeVisible();
+  await expect(shown(page, "Images/Logos/LinkedIn Page white logo 300x300.png")).toBeVisible();
+  await expect(shown(page, "Images/Logos/YouTube channel white logo 800x800.jpg")).toBeVisible();
   await page.getByRole("button", { name: "Make the 2 missing files" }).click();
-  await expect(shown(page, "Made 2 logo files in your library's Logos folder.")).toBeVisible();
+  await expect(shown(page, "Made 2 logo files in Images/Logos.")).toBeVisible();
   await expect(shown(page, "Every account's logo file is in your library.")).toBeVisible();
 
   // Each file as the browser reads it back from the folder: its size, and the colour at its middle and its corner.
@@ -228,9 +244,9 @@ test("each account's logo files are made from the chosen white logo at each acco
       },
       { name: FOLDER, path },
     );
-  const png = await read("Logos/LinkedIn Page white logo 300x300.png");
+  const png = await read("Images/Logos/LinkedIn Page white logo 300x300.png");
   expect([png.width, png.height, png.middle, png.corner]).toEqual([300, 300, [255, 255, 255, 255], [0, 0, 0, 0]]);
-  const jpeg = await read("Logos/YouTube channel white logo 800x800.jpg");
+  const jpeg = await read("Images/Logos/YouTube channel white logo 800x800.jpg");
   expect([jpeg.width, jpeg.height]).toEqual([800, 800]);
   expect(jpeg.middle.slice(0, 3).every((value) => value > 245)).toBe(true);
   // The white logo sits on the Ads' navy, #0B162A, in a JPEG.

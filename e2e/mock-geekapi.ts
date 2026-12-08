@@ -21,7 +21,7 @@ interface Unsaved {
 }
 
 interface State {
-  library: { location: string; volumeId: string; setAt: string } | null;
+  library: { location: string; volumeId: string; setAt: string; logosFolder: string | null } | null;
   unsaved: Unsaved[];
   saved: { mediaId: string; libraryName: string }[];
   tickets: { fileName: string; contentType: string; bytes: number; libraryName?: string; mediaId: string }[];
@@ -83,7 +83,12 @@ export async function startMockGeekApi(port: number): Promise<Server> {
     }
     if (path === "/api/workspace/library" && method === "PUT") {
       const asked = (await body(request)) as { location: string; volumeId: string };
-      state.library = { location: asked.location, volumeId: asked.volumeId, setAt: new Date().toISOString() };
+      state.library = { location: asked.location, volumeId: asked.volumeId, setAt: new Date().toISOString(), logosFolder: state.library?.logosFolder ?? null };
+      return json(200, state.library);
+    }
+    if (path === "/api/workspace/library/logos-folder" && method === "PUT") {
+      if (!state.library) return json(404, { error: "Choose your Media Library's folder first; the logos folder is a folder inside it.", code: "not_found" });
+      state.library = { ...state.library, logosFolder: ((await body(request)) as { folder: string }).folder };
       return json(200, state.library);
     }
 

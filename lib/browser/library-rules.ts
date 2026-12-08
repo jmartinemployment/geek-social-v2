@@ -1,4 +1,4 @@
-import type { SaveFolder, SaveRequest, WriteRequest } from "@/lib/browser/app-bridge";
+import { LIBRARY_FOLDERS, type SaveFolder, type SaveRequest, type WriteRequest } from "@/lib/browser/app-bridge";
 import { bytesWords } from "@/lib/bytes";
 import { MAX_BYTES, MAX_NAME_CHARACTERS, MEDIA_UPLOAD, kindOf, type MediaKind, type MediaType } from "@/lib/upload/ticket";
 
@@ -88,6 +88,29 @@ export function savedName(request: Pick<SaveRequest, "name" | "contentType" | "f
  */
 export function writtenName(request: Pick<WriteRequest, "name" | "contentType">): { kind: "ok"; name: string } | { kind: "failed"; why: string } {
   return savedName({ name: request.name, contentType: request.contentType, folder: "Images" });
+}
+
+/**
+ * Why a folder inside the library cannot be the logos folder, or null when it can: a "/"-separated path inside one of the folders the
+ * app reads (video, Images, Documents, Ads, Logos; never Post-History), with no hidden folder and no step out of the library. The same
+ * rule GeekAPI keeps it by (MediaLibraryLimits.FolderProblem).
+ */
+export function folderProblem(folder: string): string | null {
+  if (folder.trim() === "") return "The logos folder is a folder inside your library.";
+  if (folder.length > 1024) return "The logos folder's path is at most 1024 characters.";
+  if (/\p{Cc}/u.test(folder) || folder.includes("\\")) return "The logos folder's path cannot hold control characters or backslashes.";
+  const parts = folder.split("/");
+  if (parts.some((part) => part === "" || part.trim() !== part)) return 'The logos folder\'s path is folder names joined by "/", with no empty name.';
+  if (parts.some((part) => (part.match(/\./g)?.length ?? 0) >= 2 && /^[. ]+$/.test(part))) return 'The logos folder cannot be outside the library ("..").';
+  if (parts.some((part) => part.startsWith("."))) return "The logos folder cannot be a hidden folder.";
+  return (LIBRARY_FOLDERS as readonly string[]).includes(parts[0]!)
+    ? null
+    : `The logos folder must be inside one of your library's folders: ${LIBRARY_FOLDERS.join(", ")}.`;
+}
+
+/** Whether a library file is in `folder` or a folder below it, in any case. */
+export function isInFolder(libraryName: string, folder: string): boolean {
+  return libraryName.toLowerCase().startsWith(`${folder.toLowerCase()}/`);
 }
 
 /** The most names tried beside a taken one: "name (2)" up to "name (10000)". */

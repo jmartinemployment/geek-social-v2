@@ -7,14 +7,16 @@ import { MEDIA_UPLOAD, type UploadTicket } from "@/lib/upload/ticket";
 import { FakeFolder } from "@/test/fake-folder";
 
 /** Chrome as the library meets it: one folder to pick, the kept folder, the media server's answers, and the window's focus. */
-function chrome(options: { pick?: FakeFolder | Error; fetch?: typeof fetch; answer?: (request: SendRequest, events: SendEvents) => Sending } = {}) {
+function chrome(
+  options: { pick?: FakeFolder | Error; inside?: (root: FakeFolder) => FakeFolder | Error; fetch?: typeof fetch; answer?: (request: SendRequest, events: SendEvents) => Sending } = {},
+) {
   const root = new FakeFolder("Geek Media");
   let kept: KeptFolder | null = null;
   const focus = new Set<() => void>();
   const sent: SendRequest[] = [];
   const access: ChromeAccess = {
-    pickFolder: async () => {
-      const pick = options.pick ?? root;
+    pickFolder: async (start) => {
+      const pick = start ? (options.inside?.(root) ?? root) : (options.pick ?? root);
       if (pick instanceof Error) throw pick;
       return pick;
     },
@@ -326,6 +328,17 @@ test("a file the page made is written into Logos under its name, beside a taken 
   assert.deepEqual(root.at("Logos/LinkedIn Page white logo 300x300.png")?.bytes, png);
 });
 
+test("a file the page made is written into Images/Logos, beside logos kept there, making the folder when it is missing", async () => {
+  const { app, root } = chrome();
+  const location = await chosen(app);
+  root.put("Images/Logos/GeekAtYourSpotWhite.svg", "<svg/>");
+
+  const written = await app.library.write!(location, { folder: "Images/Logos", name: "Facebook Page white logo 320x320.png", contentType: "image/png", bytes: new Uint8Array([1, 2]) });
+  assert.deepEqual(written, { kind: "saved", libraryName: "Images/Logos/Facebook Page white logo 320x320.png" });
+  assert.deepEqual(root.at("Images/Logos/Facebook Page white logo 320x320.png")?.bytes, new Uint8Array([1, 2]));
+  assert.equal(root.at("Images/Logos/GeekAtYourSpotWhite.svg")?.text(), "<svg/>");
+});
+
 test("a file the page made with a name for another type, or nothing in it, is not written; nor is one with no folder here", async () => {
   const { app, root } = chrome();
   const location = await chosen(app);
@@ -340,4 +353,37 @@ test("a file the page made with a name for another type, or nothing in it, is no
   root.gone = true;
   const gone = await app.library.write!(location, { folder: "Logos", name: "logo.jpg", contentType: "image/jpeg", bytes: new Uint8Array([1]) });
   assert.equal(gone.kind, "missing");
+});
+
+// ----- The logos folder, chosen inside the library (Jeff, 8 Dec 2026: "Change how the logo folder is chosen") -----
+
+test("a folder chosen inside the library is answered by its path below it, as Images/Logos", async () => {
+  const { app } = chrome({ inside: (root) => root.folder("Images/Logos") });
+  const location = await chosen(app);
+  assert.deepEqual(await app.library.chooseFolder!(location), { kind: "chosen", folder: "Images/Logos" });
+});
+
+test("a folder outside the library, the library itself, or Post-History is refused, and closing the picker is a cancel", async () => {
+  const elsewhere = new FakeFolder("Desktop");
+  const outside = chrome({ inside: () => elsewhere });
+  assert.deepEqual(await outside.app.library.chooseFolder!(await chosen(outside.app)), {
+    kind: "refused",
+    why: "That folder is not inside your library (Geek Media). Choose a folder inside it.",
+  });
+
+  const itself = chrome({ inside: (root) => root });
+  assert.equal((await itself.app.library.chooseFolder!(await chosen(itself.app))).kind, "refused");
+
+  const theirs = chrome({ inside: (root) => root.folder("Post-History/Logos") });
+  assert.equal((await theirs.app.library.chooseFolder!(await chosen(theirs.app))).kind, "refused");
+
+  const closed = chrome({ inside: () => new DOMException("The person closed the picker.", "AbortError") });
+  assert.deepEqual(await closed.app.library.chooseFolder!(await chosen(closed.app)), { kind: "cancelled" });
+});
+
+test("a file the page made is not written into a folder outside the ones the library reads", async () => {
+  const { app } = chrome();
+  const location = await chosen(app);
+  const refused = await app.library.write!(location, { folder: "Post-History", name: "logo.png", contentType: "image/png", bytes: new Uint8Array([1]) });
+  assert.equal(refused.kind, "failed");
 });

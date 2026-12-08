@@ -6,6 +6,8 @@ export interface MediaLibraryLocation {
   location: string;
   volumeId: string;
   setAt: string;
+  /** The folder inside the library the person chose for their logos, such as "Images/Logos"; null until chosen. */
+  logosFolder?: string | null;
 }
 
 /** The two colours a logo comes in: white for dark backgrounds (today's Ads are navy), black for light ones. */

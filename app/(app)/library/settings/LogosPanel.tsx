@@ -1,12 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { chooseLogo } from "@/app/(app)/library/actions";
+import { chooseLogo, setLogosFolder } from "@/app/(app)/library/actions";
 import { askUploadTicket } from "@/app/(app)/uploads/actions";
 import { Time } from "@/components/Time";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass } from "@/components/ui";
 import type { GeekSocialApp, LibraryFile, LibraryLocation } from "@/lib/browser/app-bridge";
+import { listLogosFolder } from "@/lib/browser/logo-files";
 import { NO_FOLDER_WORDS, OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
 import { LOGO_COLOURS, type LogoColour, type WorkspaceLogo } from "@/lib/geekapi/library-types";
 
@@ -18,18 +19,76 @@ const WORDS: Record<LogoColour, { title: string; use: string; backdrop: string }
   black: { title: "Black", use: "on light backgrounds", backdrop: "bg-white border border-line" },
 };
 
+/** What the page says in a Geek-Social-v2 window built before it could open a folder inside the library. */
+export const UPDATE_TO_CHOOSE_FOLDER_WORDS =
+  "This copy of the Geek-Social-v2 app cannot choose a folder inside the library yet. Install the new one, or open this page in Google Chrome, to choose it.";
+
 /**
- * The workspace's logos (plans/workflow-ready-to-test.md Step 2a, Phase D): the white and the black, each a file in the library's
- * Logos folder. Choosing one sends it to the media server the way the library sends any file, and GeekAPI keeps which file it is.
+ * The workspace's logos (plans/workflow-ready-to-test.md Step 2a, Phase D): first the folder of the library they are kept in, which the
+ * person chooses (Jeff, 8 Dec 2026: "Change how the logo folder is chosen"; his is Images/Logos); then the white and the black, each a
+ * file in that folder. Choosing one sends it to the media server the way the library sends any file, and GeekAPI keeps which it is.
  */
-export function LogosPanel({ logos, location }: { logos: WorkspaceLogo[]; location: LibraryLocation | null }) {
+export function LogosPanel({ logos, location, logosFolder }: { logos: WorkspaceLogo[]; location: LibraryLocation | null; logosFolder: string | null }) {
   const host = useHost();
   return (
     <div className="space-y-5">
+      <FolderRow host={host} location={location} logosFolder={logosFolder} />
       {LOGO_COLOURS.map((colour) => (
-        <LogoRow key={colour} colour={colour} logo={logos.find((logo) => logo.colour === colour) ?? null} host={host} location={location} />
+        <LogoRow
+          key={colour}
+          colour={colour}
+          logo={logos.find((logo) => logo.colour === colour) ?? null}
+          host={host}
+          location={location}
+          logosFolder={logosFolder}
+        />
       ))}
     </div>
+  );
+}
+
+/** "Logos folder": the folder inside the library the logos are kept in, and the button that opens the folder picker inside it. */
+function FolderRow({ host, location, logosFolder }: { host: ReturnType<typeof useHost>; location: LibraryLocation | null; logosFolder: string | null }) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+  const toast = useToast();
+  const chooseFolder = host.kind === "app" ? host.app.library.chooseFolder : undefined;
+
+  const choose = () => {
+    if (!chooseFolder || !location) return;
+    setError(null);
+    startBusy(async () => {
+      try {
+        const answer = await chooseFolder(location);
+        if (answer.kind === "cancelled") return;
+        if (answer.kind === "refused") return setError(answer.why);
+        const result = await setLogosFolder(answer.folder);
+        if (!result.ok) return setError(result.error);
+        toast.success(result.message ?? `Your logos folder is ${answer.folder}.`);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      }
+    });
+  };
+
+  return (
+    <section aria-label="Logos folder" className="space-y-2 border-b border-line pb-4">
+      <p className="text-sm">
+        <span className="font-semibold text-navy">Logos folder</span>:{" "}
+        {logosFolder ? <span className="font-mono">{logosFolder}</span> : <span className="text-soft">not chosen yet</span>}
+      </p>
+      <p className="text-sm text-soft">The folder inside your library your logos are in. Your logos are chosen from it, and each account&apos;s logo files are made into it.</p>
+      {host.kind === "app" && location && chooseFolder ? (
+        <button type="button" className={buttonClass.secondary} onClick={choose} disabled={busy}>
+          {busy ? "Choosing…" : logosFolder ? "Choose the Logos folder again" : "Choose the Logos folder"}
+        </button>
+      ) : null}
+      {host.kind === "app" && location && !chooseFolder ? <Notice tone="info">{UPDATE_TO_CHOOSE_FOLDER_WORDS}</Notice> : null}
+      {host.kind === "app" && !location ? <p className="text-sm text-soft">Choose your library&apos;s folder above first.</p> : null}
+      {host.kind === "old-app" ? <Notice tone="info">{OLD_APP_WORDS}</Notice> : null}
+      {host.kind === "browser" ? <p className="text-sm text-soft">{NO_FOLDER_WORDS}</p> : null}
+      {error ? <ErrorNote message={error} /> : null}
+    </section>
   );
 }
 
@@ -38,11 +97,13 @@ function LogoRow({
   logo,
   host,
   location,
+  logosFolder,
 }: {
   colour: LogoColour;
   logo: WorkspaceLogo | null;
   host: ReturnType<typeof useHost>;
   location: LibraryLocation | null;
+  logosFolder: string | null;
 }) {
   const words = WORDS[colour];
   return (
@@ -64,7 +125,8 @@ function LogoRow({
             <span className="font-mono">{logo.fileName}</span>, chosen <Time value={logo.chosenAt} />
           </p>
         ) : null}
-        {host.kind === "app" && location ? <Chooser app={host.app} location={location} colour={colour} /> : null}
+        {host.kind === "app" && location && logosFolder ? <Chooser app={host.app} location={location} colour={colour} logosFolder={logosFolder} /> : null}
+        {host.kind === "app" && location && !logosFolder ? <p className="text-sm text-soft">Choose your Logos folder above first.</p> : null}
         {host.kind === "app" && !location ? <p className="text-sm text-soft">Choose your library&apos;s folder above first.</p> : null}
         {host.kind === "old-app" ? <Notice tone="info">{OLD_APP_WORDS}</Notice> : null}
         {host.kind === "browser" ? <p className="text-sm text-soft">{NO_FOLDER_WORDS}</p> : null}
@@ -73,7 +135,7 @@ function LogoRow({
   );
 }
 
-function Chooser({ app, location, colour }: { app: GeekSocialApp; location: LibraryLocation; colour: LogoColour }) {
+function Chooser({ app, location, colour, logosFolder }: { app: GeekSocialApp; location: LibraryLocation; colour: LogoColour; logosFolder: string }) {
   const [files, setFiles] = useState<LibraryFile[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
@@ -83,7 +145,7 @@ function Chooser({ app, location, colour }: { app: GeekSocialApp; location: Libr
     setError(null);
     startBusy(async () => {
       try {
-        const answer = await app.library.list(location, "Logos");
+        const answer = await listLogosFolder(app.library, location, logosFolder);
         if (answer.kind === "missing") return setError(answer.why);
         const usable = answer.files.filter((file) => LOGO_TYPES.includes(file.type));
         usable.sort((a, b) => LOGO_TYPES.indexOf(a.type) - LOGO_TYPES.indexOf(b.type) || a.name.localeCompare(b.name));
@@ -121,7 +183,9 @@ function Chooser({ app, location, colour }: { app: GeekSocialApp; location: Libr
           {busy ? "Reading your library…" : "Choose from your library"}
         </button>
       ) : files.length === 0 ? (
-        <Notice tone="info">The Logos folder in your library has no SVG, PNG, JPEG, WebP or AVIF file yet. Put your logo there, then choose again.</Notice>
+        <Notice tone="info">
+          {logosFolder} has no SVG, PNG, JPEG, WebP or AVIF file. Put your logo there, or choose another Logos folder above.
+        </Notice>
       ) : (
         <ul className="divide-y divide-border rounded-[3px] border border-line">
           {files.map((file) => (

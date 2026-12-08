@@ -15,7 +15,7 @@ export interface Parts {
   website: string;
   files: Pick<ChosenFiles, "choose">;
   uploader: Pick<Uploader, "busy" | "start" | "cancel">;
-  library: Pick<Library, "chooseLocation" | "check" | "list" | "choose" | "save" | "write" | "watch" | "unwatch">;
+  library: Pick<Library, "chooseLocation" | "check" | "list" | "choose" | "save" | "write" | "chooseFolder" | "watch" | "unwatch">;
 }
 
 export type Handle = (channel: string, handler: (event: Caller, ...values: unknown[]) => unknown) => void;
@@ -52,6 +52,7 @@ export function registerCalls(handle: Handle, parts: Parts): void {
   );
   on(CHANNEL.librarySave, z.tuple([locationShape, saveRequestShape]), (location, request) => library.save(location, request));
   on(CHANNEL.libraryWrite, z.tuple([locationShape, writeRequestShape]), (location, request) => library.write(location, request));
+  on(CHANNEL.libraryChooseFolder, z.tuple([locationShape]), (location) => library.chooseFolder(location));
   on(CHANNEL.libraryWatch, z.tuple([z.uuid(), locationShape]), (watchId, location) => library.watch(watchId, location));
   on(CHANNEL.libraryUnwatch, z.tuple([z.uuid()]), (watchId) => library.unwatch(watchId));
 }
