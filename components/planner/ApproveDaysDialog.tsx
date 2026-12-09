@@ -5,6 +5,8 @@ import type { ApproveDaysResult } from "@/app/(app)/planner/actions";
 import { ErrorNote, Notice, buttonClass } from "@/components/ui";
 import { errorText } from "@/lib/errors";
 import { longDay } from "@/lib/calendar";
+import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import { approvedCounts } from "@/lib/publish-state";
 
 const FOCUSABLE = 'button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -13,7 +15,8 @@ export const daysWords = (from: string, to: string): string => (from === to ? lo
 
 /**
  * Asks Jeff to confirm approving every draft waiting for approval on a day or a week of the Planner, and approves them when he does:
- * how many are waiting, on which days, and that approving schedules and publishes nothing. Cancel, Close and Escape approve nothing.
+ * how many are waiting, on which days, and that approving schedules each on its account for its time (one whose account is not
+ * connected waits for it; one whose time has passed is missed, never published late). Cancel, Close and Escape approve nothing.
  * Focus moves to Cancel when it opens, stays inside while it is open, and returns to `returnFocusTo` when it closes.
  */
 export function ApproveDaysDialog({
@@ -41,7 +44,7 @@ export function ApproveDaysDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   const [approving, startApprove] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
-  const [approved, setApproved] = useState<number | null>(null);
+  const [approved, setApproved] = useState<AgentRunDraft[] | null>(null);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -105,8 +108,13 @@ export function ApproveDaysDialog({
           <p>
             Approve the {drafts(waiting)} waiting for approval on {daysWords(from, to)}?
           </p>
-          <p className="text-soft">Approving schedules and publishes nothing. A draft being rewritten or stopped is left as it is.</p>
-          {approved !== null ? <Notice tone="good">{`You approved ${drafts(approved)}. Nothing was scheduled or published.`}</Notice> : null}
+          <p className="text-soft">
+            Approving schedules each one on its account for its time. One whose account is not connected waits for it, and one whose time
+            has passed is missed, never published late. A draft being rewritten or stopped is left as it is.
+          </p>
+          {approved !== null ? (
+            <Notice tone="good">{`You approved ${drafts(approved.length)}${approved.length > 0 ? `: ${approvedCounts(approved)}` : ""}.`}</Notice>
+          ) : null}
           {problem ? <ErrorNote message={problem} /> : null}
         </div>
         <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3.5">

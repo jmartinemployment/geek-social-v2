@@ -9,6 +9,7 @@ import { copiedOut } from "@/lib/accounts";
 import { longDay } from "@/lib/calendar";
 import { errorText } from "@/lib/errors";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import { approvedSentence, publishStanding } from "@/lib/publish-state";
 import { platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@/lib/words";
 
 /** A draft's review state as a badge: waiting asks for Jeff, being rewritten is under way, approved is done, stopped needs him. */
@@ -41,7 +42,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 /**
  * A daily draft opened from the Planner calendar, in a modal dialog: its picture, its headline, its caption as plain text (a URL in it
- * stays text, never a link), its day, place and kind, and Approve. Approving schedules and publishes nothing, and there is nothing else
+ * stays text, never a link), its day, place and kind, and Approve. Approving schedules it on its account for its time (or it waits for
+ * its account, or is missed when its time has passed), and there is nothing else
  * to do here. Focus moves to Close when it opens, stays inside while it is open, and returns to `returnFocusTo` when it closes; Escape
  * and Close close it.
  */
@@ -51,6 +53,7 @@ export function DailyDraftDialog({
   approve,
   onClose,
   returnFocusTo,
+  zone = Intl.DateTimeFormat().resolvedOptions().timeZone,
 }: {
   /** The calendar's copy of the draft, or the copy it was opened with once the calendar no longer lists it. */
   draft: AgentRunDraft;
@@ -60,6 +63,8 @@ export function DailyDraftDialog({
   onClose: () => void;
   /** The element that opened the dialog, focused again when it closes. */
   returnFocusTo: HTMLElement | null;
+  /** The time zone its time is said in; this computer's by default. */
+  zone?: string;
 }) {
   const titleId = useId();
   const reasonId = useId();
@@ -74,6 +79,7 @@ export function DailyDraftDialog({
   const state = reviewStateOf(current);
   const blocked = approveProblem(state, listed);
   const place = platformWords(current.platform);
+  const standing = publishStanding(current, new Date(), zone);
   const notPosted = copiedOut(current.platform);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
@@ -177,6 +183,17 @@ export function DailyDraftDialog({
               <Badge tone={REVIEW_TONE[state] ?? "neutral"}>{reviewStateWords(state)}</Badge>
               {state === "approved" && current.reviewedAt ? <Time value={current.reviewedAt} /> : null}
             </dd>
+            {standing && standing.words !== "Approved" ? (
+              <>
+                <dt className="font-semibold">Publishing</dt>
+                <dd className="grid gap-1">
+                  <span>
+                    <Badge tone={standing.tone}>{standing.words}</Badge>
+                  </span>
+                  {current.publishNote ? <span className="text-soft">{current.publishNote}</span> : null}
+                </dd>
+              </>
+            ) : null}
           </dl>
 
           <Image
@@ -197,7 +214,7 @@ export function DailyDraftDialog({
             <p className="whitespace-pre-wrap break-words rounded-[3px] border border-field px-3 py-2">{current.bodyText}</p>
           </section>
           {notPosted ? <p className="text-soft">{notPosted}</p> : null}
-          {answered ? <Notice tone="good">You approved it. Nothing was scheduled or published.</Notice> : null}
+          {answered ? <Notice tone={answered.publishState === "missed" || answered.publishState === "refused" ? "warn" : "good"}>{approvedSentence(answered, zone)}</Notice> : null}
           {problem ? <ErrorNote message={problem} /> : null}
         </div>
 
@@ -216,7 +233,7 @@ export function DailyDraftDialog({
               {blocked}
             </p>
           ) : (
-            <p className="text-sm text-soft">Approving schedules and publishes nothing.</p>
+            <p className="text-sm text-soft">Approving schedules it on its account for its time.</p>
           )}
         </div>
       </div>

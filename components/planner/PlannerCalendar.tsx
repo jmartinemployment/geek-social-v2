@@ -12,6 +12,7 @@ import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import { publishStanding } from "@/lib/publish-state";
 import {
   NOT_SENT_REASON,
   POST_STATUSES,
@@ -139,7 +140,8 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: ()
  * The Planner's month: every post on the day it goes out, filtered by account and status, with the post picked opening on the right
  * with why it is where it is: when and where it goes, or why it failed. A post's draft is scheduled, edited or deleted in the list.
  * Each daily draft is on the day it is planned for, with its picture, place, kind and review state; clicking one opens it in a modal
- * dialog where Jeff approves it. Approving schedules and publishes nothing.
+ * dialog where Jeff approves it. Approving schedules it on its account for its time; an approved draft says where its publishing stands
+ * (scheduled, waiting for its account, missed).
  */
 export function PlannerCalendar({
   posts,
@@ -348,7 +350,7 @@ export function PlannerCalendar({
                             ) : null}
                             {/* A badge keeps to one line; in a day's narrow cell its words may wrap. */}
                             <span className="block [&>span]:whitespace-normal">
-                              <Badge tone={REVIEW_TONE[reviewStateOf(draft)] ?? "neutral"}>{reviewStateWords(reviewStateOf(draft))}</Badge>
+                              <DraftBadge draft={draft} zone={zone} />
                             </span>
                           </button>
                         ))}
@@ -413,6 +415,7 @@ export function PlannerCalendar({
           approve={approve}
           onClose={() => setOpened(null)}
           returnFocusTo={opened.opener}
+          zone={zone}
         />
       ) : null}
 
@@ -429,6 +432,16 @@ export function PlannerCalendar({
         />
       ) : null}
     </div>
+  );
+}
+
+/** A planned draft's badge: where its publishing stands once it is approved, its review state before. */
+function DraftBadge({ draft, zone }: { draft: AgentRunDraft; zone: string }) {
+  const standing = publishStanding(draft, new Date(), zone);
+  return standing ? (
+    <Badge tone={standing.tone}>{standing.words}</Badge>
+  ) : (
+    <Badge tone={REVIEW_TONE[reviewStateOf(draft)] ?? "neutral"}>{reviewStateWords(reviewStateOf(draft))}</Badge>
   );
 }
 

@@ -14,7 +14,8 @@ export type ReleaseResult = { ok: true; outcome: ReleaseOutcome } | { ok: false;
 export type ApproveResult = { ok: true; draft: AgentRunDraft } | { ok: false; error: string };
 
 /**
- * Approves a daily draft waiting in the Planner calendar. Approving schedules and publishes nothing. GeekAPI refuses a draft being
+ * Approves a daily or campaign draft waiting in the Planner calendar; approving schedules it on its account for its time (GeekAPI's
+ * answer says how its scheduling went). GeekAPI refuses a draft being
  * rewritten or stopped, in its own words, which are shown as they are. The planner is read again whatever GeekAPI answered, since a
  * refusal means the draft has moved on and the calendar should show where it stands.
  */
@@ -30,18 +31,18 @@ export async function approveDraft(draftId: string): Promise<ApproveResult> {
   return result;
 }
 
-/** A range approval: how many drafts GeekAPI approved, or its sentence that says why it approved none. */
-export type ApproveDaysResult = { ok: true; approved: number } | { ok: false; error: string };
+/** A range approval: the drafts GeekAPI approved, each as its scheduling left it, or its sentence that says why it approved none. */
+export type ApproveDaysResult = { ok: true; approved: AgentRunDraft[] } | { ok: false; error: string };
 
 /**
  * Approves every daily and campaign draft waiting for approval on the days from `from` to `to` (the Planner's "Approve this day" and
- * "Approve this week"), after Jeff confirms. Approving schedules and publishes nothing. The planner is read again whatever GeekAPI
- * answered.
+ * "Approve this week"), after Jeff confirms; each is then scheduled on its account for its time, or waits for its account, or is missed.
+ * The planner is read again whatever GeekAPI answered.
  */
 export async function approveDays(from: string, to: string): Promise<ApproveDaysResult> {
   let result: ApproveDaysResult;
   try {
-    result = { ok: true, approved: (await actionApi.approveDays(from, to)).length };
+    result = { ok: true, approved: await actionApi.approveDays(from, to) };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     result = { ok: false, error: err.message };

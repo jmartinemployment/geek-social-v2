@@ -83,6 +83,10 @@ export const draftSchema = z.object({
   tool: z.string().min(1).nullish(),
   useCase: z.string().min(1).nullish(),
   plannedAt: z.string().min(1).nullish(),
+  publishState: z.string().min(1).nullish(),
+  publishAt: z.string().min(1).nullish(),
+  postId: z.string().min(1).nullish(),
+  publishNote: z.string().min(1).nullish(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /**
@@ -143,15 +147,16 @@ export function runsApi(send: Send) {
     /** Refused (409) while a post from the draft is scheduled or being sent. */
     deleteDraft: async (draftId: string) => readAccepted(await send(`${base}/drafts/${id(draftId)}`, { method: "DELETE" })),
     /**
-     * Approves a draft waiting for approval, and answers it approved. Approving schedules and publishes nothing. Refused (409, in GeekAPI's
+     * Approves a draft waiting for approval, and answers it approved and as its scheduling left it: approving a daily or campaign draft
+     * schedules it on its account for its time, or leaves it waiting for its account, or missed when its time has passed. Refused (409, in GeekAPI's
      * words) while the draft is being rewritten or once it is stopped, and not_found (404) for a draft that is not the person's.
      */
     approveDraft: async (draftId: string) =>
       readChecked(await send(`${base}/drafts/${id(draftId)}/approve`, { method: "POST" }), draftSchema, "the approved draft"),
     /**
      * Approves every daily and campaign draft waiting for approval and planned for a day from `from` to `to` ("YYYY-MM-DD", both
-     * included, at most 31 days), and answers the drafts approved. A draft in any other state is left as it is. Approving schedules and
-     * publishes nothing.
+     * included, at most 31 days), and answers the drafts approved, each as its scheduling left it. A draft in any other state is left as
+     * it is.
      */
     approveDays: async (from: string, to: string) =>
       readChecked(await send(`${base}/drafts/approve-range`, json({ from, to })), z.array(draftSchema), "the approved drafts"),

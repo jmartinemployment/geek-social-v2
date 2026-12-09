@@ -149,6 +149,15 @@ export interface AgentRunDraft {
   tool?: string | null;
   useCase?: string | null;
   plannedAt?: string | null;
+  /**
+   * An approved daily or campaign draft's publishing (approving is scheduling): "waiting_account", "scheduling", "scheduled", "missed"
+   * or "refused"; the instant it publishes or was to publish; the post that publishes it once scheduled; and why, in GeekAPI's words.
+   * Null on every other draft, and absent from a GeekAPI before approving scheduled.
+   */
+  publishState?: string | null;
+  publishAt?: string | null;
+  postId?: string | null;
+  publishNote?: string | null;
 }
 
 /** PATCH api/geek-content-creator/drafts/{id}. */

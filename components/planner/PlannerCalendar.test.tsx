@@ -329,7 +329,7 @@ test("a daily draft opens in a modal with its picture, headline, caption as plai
 
   const approve = inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
   assert.equal(approve.disabled, false);
-  inside.getByText("Approving schedules and publishes nothing.");
+  inside.getByText("Approving schedules it on its account for its time.");
   // Approve and Close are the only things to do in it.
   assert.deepEqual(
     inside.getAllByRole("button").map((button) => button.textContent),
@@ -350,7 +350,16 @@ test("Approve sends the draft's id, the modal shows it approved, and the calenda
   const asked: string[] = [];
   const approve = async (draftId: string): Promise<ApproveResult> => {
     asked.push(draftId);
-    return { ok: true, draft: daily("daily-fb", { reviewState: "approved", reviewedAt: "2026-12-08T11:00:00Z", updatedAt: "2026-12-08T11:00:00Z" }) };
+    return {
+      ok: true,
+      draft: daily("daily-fb", {
+        reviewState: "approved",
+        reviewedAt: "2026-12-08T11:00:00Z",
+        updatedAt: "2026-12-08T11:00:00Z",
+        publishState: "waiting_account",
+        publishAt: "2026-12-09T12:00:00Z",
+      }),
+    };
   };
   const { rerender } = shown(POSTS, ACCOUNTS, DAILY, approve);
   fireEvent.click(within(dayCell("9")).getByRole("button", { name: /^Facebook/ }));
@@ -360,7 +369,9 @@ test("Approve sends the draft's id, the modal shows it approved, and the calenda
 
   assert.deepEqual(asked, ["daily-fb"]);
   const inside = within(dialog());
-  inside.getByText("You approved it. Nothing was scheduled or published.");
+  inside.getByText(
+    "You approved it. Its account is not connected yet: it is scheduled once the account connects, if its time has not passed.",
+  );
   inside.getByText("Approved");
   const button = inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
   assert.equal(button.disabled, true);
@@ -492,7 +503,15 @@ test("Approve this day asks first, Cancel approves nothing, and confirming appro
   const asked: [string, string][] = [];
   const approveDays = async (from: string, to: string): Promise<ApproveDaysResult> => {
     asked.push([from, to]);
-    return { ok: true, approved: 4 };
+    return {
+      ok: true,
+      approved: [
+        { ...CAMPAIGN[3], reviewState: "approved", publishState: "scheduled", publishAt: "2026-12-10T14:00:00Z", postId: "post-1" },
+        { ...CAMPAIGN[2], reviewState: "approved", publishState: "scheduled", publishAt: "2026-12-10T14:00:00Z", postId: "post-2" },
+        { ...CAMPAIGN[1], reviewState: "approved", publishState: "waiting_account", publishAt: "2026-12-10T17:30:00Z" },
+        { ...CAMPAIGN[0], reviewState: "approved", publishState: "missed", publishAt: "2026-12-10T23:00:00Z" },
+      ],
+    };
   };
   render(calendar(POSTS, ACCOUNTS, [...CAMPAIGN, ...DAILY], NO_APPROVAL, approveDays));
   // The 9th has two waiting daily drafts, the 10th four waiting campaign drafts; the 10th's approved Instagram draft is not counted.
@@ -501,7 +520,8 @@ test("Approve this day asks first, Cancel approves nothing, and confirming appro
   fireEvent.click(opener);
   const inside = within(screen.getByRole("dialog", { name: "Approve this day" }));
   inside.getByText("Approve the 4 drafts waiting for approval on Thursday 10 December 2026?");
-  inside.getByText(/Approving schedules and publishes nothing\./);
+  inside.getByText(/Approving schedules each one on its account for its time\./);
+  inside.getByText(/whose time\s+has passed is missed, never published late\./);
   assert.equal(document.activeElement, inside.getByRole("button", { name: "Cancel" }));
 
   fireEvent.click(inside.getByRole("button", { name: "Cancel" }));
@@ -514,7 +534,7 @@ test("Approve this day asks first, Cancel approves nothing, and confirming appro
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve 4 drafts" }));
   });
   assert.deepEqual(asked, [["2026-12-10", "2026-12-10"]]);
-  within(screen.getByRole("dialog")).getByText("You approved 4 drafts. Nothing was scheduled or published.");
+  within(screen.getByRole("dialog")).getByText("You approved 4 drafts: 2 scheduled, 1 waiting for the account to connect, 1 missed.");
 });
 
 test("Approve this week approves the waiting drafts from its Sunday to its Saturday, and a refusal is GeekAPI's sentence", async () => {
@@ -535,4 +555,35 @@ test("Approve this week approves the waiting drafts from its Sunday to its Satur
   });
   assert.deepEqual(asked, [["2026-12-06", "2026-12-12"]]);
   within(screen.getByRole("dialog")).getByText("At most 31 days are approved at once.");
+});
+
+test("an approved draft says where its publishing stands: scheduled for its time, waiting for its account, or missed", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    // Today is 4 December 2026 at noon UTC.
+    const approved = (draft: AgentRunDraft, change: Partial<AgentRunDraft>): AgentRunDraft => ({ ...draft, reviewState: "approved", ...change });
+    shown(POSTS, ACCOUNTS, [
+      approved(CAMPAIGN[3], { publishState: "scheduled", publishAt: "2026-12-10T14:00:00Z", postId: "post-1" }),
+      approved(CAMPAIGN[2], { publishState: "waiting_account", publishAt: "2026-12-10T14:00:00Z", publishNote: "No Instagram account is connected yet." }),
+      approved(CAMPAIGN[1], { publishState: "missed", publishAt: "2026-12-10T17:30:00Z", publishNote: "Its slot had passed." }),
+      approved(CAMPAIGN[0], { publishState: "waiting_account", publishAt: "2026-12-03T23:00:00Z", plannedFor: "2026-12-03" }),
+    ]);
+    const tenth = within(dayCell("10"));
+    tenth.getByText("Scheduled for 9:00 AM");
+    tenth.getByText("Approved, waiting for the account to connect");
+    tenth.getByText("Missed");
+    // Still waiting for its account once its time has passed: missed, never published late.
+    within(dayCell("3")).getByText("Missed");
+    // Nothing on these days waits for approval, so there is nothing to approve in one go.
+    assert.equal(within(month()).queryByRole("button", { name: "Approve this day" }), null);
+
+    fireEvent.click(tenth.getByRole("button", { name: /Approved, waiting for the account to connect/ }));
+    const inside = within(dialog());
+    inside.getByText("No Instagram account is connected yet.");
+    assert.equal((inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled, true);
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
 });
