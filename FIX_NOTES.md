@@ -1,3 +1,142 @@
+# Fix notes: connecting the LinkedIn Page and Google Business Profile, and drafts for accounts not yet connected (9 Dec 2026)
+
+## What Jeff saw
+
+On the Accounts page, neither LinkedIn nor Google Business Profile is connected, yet today's daily drafts for the LinkedIn Page
+(`dd381c1f`) and for Google Business Profile (`112c4f83`) are on the Planner calendar. Jeff wants clicking Connect and signing in to be
+the only thing he has to do.
+
+## LinkedIn Page
+
+### What was checked
+
+- **The app's variables.** GeekAPI reads `GEEK_SOCIAL_LINKEDIN_CLIENT_ID` and `GEEK_SOCIAL_LINKEDIN_CLIENT_SECRET` (`LinkedInOptions`).
+  GeekAPI's start line from today's deploy (10:24 UTC) says "LinkedIn Pages app set True", so both are set and read. Their values were
+  not read.
+- **The redirect address.** The same deploy logs `linkedin_organization https://geek-social.geekatyourspot.com/connect/linkedin/callback`,
+  the first GeekSocial app's registered address (`b3a920cb`). The page `app/(app)/connect/linkedin/callback` exists and finishes the
+  connect.
+- **The scopes.** The sign-in asks for `w_organization_social` and `rw_organization_admin`. LinkedIn's "Increasing Access" table lists
+  both under the Community Management API, and `r_organization_social` too. Listing the Pages a person administers
+  (`organizationAcls`) and reading a Page's name (`organizations/{id}`) need `rw_organization_admin`; `r_organization_admin` comes only
+  with the Advertising API. Posting a text, a picture or a carousel needs `w_organization_social`. Nothing in the publisher reads a post,
+  so `r_organization_social` is not needed and is not asked for. LinkedIn's docs say that asking for a permission the app does not have
+  ends in an error, `unauthorized_scope_error`, rather than a sign-in that works.
+- **The calls.** Every LinkedIn call goes to the versioned `/rest` API with `Linkedin-Version: 202610`, which LinkedIn supports until
+  October 2027. The unversioned `/v2` Marketing calls that LinkedIn retired in December 2024 are not used.
+- **Choosing and saving the Page.** Each Page the person is an approved administrator of is offered. One Page is connected at once, and
+  several are offered to choose from. The token is sealed before it is stored, and LinkedIn's refresh token is kept when LinkedIn sends
+  one.
+- **Railway's log.** The current GeekAPI deploy (since 10:24 UTC today) shows no LinkedIn connect attempt and no error or warning about
+  connected accounts, only reads of the account list. Earlier deploys' logs were not read, because the CLI reads one deploy at a time and
+  listing the deploys needed an approval this session could not give.
+- **Not done: a live check of LinkedIn's sign-in page.** Building the sign-in address with the real client id needed `railway run`, which
+  needed an approval this session could not give, so it was not tried. Whether LinkedIn shows its consent screen for this app is therefore
+  not proven.
+
+### What was broken
+
+Nothing in the code. The one open question is LinkedIn's own: `docs/GEEK-SOCIAL-API.md` in GeekBackend records on 1 Dec 2026 that the
+LinkedIn Pages app's Community Management API Development tier was requested and was waiting for LinkedIn. Until LinkedIn approves it,
+LinkedIn answers `unauthorized_scope_error` and no Page can be connected.
+
+### What changed (Geek-Social-v2, `99b8446`)
+
+- When LinkedIn sends the browser back with `unauthorized_scope_error`, the Accounts page now says that LinkedIn refused the permissions
+  because GeekSocial's LinkedIn Pages app does not have Community Management API approval yet. For the profile it names Share on
+  LinkedIn and Sign In with LinkedIn using OpenID Connect instead. A cancel at LinkedIn says it was cancelled. LinkedIn's own text is
+  still never shown.
+
+## Google Business Profile
+
+### What exists
+
+- **Google OAuth clients.** `GEEK_SOCIAL_YOUTUBE_CLIENT_ID` and `GEEK_SOCIAL_YOUTUBE_CLIENT_SECRET` are YouTube's client, which connected a
+  channel on 1 Dec 2026 and is in the project `geekatyourspot-geek-social` (project number 407646023326, YouTube Data API v3 on).
+  `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET` are Geek-Receptionist's calendar client in `geek-oauth-04-11-2026`, and are not
+  used here.
+- **Code before today.** No Google Business Profile connect or publisher existed, and its drafts were copied out by design.
+- **Google Cloud, read only.** `gcloud services list` shows no Business Profile API enabled in either project. Both projects' catalogue
+  offers the v1 APIs (Account Management, Business Information and the rest) but not `mybusiness.googleapis.com`, the v4 API that makes
+  local posts, which Google shows only to a project it has approved. So the project is not approved. The quota (300 or 0 queries a
+  minute) was not read.
+- **The redirect address.** A Google OAuth client's authorized redirect URIs cannot be read from code or from the CLI. The connect
+  therefore returns to `https://geek-social.geekatyourspot.com/connect/youtube/callback`, which the YouTube connect of 1 Dec 2026 proved
+  is registered on this client.
+
+### What changed
+
+- **GeekBackend, `0a6dfd3e`.** A new kind of account, `google_business`, is one location of a Business Profile.
+  - `GoogleBusinessConnector` signs in with `business.manage` alone, offline, with a fresh consent and PKCE, through YouTube's Google
+    client. It returns to YouTube's callback, and the state GeekAPI signed says which of the two was started, as Meta's callback does for
+    Facebook and Instagram. Nothing new is registered with Google.
+  - After the sign-in, every location of every account the login owns or manages is offered once, and the person chooses. An account is
+    stored as the location's v4 name, `accounts/{id}/locations/{id}`.
+  - The access token is renewed from the refresh token within a Google token's hour. On disconnect the access is withdrawn at Google,
+    except while a YouTube channel signs in through the same Google client, because Google's withdrawal would end that sign-in too.
+  - When Google refuses because an API is not enabled, or because of the quota of 0 that an unapproved project has, the Accounts page
+    says which, in words that say what to do.
+  - `GoogleBusinessGraphicPublisher` sends a graphic as one local post, with the picture fetched from the media server and the link as a
+    Learn more button. It is registered but not reached yet, because `google_business` stays a copied-out place.
+  - Migration 0130 is additive: the account and choice tables also admit `google_business`. The posts table is not changed.
+- **Geek-Social-v2, `99b8446`.** The Accounts page has a Google Business Profile panel, last, with "Connect a Google Business Profile",
+  and `/connect/youtube/callback` finishes a YouTube or a Google Business Profile connect, whichever GeekAPI says was started.
+
+### Hard blocker: Google's approval, and exactly what it needs
+
+1. **Jeff applies for Basic API Access.** This is a web form, so no code or CLI can do it. Go to
+   https://support.google.com/business/contact/api_default, choose "Application for Basic API Access", and give project number
+   **407646023326** (`geekatyourspot-geek-social`). Sign in with an email that is an owner or manager of the Geek @ Your Spot Business
+   Profile. Google requires that profile to be verified and active for 60 days or more and to list the website. Approval shows as a quota
+   of 300 queries a minute; 0 means not approved yet. Google states no review time.
+2. **After approval, enable the APIs.** This needs no console: `gcloud services enable mybusinessaccountmanagement.googleapis.com
+   mybusinessbusinessinformation.googleapis.com mybusiness.googleapis.com --project geekatyourspot-geek-social`. It was not run here,
+   because this task was read only in Google Cloud.
+3. **Then one small code change lets the drafts go out.** Move `google_business` into `PostPlatforms.Posted` and drop its copy-out
+   sentence (GeekBackend), widen `ck_posts_platform` and `ck_posts_platform_fits` in a new migration, change the two assertions in
+   `DailyPostTests` that say Google Business Profile is copied out, and drop its case in the web app's `copiedOut`. It was not made today
+   because the daily-posts work set "copied out, never scheduled" on purpose and owns those tests, and because no location can be
+   connected before Google approves.
+4. Google may show an "unverified app" warning for `business.manage`, as it does for YouTube's scope. Whether this scope needs Google's
+   verification is not known; the warning can be passed with Advanced, then the link to continue.
+
+## Drafts for accounts that are not connected
+
+- **The publisher never sees such a draft.** It sends posts, and a post is made only when someone schedules a draft through a connected
+  account: the schedule route needs an account, and GeekRepository checks that the account posts to the draft's network. A draft whose
+  network has no connected account cannot become a post, so nothing is sent, nothing fails, nothing is retried and nothing is logged.
+  The Planner's Schedule form says "No LinkedIn account is connected" with a link to Accounts.
+- **The daily posts behave the same way.** The daily schedule only writes drafts, and Approve only marks a draft approved ("Approving
+  schedules and publishes nothing"). Today's LinkedIn and Google Business Profile drafts therefore wait on the calendar. Today's log has
+  no error about them.
+- **A post whose account later needs connecting again** fails once at its time with "The account must be connected again", with one
+  warning line and no retry. A disconnect deletes that account's scheduled posts and keeps their drafts.
+- **No change was needed in the shared publisher or scheduler.**
+- **What the existing design asks after connecting:** Jeff approves the draft in the modal, then schedules it in the Planner's list by
+  choosing the account and a time. So connecting alone does not send a daily draft yet. To make Connect the only step, approving a daily
+  draft would schedule it through the connected account of its place at its planned day's time, and, when no such account is connected,
+  keep it approved and schedule it when one connects. That change belongs in `DailyPostsController.Approve` and the daily-posts store,
+  which another run owns, so it is described here and not made.
+
+## Checks run
+
+- GeekBackend: `dotnet build` with 0 errors. `GeekBackend.Tests`: 7,059 passed, 0 failed, run on commit `0a6dfd3e` exported on its own,
+  because the shared working tree also held another run's uncommitted work. `GeekBackend.IntegrationTests`: 88 passed and 27 failed, all
+  27 in `ContentCreatorAuthorizationPipelineTests`, as before.
+- Geek-Social-v2: `npm run typecheck`, `npm run lint`, `npm test` (281 passed, 0 failed) and `npm run build` with its postbuild check, all
+  passing. The build used the placeholder values from `test/set-env.ts` in a temporary `.env.production.local`, deleted afterwards.
+- Not checked: a real connect against LinkedIn or Google. Migration 0130 has not run against a database; it runs at GeekRepository's
+  next start.
+
+## Jeff's steps
+
+1. **LinkedIn Page:** click "Connect a LinkedIn Page", sign in as an administrator of the Geek @ Your Spot Page, and allow. If the
+   Accounts page then says LinkedIn refused the permissions, LinkedIn has not approved the Community Management API for the app yet:
+   check its status on the app's Products tab in the LinkedIn Developer Portal. Once connected, approve today's LinkedIn draft in the
+   Planner and schedule it in the Planner's list.
+2. **Google Business Profile:** apply for Basic API Access as described above. Once approved and the APIs are enabled, click "Connect a
+   Google Business Profile", sign in with the profile's owner or manager, and choose the location.
+
 # Fix notes: Meta's "URL Blocked" when connecting Facebook (8 Dec 2026)
 
 ## What was wrong
