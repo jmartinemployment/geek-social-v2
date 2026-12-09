@@ -135,7 +135,7 @@ export function DailyDraftDialog({
       >
         <div className="flex flex-wrap items-center justify-between gap-3 bg-navy px-[22px] py-[18px] text-white">
           <h2 id={titleId} className="font-heading text-xl font-extrabold">
-            Daily draft for {place}
+            {current.variant ? "Campaign draft" : "Daily draft"} for {place}
           </h2>
           <button ref={closeRef} type="button" onClick={onClose} className={buttonClass.onNavy}>
             Close
@@ -148,8 +148,30 @@ export function DailyDraftDialog({
             <dd>{current.plannedFor ? longDay(current.plannedFor) : "No day is planned."}</dd>
             <dt className="font-semibold">Place</dt>
             <dd>{place}</dd>
+            {current.plannedAt ? (
+              <>
+                <dt className="font-semibold">Time</dt>
+                <dd>
+                  <Time value={current.plannedAt} />
+                </dd>
+              </>
+            ) : null}
             <dt className="font-semibold">Kind</dt>
             <dd>{postKindWords(current.postKind)}</dd>
+            {current.variant ? (
+              <>
+                <dt className="font-semibold">Callout</dt>
+                <dd>
+                  {current.variant}: {current.callout}
+                </dd>
+                <dt className="font-semibold">Tool</dt>
+                <dd>{current.tool}</dd>
+                <dt className="font-semibold">Use Case</dt>
+                <dd>{current.useCase}</dd>
+                <dt className="font-semibold">Campaign</dt>
+                <dd>{current.campaign}</dd>
+              </>
+            ) : null}
             <dt className="font-semibold">State</dt>
             <dd className="flex flex-wrap items-center gap-2">
               <Badge tone={REVIEW_TONE[state] ?? "neutral"}>{reviewStateWords(state)}</Badge>

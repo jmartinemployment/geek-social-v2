@@ -2,8 +2,8 @@ import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ApproveResult } from "@/app/(app)/planner/actions";
-import { PlannerCalendar, draftsByDay } from "@/components/planner/PlannerCalendar";
+import type { ApproveDaysResult, ApproveResult } from "@/app/(app)/planner/actions";
+import { PlannerCalendar, draftsByDay, waitingBetween } from "@/components/planner/PlannerCalendar";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 
@@ -80,7 +80,18 @@ const NO_APPROVAL = async (): Promise<ApproveResult> => {
   throw new Error("Nothing should be approved in this test.");
 };
 
-function calendar(posts: Post[], accounts: SocialAccount[] | null, drafts: AgentRunDraft[], approve: (draftId: string) => Promise<ApproveResult>) {
+/** A range approval that is never expected: the tests that approve days pass their own. */
+const NO_DAYS = async (): Promise<ApproveDaysResult> => {
+  throw new Error("No days should be approved in this test.");
+};
+
+function calendar(
+  posts: Post[],
+  accounts: SocialAccount[] | null,
+  drafts: AgentRunDraft[],
+  approve: (draftId: string) => Promise<ApproveResult>,
+  approveDays: (from: string, to: string) => Promise<ApproveDaysResult> = NO_DAYS,
+) {
   return (
     <PlannerCalendar
       posts={posts}
@@ -91,6 +102,7 @@ function calendar(posts: Post[], accounts: SocialAccount[] | null, drafts: Agent
       capped={false}
       draftsCapped={false}
       approve={approve}
+      approveDays={approveDays}
     />
   );
 }
@@ -232,7 +244,11 @@ const DAILY = [
   RUN_DRAFT,
 ];
 
-const draftButtons = () => within(month()).queryAllByRole("button").filter((button) => button.getAttribute("aria-haspopup") === "dialog");
+/** The draft buttons on the calendar: each opens its draft in a dialog (the day's and the week's Approve open a confirmation instead). */
+const draftButtons = () =>
+  within(month())
+    .queryAllByRole("button")
+    .filter((button) => button.getAttribute("aria-haspopup") === "dialog" && !(button.textContent ?? "").startsWith("Approve this"));
 const dayCell = (day: string) => within(month()).getByText(day, { selector: "div" }).closest("td") as HTMLElement;
 const dialog = () => screen.getByRole("dialog");
 
@@ -244,7 +260,7 @@ test("each daily draft is on the date it is planned for, never moved by the time
     shown(POSTS, ACCOUNTS, DAILY);
     assert.equal(draftButtons().length, 3);
     assert.equal(within(dayCell("8")).queryAllByRole("button").length, 0);
-    const ninth = within(dayCell("9")).getAllByRole("button");
+    const ninth = within(dayCell("9")).getAllByRole("button").filter((button) => button.textContent !== "Approve this day");
     assert.deepEqual(
       ninth.map((button) => button.textContent),
       ["FacebookProblemWaiting for approval", "Google Business ProfileProblemWaiting for approval"],
@@ -408,4 +424,115 @@ test("Escape and Close close the modal and give focus back to the draft, and Tab
   fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
   assert.equal(screen.queryByRole("dialog"), null);
   assert.equal(document.activeElement, opener);
+});
+
+// ----- Campaign drafts and approving a day or a week -----
+
+const campaign = (id: string, platform: string, variant: string, plannedAt: string, change: Partial<AgentRunDraft> = {}): AgentRunDraft =>
+  daily(id, {
+    method: "campaign_post",
+    platform,
+    plannedFor: "2026-12-10",
+    postKind: "prize",
+    campaign: "test-week-1",
+    variant,
+    callout: { A: "PAYROLL TAXES DONE RIGHT", B: "STILL DOING PAYROLL BY HAND", C: "GET YOUR WEEKENDS BACK" }[variant],
+    tool: "Gusto",
+    useCase: "AI Payroll Tax",
+    plannedAt,
+    ...change,
+  });
+
+// 9:00 AM, 12:30 PM and 6:00 PM in New York on 10 December 2026, given in the reverse order.
+const CAMPAIGN = [
+  campaign("c-fb-c", "facebook", "C", "2026-12-10T23:00:00Z"),
+  campaign("c-fb-b", "facebook", "B", "2026-12-10T17:30:00Z"),
+  campaign("c-ig-a", "instagram", "A", "2026-12-10T14:00:00Z"),
+  campaign("c-fb-a", "facebook", "A", "2026-12-10T14:00:00Z"),
+];
+
+test("campaign drafts are on their day in the order of their slots, each with its time and its callout", () => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  try {
+    shown(POSTS, ACCOUNTS, CAMPAIGN);
+    const tenth = within(dayCell("10"))
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-haspopup") === "dialog" && button.textContent !== "Approve this day");
+    assert.deepEqual(
+      tenth.map((button) => button.textContent),
+      [
+        "FacebookPrize9:00 AM · A: PAYROLL TAXES DONE RIGHTWaiting for approval",
+        "InstagramPrize9:00 AM · A: PAYROLL TAXES DONE RIGHTWaiting for approval",
+        "FacebookPrize12:30 PM · B: STILL DOING PAYROLL BY HANDWaiting for approval",
+        "FacebookPrize6:00 PM · C: GET YOUR WEEKENDS BACKWaiting for approval",
+      ],
+    );
+    fireEvent.click(tenth[2]);
+    const inside = within(dialog());
+    screen.getByRole("dialog", { name: "Campaign draft for Facebook" });
+    inside.getByText("B: STILL DOING PAYROLL BY HAND");
+    inside.getByText("Gusto");
+    inside.getByText("AI Payroll Tax");
+    inside.getByText("test-week-1");
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test("only drafts waiting for approval are counted for a day or a week", () => {
+  const drafts = [...CAMPAIGN, ...DAILY, campaign("c-li-a", "linkedin", "A", "2026-12-10T14:00:00Z", { reviewState: "approved" })];
+  assert.deepEqual(waitingBetween(drafts, "2026-12-10", "2026-12-10").map((draft) => draft.id).sort(), ["c-fb-a", "c-fb-b", "c-fb-c", "c-ig-a"]);
+  assert.equal(waitingBetween(drafts, "2026-12-06", "2026-12-12").length, 6);
+  assert.equal(waitingBetween(drafts, "2026-12-11", "2026-12-12").length, 0);
+});
+
+test("Approve this day asks first, Cancel approves nothing, and confirming approves that day's waiting drafts", async () => {
+  const asked: [string, string][] = [];
+  const approveDays = async (from: string, to: string): Promise<ApproveDaysResult> => {
+    asked.push([from, to]);
+    return { ok: true, approved: 4 };
+  };
+  render(calendar(POSTS, ACCOUNTS, [...CAMPAIGN, ...DAILY], NO_APPROVAL, approveDays));
+  // The 9th has two waiting daily drafts, the 10th four waiting campaign drafts; the 10th's approved Instagram draft is not counted.
+  assert.equal(within(dayCell("8")).queryByRole("button", { name: "Approve this day" }), null);
+  const opener = within(dayCell("10")).getByRole("button", { name: "Approve this day" });
+  fireEvent.click(opener);
+  const inside = within(screen.getByRole("dialog", { name: "Approve this day" }));
+  inside.getByText("Approve the 4 drafts waiting for approval on Thursday 10 December 2026?");
+  inside.getByText(/Approving schedules and publishes nothing\./);
+  assert.equal(document.activeElement, inside.getByRole("button", { name: "Cancel" }));
+
+  fireEvent.click(inside.getByRole("button", { name: "Cancel" }));
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.deepEqual(asked, []);
+  assert.equal(document.activeElement, opener);
+
+  fireEvent.click(opener);
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve 4 drafts" }));
+  });
+  assert.deepEqual(asked, [["2026-12-10", "2026-12-10"]]);
+  within(screen.getByRole("dialog")).getByText("You approved 4 drafts. Nothing was scheduled or published.");
+});
+
+test("Approve this week approves the waiting drafts from its Sunday to its Saturday, and a refusal is GeekAPI's sentence", async () => {
+  const asked: [string, string][] = [];
+  const approveDays = async (from: string, to: string): Promise<ApproveDaysResult> => {
+    asked.push([from, to]);
+    return { ok: false, error: "At most 31 days are approved at once." };
+  };
+  render(calendar(POSTS, ACCOUNTS, [...CAMPAIGN, ...DAILY], NO_APPROVAL, approveDays));
+  const weeks = within(month()).getAllByRole("button", { name: "Approve this week" });
+  assert.equal(weeks.length, 1);
+  fireEvent.click(weeks[0]);
+  within(screen.getByRole("dialog", { name: "Approve this week" })).getByText(
+    "Approve the 6 drafts waiting for approval on Sunday 6 December 2026 to Saturday 12 December 2026?",
+  );
+  await act(async () => {
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve 6 drafts" }));
+  });
+  assert.deepEqual(asked, [["2026-12-06", "2026-12-12"]]);
+  within(screen.getByRole("dialog")).getByText("At most 31 days are approved at once.");
 });

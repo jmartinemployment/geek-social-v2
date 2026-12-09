@@ -138,6 +138,17 @@ export interface AgentRunDraft {
   plannedFor?: string | null;
   /** A daily draft's kind (`DailyPostKind`); null on every other draft, and absent from a GeekAPI before the daily posts. */
   postKind?: string | null;
+  /**
+   * A campaign draft's test campaign (method "campaign_post"): its name, its variant ("A", "B" or "C") and the callout drawn on its
+   * starburst, the tool and the Use Case it advertises, and the instant it is planned for (its time slot). Null on every other draft,
+   * and absent from a GeekAPI before the campaigns.
+   */
+  campaign?: string | null;
+  variant?: string | null;
+  callout?: string | null;
+  tool?: string | null;
+  useCase?: string | null;
+  plannedAt?: string | null;
 }
 
 /** PATCH api/geek-content-creator/drafts/{id}. */

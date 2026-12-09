@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { approveDraft } from "@/app/(app)/planner/actions";
+import { approveDays, approveDraft } from "@/app/(app)/planner/actions";
 import { DraftCard, OrphanPost } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -82,6 +82,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           capped={posts.value.length === PAGE}
           draftsCapped={drafts.ok && drafts.value.length === PAGE}
           approve={approveDraft}
+          approveDays={approveDays}
         />
       </>
     );

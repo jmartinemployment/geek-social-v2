@@ -77,6 +77,12 @@ export const draftSchema = z.object({
   reviewedAt: z.string().min(1).nullish(),
   plannedFor: z.iso.date().nullish(),
   postKind: z.string().min(1).nullish(),
+  campaign: z.string().min(1).nullish(),
+  variant: z.string().min(1).nullish(),
+  callout: z.string().min(1).nullish(),
+  tool: z.string().min(1).nullish(),
+  useCase: z.string().min(1).nullish(),
+  plannedAt: z.string().min(1).nullish(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /**
@@ -142,6 +148,13 @@ export function runsApi(send: Send) {
      */
     approveDraft: async (draftId: string) =>
       readChecked(await send(`${base}/drafts/${id(draftId)}/approve`, { method: "POST" }), draftSchema, "the approved draft"),
+    /**
+     * Approves every daily and campaign draft waiting for approval and planned for a day from `from` to `to` ("YYYY-MM-DD", both
+     * included, at most 31 days), and answers the drafts approved. A draft in any other state is left as it is. Approving schedules and
+     * publishes nothing.
+     */
+    approveDays: async (from: string, to: string) =>
+      readChecked(await send(`${base}/drafts/approve-range`, json({ from, to })), z.array(draftSchema), "the approved drafts"),
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (draftId: string) => {
       const response = await send(`${base}/drafts/${id(draftId)}/carousel.pdf`);

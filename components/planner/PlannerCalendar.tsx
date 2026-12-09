@@ -3,7 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import type { ApproveResult } from "@/app/(app)/planner/actions";
+import type { ApproveDaysResult, ApproveResult } from "@/app/(app)/planner/actions";
+import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
@@ -95,21 +96,35 @@ export function reviewOptions(drafts: AgentRunDraft[]): string[] {
 }
 
 /**
- * The planned drafts the filters leave, by day: a review state off hides drafts in it. A daily draft is placed on the date it is planned
- * for, as that date reads, never moved by a time zone: it names a day, not an instant. A draft goes through no account, so the account
- * filter leaves it.
+ * The planned drafts the filters leave, by day: a review state off hides drafts in it. A daily or campaign draft is placed on the date
+ * it is planned for, as that date reads, never moved by a time zone: it names a day, not an instant. Within a day a campaign draft is
+ * in the order of its time slot (a daily draft has none and comes first), then by place. A draft goes through no account, so the
+ * account filter leaves it.
  */
 export function draftsByDay(drafts: AgentRunDraft[], offReviews: Set<string>): Map<string, AgentRunDraft[]> {
   const byDay = new Map<string, AgentRunDraft[]>();
   const shown = plannedDrafts(drafts)
     .filter((draft) => !offReviews.has(reviewStateOf(draft)))
-    .sort((a, b) => placeRank(a.platform) - placeRank(b.platform) || a.platform.localeCompare(b.platform) || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) =>
+        (a.plannedAt ?? "").localeCompare(b.plannedAt ?? "") ||
+        placeRank(a.platform) - placeRank(b.platform) ||
+        a.platform.localeCompare(b.platform) ||
+        a.id.localeCompare(b.id),
+    );
   for (const draft of shown) {
     const key = draft.plannedFor as string;
     byDay.set(key, [...(byDay.get(key) ?? []), draft]);
   }
   return byDay;
 }
+
+/**
+ * The planned drafts waiting for approval on the days from `from` to `to` ("YYYY-MM-DD", both included), whatever the filters show:
+ * what "Approve this day" and "Approve this week" approve.
+ */
+export const waitingBetween = (drafts: AgentRunDraft[], from: string, to: string): AgentRunDraft[] =>
+  plannedDrafts(drafts).filter((draft) => reviewStateOf(draft) === "waiting" && (draft.plannedFor as string) >= from && (draft.plannedFor as string) <= to);
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
@@ -135,6 +150,7 @@ export function PlannerCalendar({
   capped,
   draftsCapped,
   approve,
+  approveDays,
 }: {
   posts: Post[];
   /** The drafts read; those planned for a day (the daily drafts) are on the calendar. */
@@ -150,6 +166,8 @@ export function PlannerCalendar({
   draftsCapped: boolean;
   /** Approves a daily draft (the planner's server action). */
   approve: (draftId: string) => Promise<ApproveResult>;
+  /** Approves every draft waiting on a range of days (the planner's server action), once Jeff confirms. */
+  approveDays: (from: string, to: string) => Promise<ApproveDaysResult>;
 }) {
   const zone = useZone();
   const today = useSyncExternalStore(
@@ -165,6 +183,8 @@ export function PlannerCalendar({
   const [pickedId, setPickedId] = useState<string | null>(null);
   // The daily draft open in the dialog, as it was when opened, and the button that opened it.
   const [opened, setOpened] = useState<{ draft: AgentRunDraft; opener: HTMLElement } | null>(null);
+  // The day or week being approved, as it was when its button was pressed, and the button.
+  const [approvingDays, setApprovingDays] = useState<{ label: string; from: string; to: string; waiting: number; opener: HTMLElement } | null>(null);
 
   const accountList = useMemo(() => accountOptions(posts, accounts), [posts, accounts]);
   const statuses = useMemo(() => statusOptions(posts), [posts]);
@@ -212,7 +232,7 @@ export function PlannerCalendar({
                 {postStatusWords(status)}
               </Check>
             ))}
-            {reviews.length > 0 ? <p className="mt-1 text-xs font-semibold text-soft">Daily drafts</p> : null}
+            {reviews.length > 0 ? <p className="mt-1 text-xs font-semibold text-soft">Daily and campaign drafts</p> : null}
             {reviews.map((state) => (
               <Check key={`review-${state}`} checked={!offReviews.has(state)} onChange={() => toggle(offReviews, state, setOffReviews)}>
                 {reviewStateWords(state)}
@@ -266,9 +286,13 @@ export function PlannerCalendar({
               </tr>
             </thead>
             <tbody>
-              {monthWeeks(month).map((week) => (
+              {monthWeeks(month).flatMap((week) => {
+                const weekWaiting = waitingBetween(drafts, week[0].key, week[6].key).length;
+                return [
                 <tr key={week[0].key}>
-                  {week.map((day) => (
+                  {week.map((day) => {
+                    const dayWaiting = waitingBetween(drafts, day.key, day.key).length;
+                    return (
                     <td
                       key={day.key}
                       className={`h-28 border-b border-r border-line p-1.5 align-top last:border-r-0 ${day.inMonth ? "" : "bg-ground"}`}
@@ -316,17 +340,53 @@ export function PlannerCalendar({
                                 <span className="block">{postKindWords(draft.postKind)}</span>
                               </span>
                             </span>
+                            {draft.variant ? (
+                              <span className="block break-words">
+                                {draft.plannedAt ? `${clockIn(draft.plannedAt, zone)} · ` : ""}
+                                {draft.variant}: {draft.callout}
+                              </span>
+                            ) : null}
                             {/* A badge keeps to one line; in a day's narrow cell its words may wrap. */}
                             <span className="block [&>span]:whitespace-normal">
                               <Badge tone={REVIEW_TONE[reviewStateOf(draft)] ?? "neutral"}>{reviewStateWords(reviewStateOf(draft))}</Badge>
                             </span>
                           </button>
                         ))}
+                        {dayWaiting > 0 ? (
+                          <button
+                            type="button"
+                            aria-haspopup="dialog"
+                            onClick={(event) =>
+                              setApprovingDays({ label: "Approve this day", from: day.key, to: day.key, waiting: dayWaiting, opener: event.currentTarget })
+                            }
+                            className="w-full rounded-[3px] border border-orange px-1.5 py-1 text-left font-semibold text-orange hover:bg-orange hover:text-white"
+                          >
+                            Approve this day
+                          </button>
+                        ) : null}
                       </div>
                     </td>
-                  ))}
-                </tr>
-              ))}
+                    );
+                  })}
+                </tr>,
+                weekWaiting > 0 ? (
+                  <tr key={`${week[0].key}-approve`}>
+                    <td colSpan={7} className="border-b border-line px-2 py-1.5 text-right">
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={(event) =>
+                          setApprovingDays({ label: "Approve this week", from: week[0].key, to: week[6].key, waiting: weekWaiting, opener: event.currentTarget })
+                        }
+                        className={buttonClass.secondary}
+                      >
+                        Approve this week
+                      </button>
+                    </td>
+                  </tr>
+                ) : null,
+                ];
+              })}
             </tbody>
           </table>
         </div>
@@ -353,6 +413,19 @@ export function PlannerCalendar({
           approve={approve}
           onClose={() => setOpened(null)}
           returnFocusTo={opened.opener}
+        />
+      ) : null}
+
+      {approvingDays ? (
+        <ApproveDaysDialog
+          key={`${approvingDays.from}-${approvingDays.to}`}
+          label={approvingDays.label}
+          from={approvingDays.from}
+          to={approvingDays.to}
+          waiting={approvingDays.waiting}
+          approveDays={approveDays}
+          onClose={() => setApprovingDays(null)}
+          returnFocusTo={approvingDays.opener}
         />
       ) : null}
     </div>

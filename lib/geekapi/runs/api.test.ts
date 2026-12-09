@@ -199,3 +199,38 @@ test("an approval GeekAPI refuses is its own sentence and code", async () => {
     return true;
   });
 });
+
+test("approving days is a POST of the first and last day to the range route, and answers the drafts approved", async () => {
+  const sent: { path: string; init: RequestInit | undefined }[] = [];
+  const send = async (path: string, init?: RequestInit) => {
+    sent.push({ path, init });
+    return new Response(JSON.stringify([{ ...DAILY_DRAFT, reviewState: "approved", reviewedAt: "2026-12-09T11:00:00Z" }]), { status: 200 });
+  };
+  const approved = await runsApi(send).approveDays("2026-12-10", "2026-12-16");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/api/geek-content-creator/drafts/approve-range");
+  assert.equal(sent[0].init?.method, "POST");
+  assert.deepEqual(JSON.parse(String(sent[0].init?.body)), { from: "2026-12-10", to: "2026-12-16" });
+  assert.deepEqual(approved.map((draft) => draft.reviewState), ["approved"]);
+});
+
+test("a campaign draft is read with its campaign, variant, callout, tool, Use Case and slot", async () => {
+  const [draft] = await runsApi(
+    answering([
+      {
+        ...DAILY_DRAFT,
+        method: "campaign_post",
+        campaign: "test-week-1",
+        variant: "B",
+        callout: "STILL DOING PAYROLL BY HAND",
+        tool: "Gusto",
+        useCase: "AI Payroll Tax",
+        plannedAt: "2026-12-10T17:30:00+00:00",
+      },
+    ]),
+  ).drafts();
+  assert.deepEqual(
+    [draft.campaign, draft.variant, draft.callout, draft.tool, draft.useCase, draft.plannedAt],
+    ["test-week-1", "B", "STILL DOING PAYROLL BY HAND", "Gusto", "AI Payroll Tax", "2026-12-10T17:30:00+00:00"],
+  );
+});

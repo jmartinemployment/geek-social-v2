@@ -30,6 +30,26 @@ export async function approveDraft(draftId: string): Promise<ApproveResult> {
   return result;
 }
 
+/** A range approval: how many drafts GeekAPI approved, or its sentence that says why it approved none. */
+export type ApproveDaysResult = { ok: true; approved: number } | { ok: false; error: string };
+
+/**
+ * Approves every daily and campaign draft waiting for approval on the days from `from` to `to` (the Planner's "Approve this day" and
+ * "Approve this week"), after Jeff confirms. Approving schedules and publishes nothing. The planner is read again whatever GeekAPI
+ * answered.
+ */
+export async function approveDays(from: string, to: string): Promise<ApproveDaysResult> {
+  let result: ApproveDaysResult;
+  try {
+    result = { ok: true, approved: (await actionApi.approveDays(from, to)).length };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
+
 /** Deletes a draft. GeekAPI refuses while a post from it is scheduled or being sent; its sent and failed posts stay. */
 export async function deleteDraft(draftId: string): Promise<ActionResult> {
   const result = await act(async () => {
