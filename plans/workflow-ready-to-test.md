@@ -320,6 +320,14 @@ Short posts come in three kinds: **Problem**, **Prize** and **News**. Designed f
 - **Still open:** whether the problems and prizes found are kept as a list Jeff approves once and later batches draw from, or found
   fresh each batch; how posts rotate among the three kinds; what a News post links to.
 
+### The sidebar's menu (reference from Jeff, 9 Dec 2026)
+Jeff saved `plans/screenshots/2026-12-09T06-12-blotato-sidebar-menu.png` "as a reference of the menu options in the sidebar
+should contain". It shows Blotato's Developer Platform (my.blotato.com, in a YouTube tutorial): under PLATFORM, Overview,
+Calendar, Analytics, Posts, Logs, Videos, Inbox, DM automations, Accounts, Tools and Settings, with "Switch to Content Studio" above
+them. Its open page, Logs, is a table of actions (status, activity, context, endpoint, time) filtered by kind (Posts, Videos,
+Media, Accounts, DM), by state (Processing, Failed, Success), by platform and by account. Today's sidebar is Projects, Planner,
+Media Library, Media Server, CTA library and Accounts. Which of Blotato's items the sidebar takes is for Jeff to decide.
+
 ### Step 3. Projects (`9-project`)
 Replaces the Post screen, whose new state leaves Pieces as an empty half-screen.
 - **Addresses:** `/projects/<projectId>` opens on the project's latest batch; `?batch=<id>` opens another. `/post` goes with
