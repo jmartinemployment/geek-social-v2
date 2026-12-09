@@ -22,6 +22,28 @@ export interface CallbackLabel {
 }
 
 /**
+ * What a network's own refusal word means, in this app's words, for the words that say what to do next; null for any other word.
+ * LinkedIn answers `unauthorized_scope_error` when its app has not been granted a permission the sign-in asks for: for a LinkedIn Page
+ * that is the Community Management API product, which LinkedIn must approve; for a profile, Share on LinkedIn and Sign In with
+ * LinkedIn using OpenID Connect. The network's own description is never shown.
+ */
+function refusalWords(word: string | null, label: CallbackLabel): string | null {
+  if (word === "unauthorized_scope_error") {
+    const products =
+      label.platform === "linkedin_organization"
+        ? " LinkedIn grants a Page's permissions only to an app it has approved for the Community Management API, so GeekSocial's LinkedIn Pages app does not have that approval yet."
+        : label.platform === "linkedin_member"
+          ? " A profile's permissions come with the Share on LinkedIn and Sign In with LinkedIn using OpenID Connect products, so GeekSocial's LinkedIn profile app does not have both yet."
+          : "";
+    return `${label.host} refused the permissions this sign-in asks for (unauthorized_scope_error).${products} Nothing was connected.`;
+  }
+  if (word === "user_cancelled_login" || word === "user_cancelled_authorize") {
+    return `The sign-in was cancelled at ${label.host} (${word}), so nothing was connected. Connect again and allow access to finish it.`;
+  }
+  return null;
+}
+
+/**
  * What a callback's query came to: the network's refusal, a return with no code, or the code and state traded by `complete`, which
  * answers the platform the sign-in was for and its outcome. A refusal from GeekAPI is said in GeekAPI's words; anything else thrown is
  * a fault in this app and is thrown on.
@@ -35,8 +57,8 @@ export async function connectResultOf(
 
   const refused = query.get("error");
   if (refused !== null) {
-    const code = /^[a-z_]{1,40}$/i.test(refused) ? ` (${refused})` : "";
-    return failed(`${label.host} did not connect the account${code}. Nothing was connected.`);
+    const word = /^[a-z_]{1,40}$/i.test(refused) ? refused : null;
+    return failed(refusalWords(word, label) ?? `${label.host} did not connect the account${word ? ` (${word})` : ""}. Nothing was connected.`);
   }
 
   const code = query.get("code");

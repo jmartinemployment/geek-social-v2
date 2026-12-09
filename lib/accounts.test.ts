@@ -20,19 +20,21 @@ test("each kind of account posts to its network, both LinkedIn kinds to LinkedIn
   assert.equal(networkOf("linkedin_member"), "linkedin");
   assert.equal(networkOf("instagram"), "instagram");
   assert.equal(networkOf("youtube"), "youtube");
+  assert.equal(networkOf("google_business"), "google_business");
   assert.equal(networkOf("tiktok"), null);
   assert.equal(isAccountPlatform("facebook"), true);
+  assert.equal(isAccountPlatform("google_business"), true);
   assert.equal(isAccountPlatform("linkedin"), false);
 });
 
-test("every kind of account returns to exactly one of the first GeekSocial app's callbacks, Facebook and Instagram to Meta's", () => {
+test("every kind of account returns to exactly one of the first GeekSocial app's callbacks, Facebook and Instagram to Meta's, YouTube and Google Business Profile to Google's", () => {
   const returning = Object.values(CONNECT_CALLBACKS).flat();
   assert.deepEqual([...returning].sort(), [...ACCOUNT_PLATFORMS].sort());
   assert.deepEqual(Object.keys(CONNECT_CALLBACKS).sort(), ["linkedin", "linkedin-profile", "meta", "youtube"]);
   assert.deepEqual(CONNECT_CALLBACKS.meta, ["facebook", "instagram"]);
   assert.deepEqual(CONNECT_CALLBACKS.linkedin, ["linkedin_organization"]);
   assert.deepEqual(CONNECT_CALLBACKS["linkedin-profile"], ["linkedin_member"]);
-  assert.deepEqual(CONNECT_CALLBACKS.youtube, ["youtube"]);
+  assert.deepEqual(CONNECT_CALLBACKS.youtube, ["youtube", "google_business"]);
 });
 
 test("a chosen time must be ahead, a Reel half an hour ahead, and before the end of a sign-in that cannot renew", () => {

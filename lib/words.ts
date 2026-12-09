@@ -210,6 +210,7 @@ export const accountPlatformWords = lookup(
     linkedin_organization: "LinkedIn Page",
     linkedin_member: "LinkedIn profile",
     youtube: "YouTube channel",
+    google_business: "Google Business Profile",
   },
   "account kind",
 );

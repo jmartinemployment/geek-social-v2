@@ -4,8 +4,18 @@ import { ACCOUNT_PLATFORMS, CONNECT_WORDS, type AccountPlatform } from "@/lib/ac
 import type { AccountsView, SocialAccount } from "@/lib/geekapi/publishing/types";
 import { accountPlatformWords } from "@/lib/words";
 
-/** The kinds of account, in the order drawing 6-accounts.png shows them: LinkedIn first, then YouTube, Facebook and Instagram. */
-const SHOWN_ORDER = ["linkedin_organization", "linkedin_member", "youtube", "facebook", "instagram"] as const satisfies readonly AccountPlatform[];
+/**
+ * The kinds of account, in the order drawing 6-accounts.png shows them: LinkedIn first, then YouTube, Facebook and Instagram. Google
+ * Business Profile, which the drawing does not show, comes last.
+ */
+const SHOWN_ORDER = [
+  "linkedin_organization",
+  "linkedin_member",
+  "youtube",
+  "facebook",
+  "instagram",
+  "google_business",
+] as const satisfies readonly AccountPlatform[];
 
 const DEMO_HELP =
   "The demo account connects no real account. A demo connection has a name and no sign-in, and a post scheduled through it is never sent: it ends as Not sent.";

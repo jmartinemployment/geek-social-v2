@@ -26,7 +26,7 @@ const account = (change: Partial<SocialAccount>): SocialAccount => ({
   ...change,
 });
 
-const PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube"].map((platform) => ({
+const PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube", "google_business"].map((platform) => ({
   platform,
   configured: true,
   problem: null,
@@ -50,9 +50,32 @@ test("outside the demo, each kind of account offers its network's sign-in and no
   within(panel("LinkedIn Page")).getByText("Connected");
 });
 
+test("Google Business Profile has its own panel, last, with its Google sign-in, and says GeekAPI's reason when it cannot be connected", () => {
+  shown({ accounts: [account({ platform: "google_business", platformAccountId: "accounts/111/locations/9001", displayName: "Geek @ Your Spot (Miami)" })], platforms: PLATFORMS }, false);
+  const business = within(panel("Google Business Profile"));
+  business.getByRole("button", { name: "Connect a Google Business Profile" });
+  business.getByText("Geek @ Your Spot (Miami)");
+  const headings = screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent);
+  assert.equal(headings.at(-1), "Google Business Profile");
+  cleanup();
+
+  const problem = "Google Business Profile is not configured: it signs in through GeekSocial's Google OAuth client, and GEEK_SOCIAL_YOUTUBE_CLIENT_ID is not set.";
+  shown(
+    {
+      accounts: [],
+      platforms: PLATFORMS.map((p) => (p.platform === "google_business" ? { ...p, configured: false, problem } : p)),
+    },
+    false,
+  );
+  const unset = within(panel("Google Business Profile"));
+  unset.getByText(problem);
+  assert.equal(unset.queryByRole("button", { name: "Connect a Google Business Profile" }), null);
+  unset.getByText("No Google Business Profile is connected.");
+});
+
 test("in the demo, each kind of account offers a demo connection by name and no network sign-in", () => {
   shown({ accounts: [], platforms: PLATFORMS }, true);
-  assert.equal(screen.getAllByRole("button", { name: "Add a demo connection" }).length, 5);
+  assert.equal(screen.getAllByRole("button", { name: "Add a demo connection" }).length, 6);
   assert.equal(screen.queryByRole("button", { name: /^Connect / }), null);
   const youTube = within(panel("YouTube channel"));
   youTube.getByRole("textbox", { name: "Name of the demo YouTube channel" });

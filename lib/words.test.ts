@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  accountPlatformWords,
   agentWords,
   kindWords,
   pageTypeWords,
@@ -55,6 +56,7 @@ test("a release GeekAPI does not make says why in the planner's words", () => {
 
 test("a daily draft's place, kind and review state have their words, and a draft without a review state reads approved", () => {
   assert.equal(platformWords("google_business"), "Google Business Profile");
+  assert.equal(accountPlatformWords("google_business"), "Google Business Profile");
   assert.equal(platformWords("facebook"), "Facebook");
   assert.equal(postKindWords("problem"), "Problem");
   assert.equal(postKindWords("prize"), "Prize");

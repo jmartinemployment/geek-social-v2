@@ -101,6 +101,62 @@ test("each other callback finishes its one kind of account, named as before when
   }
 });
 
+test("Google's one callback keeps the platform GeekAPI read from the signed state, a YouTube channel or a Google Business Profile location", async () => {
+  const expiresAt = "2026-12-09T15:15:00Z";
+  const business = geekApi(() => ({
+    platform: "google_business",
+    outcome: {
+      connected: [],
+      choices: [
+        { platformAccountId: "accounts/111/locations/9001", displayName: "Geek @ Your Spot (Miami)" },
+        { platformAccountId: "accounts/222/locations/9002", displayName: "Geek @ Your Spot Labs" },
+      ],
+      choiceId: CHOICE_ID,
+      choiceExpiresAt: expiresAt,
+      notices: [],
+    },
+  }));
+  assert.deepEqual(await connectAtCallback(query("code=CODE1&state=STATE1"), "youtube", business.complete), {
+    platform: "google_business",
+    connected: [],
+    notices: [],
+    error: null,
+    choice: { id: CHOICE_ID, expiresAt },
+  });
+  assert.deepEqual(business.calls, [{ callback: "youtube", code: "CODE1", state: "STATE1" }]);
+
+  const channel = geekApi(() => ({ platform: "youtube", outcome: connected("youtube", "Geek @ Your Spot") }));
+  assert.equal((await connectAtCallback(query("code=C&state=S"), "youtube", channel.complete)).platform, "youtube");
+});
+
+test("LinkedIn's refusal of the permissions a sign-in asks for says which LinkedIn product the app is missing, and a cancel says so", async () => {
+  const api = geekApi(() => {
+    throw new Error("GeekAPI must not be asked.");
+  });
+
+  const page = await connectAtCallback(
+    query("error=unauthorized_scope_error&error_description=Scope+%22rw_organization_admin%22+is+not+authorized"),
+    "linkedin",
+    api.complete,
+  );
+  assert.equal(page.platform, "linkedin_organization");
+  assert.equal(
+    page.error,
+    "LinkedIn refused the permissions this sign-in asks for (unauthorized_scope_error). LinkedIn grants a Page's permissions only to an app it has approved for the Community Management API, so GeekSocial's LinkedIn Pages app does not have that approval yet. Nothing was connected.",
+  );
+  assert.doesNotMatch(page.error ?? "", /is not authorized/);
+
+  const profile = await connectAtCallback(query("error=unauthorized_scope_error"), "linkedin-profile", api.complete);
+  assert.match(profile.error ?? "", /Share on LinkedIn and Sign In with LinkedIn using OpenID Connect/);
+
+  const cancelled = await connectAtCallback(query("error=user_cancelled_authorize"), "linkedin", api.complete);
+  assert.equal(
+    cancelled.error,
+    "The sign-in was cancelled at LinkedIn (user_cancelled_authorize), so nothing was connected. Connect again and allow access to finish it.",
+  );
+  assert.equal(api.calls.length, 0);
+});
+
 test("a refusal at the network, or a return without a code or a state, is said in this app's words and GeekAPI is not asked", async () => {
   const api = geekApi(() => {
     throw new Error("GeekAPI must not be asked.");

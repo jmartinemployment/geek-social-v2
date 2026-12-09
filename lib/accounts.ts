@@ -5,7 +5,7 @@
  */
 
 /** The kinds of account GeekAPI connects, in the order the accounts page offers them (SocialAccountPlatforms). */
-export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube"] as const;
+export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube", "google_business"] as const;
 export type AccountPlatform = (typeof ACCOUNT_PLATFORMS)[number];
 
 export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
@@ -13,7 +13,8 @@ export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
 
 /**
  * The network a draft and its post name for an account of this kind (SocialAccountPlatforms.Network): both LinkedIn kinds post to
- * LinkedIn. Null for a kind this app does not know, so such an account is never offered for a post.
+ * LinkedIn, and a Google Business Profile location to Google Business Profile. Null for a kind this app does not know, so such an
+ * account is never offered for a post.
  */
 export function networkOf(platform: string): string | null {
   switch (platform) {
@@ -23,6 +24,7 @@ export function networkOf(platform: string): string | null {
     case "facebook":
     case "instagram":
     case "youtube":
+    case "google_business":
       return platform;
     default:
       return null;
@@ -57,19 +59,26 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
     host: "Google",
     explains: "Sends you to Google to sign in with the account that owns the channel, then back here. Shorts go out to the channel.",
   },
+  google_business: {
+    button: "Connect a Google Business Profile",
+    host: "Google",
+    explains:
+      "Sends you to Google to sign in with an owner or manager of the Business Profile, then back here, where you choose the location. Google must first approve GeekSocial's access to its Business Profile API.",
+  },
 };
 
 /**
  * The pages each network sends the browser back to after its sign-in, `/connect/{callback}/callback`, and the kinds of account that
  * return to each (GeekAPI's PublishingPlatformSettings.CallbackOf). They are the redirect addresses the first GeekSocial app registered
- * with each network's app, kept as they are, so GeekAPI sends the same ones. Facebook and Instagram share Meta's: GeekAPI tells them
- * apart by the platform in the state it signed when the connection started.
+ * with each network's app, kept as they are, so GeekAPI sends the same ones. Facebook and Instagram share Meta's, and YouTube and
+ * Google Business Profile share the Google OAuth client's: GeekAPI tells them apart by the platform in the state it signed when the
+ * connection started.
  */
 export const CONNECT_CALLBACKS = {
   meta: ["facebook", "instagram"],
   linkedin: ["linkedin_organization"],
   "linkedin-profile": ["linkedin_member"],
-  youtube: ["youtube"],
+  youtube: ["youtube", "google_business"],
 } as const satisfies Record<string, readonly AccountPlatform[]>;
 export type ConnectCallback = keyof typeof CONNECT_CALLBACKS;
 
@@ -81,7 +90,8 @@ export const isPublishable = (postType: string) => (PUBLISHABLE_POST_TYPES as re
 /**
  * Why a draft for this place is never scheduled, in GeekAPI's own words (PostPlatforms.CopiedOut), or null when it may be. A graphic on
  * Meta ads or Google ads is the ad: its words and its files are copied into the ad manager by hand, so no post is ever one. A Google
- * Business Profile account cannot be connected yet (Google must approve its API access first), so its daily posts are copied out too.
+ * Business Profile location can be connected on the Accounts page, but its daily posts stay copied out until Google approves
+ * GeekSocial's Business Profile API access and GeekAPI moves the place to the posted ones.
  */
 export function copiedOut(platform: string): string | null {
   switch (platform) {
