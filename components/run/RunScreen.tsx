@@ -1,5 +1,6 @@
 "use client";
 
+import { graphicOf } from "@/lib/draft-graphic";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -1312,7 +1313,7 @@ function GraphicFile({ now, graphic, place, size, number }: { now: DraftsNow; gr
   if (now.kind === "failed") return <ErrorNote message={now.reason} />;
   const draft = graphicDraft(now.drafts, graphic, place, size);
   if (!draft.ok) return <ErrorNote message={draft.error} />;
-  const address = `/api/drafts/${encodeURIComponent(draft.value.id)}/graphic.jpg`;
+  const address = graphicOf(draft.value);
   // What goes out shows every graphic at every size, so each is fetched only as it scrolls into view.
   return (
     <figure className="grid gap-1">

@@ -6,6 +6,7 @@ import type { ApproveResult } from "@/app/(app)/planner/actions";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { copiedOut } from "@/lib/accounts";
+import { graphicOf } from "@/lib/draft-graphic";
 import { longDay } from "@/lib/calendar";
 import { errorText } from "@/lib/errors";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
@@ -15,8 +16,8 @@ import { platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@
 /** A draft's review state as a badge: waiting asks for Jeff, being rewritten is under way, approved is done, stopped needs him. */
 export const REVIEW_TONE: Record<string, BadgeTone> = { waiting: "warn", rewriting: "busy", approved: "good", stopped: "bad" };
 
-/** The address of a daily draft's picture: the app's own route, which reads it from GeekAPI. The browser never calls GeekAPI. */
-export const graphicOf = (draft: Pick<AgentRunDraft, "id">) => `/api/drafts/${encodeURIComponent(draft.id)}/graphic.jpg`;
+/** The address of a daily or campaign draft's picture: the app's own route, naming the draft and its file (lib/draft-graphic). */
+export { graphicOf };
 
 /**
  * Why a draft cannot be approved now, in words, or null when it can. Only a draft waiting for approval is approved; one no longer in

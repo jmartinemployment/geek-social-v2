@@ -1,5 +1,6 @@
 "use client";
 
+import { graphicOf } from "@/lib/draft-graphic";
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
@@ -52,7 +53,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
   const [scheduleAccount, setScheduleAccount] = useState<string | null>(null);
   const underWay = posts.some((post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status));
   const hashtags = draft.postType === "authority_post" ? readStored(hashtagsSchema, draft.hashtags, "Its hashtags") : null;
-  const graphicAddress = draft.postType === "graphic" ? `/api/drafts/${encodeURIComponent(draft.id)}/graphic.jpg` : null;
+  const graphicAddress = draft.postType === "graphic" ? graphicOf(draft) : null;
 
   async function copy() {
     setCopying(true);

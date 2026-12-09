@@ -265,8 +265,8 @@ test("each daily draft is on the date it is planned for, never moved by the time
       ninth.map((button) => button.textContent),
       ["FacebookProblemWaiting for approval", "Google Business ProfileProblemWaiting for approval"],
     );
-    assert.equal(ninth[0].querySelector("img")?.getAttribute("src"), "/api/drafts/daily-fb/graphic.jpg");
-    assert.equal(ninth[1].querySelector("img")?.getAttribute("src"), "/api/drafts/daily-gbp/graphic.jpg");
+    assert.equal(ninth[0].querySelector("img")?.getAttribute("src"), "/api/drafts/daily-fb/graphic.jpg?file=media-daily-fb");
+    assert.equal(ninth[1].querySelector("img")?.getAttribute("src"), "/api/drafts/daily-gbp/graphic.jpg?file=media-daily-gbp");
     const tenth = within(dayCell("10"));
     tenth.getByText("Instagram");
     tenth.getByText("Prize");
@@ -315,7 +315,7 @@ test("a daily draft opens in a modal with its picture, headline, caption as plai
   screen.getByRole("dialog", { name: "Daily draft for Facebook" });
   const inside = within(open);
   const picture = inside.getByRole("img", { name: "The picture for Facebook: Leads go cold after five" });
-  assert.equal(picture.getAttribute("src"), "/api/drafts/daily-fb/graphic.jpg");
+  assert.equal(picture.getAttribute("src"), "/api/drafts/daily-fb/graphic.jpg?file=media-daily-fb");
   inside.getByText("Leads go cold after five");
   inside.getByText("Wednesday 9 December 2026");
   inside.getByText("Problem");
@@ -586,4 +586,14 @@ test("an approved draft says where its publishing stands: scheduled for its time
     if (zone === undefined) delete process.env.TZ;
     else process.env.TZ = zone;
   }
+});
+
+test("a draft drawn again shows its new picture: its picture's address names its new file", () => {
+  const { rerender } = shown(POSTS, ACCOUNTS, CAMPAIGN);
+  const src = () => within(dayCell("10")).getByRole("button", { name: /^Facebook.*6:00 PM|^Facebook.*C:/ }).querySelector("img")?.getAttribute("src");
+  assert.equal(src(), "/api/drafts/c-fb-c/graphic.jpg?file=media-c-fb-c");
+  // The redraw gives the draft a new file; the page reads the drafts again and the picture's address changes with it.
+  const redrawn = CAMPAIGN.map((draft) => (draft.id === "c-fb-c" ? { ...draft, mediaId: "media-c-fb-c-v2" } : draft));
+  rerender(calendar(POSTS, ACCOUNTS, redrawn, NO_APPROVAL));
+  assert.equal(src(), "/api/drafts/c-fb-c/graphic.jpg?file=media-c-fb-c-v2");
 });

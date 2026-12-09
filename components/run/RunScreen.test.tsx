@@ -567,14 +567,14 @@ test("each graphic is shown from its draft's file on every place, and each ad at
   shown(runScreen({ piece: "graphic" }));
   const out = within(column("What goes out"));
   const linkedIn = within(out.getByRole("article", { name: "LinkedIn Page: ad 1" }));
-  assert.equal(linkedIn.getByRole("img").getAttribute("src"), "/api/drafts/g1-li/graphic.jpg");
+  assert.equal(linkedIn.getByRole("img").getAttribute("src"), "/api/drafts/g1-li/graphic.jpg?file=media-g1-li");
   linkedIn.getByRole("link", { name: LINK });
   within(out.getByRole("article", { name: "Instagram: ad 1" })).getByText("Instagram links no caption: its link is the one in your bio.");
 
   const meta = within(out.getByRole("article", { name: "Meta ads: ad 1" }));
   assert.deepEqual(
     meta.getAllByRole("img").map((img) => img.getAttribute("src")),
-    ["/api/drafts/g1-meta-sq/graphic.jpg", "/api/drafts/g1-meta-tall/graphic.jpg"],
+    ["/api/drafts/g1-meta-sq/graphic.jpg?file=media-g1-meta-sq", "/api/drafts/g1-meta-tall/graphic.jpg?file=media-g1-meta-tall"],
   );
   meta.getByText("A free books review 1.");
   meta.getByText("Free Books Review 1");

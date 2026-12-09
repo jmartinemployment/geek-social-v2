@@ -99,9 +99,9 @@ test("a graphic shows its picture, its caption and its link, and is scheduled li
   screen.getByText("Ad");
   screen.getByText("Facebook");
   screen.getByText("Day 15 is too late to fix last month.");
-  assert.equal(screen.getByRole("img").getAttribute("src"), "/api/drafts/draft-1/graphic.jpg");
+  assert.equal(screen.getByRole("img").getAttribute("src"), "/api/drafts/draft-1/graphic.jpg?file=media-1");
   assert.equal(screen.getByRole("link", { name: LINK }).getAttribute("href"), LINK);
-  assert.equal(screen.getByRole("link", { name: "Download the ad" }).getAttribute("href"), "/api/drafts/draft-1/graphic.jpg");
+  assert.equal(screen.getByRole("link", { name: "Download the ad" }).getAttribute("href"), "/api/drafts/draft-1/graphic.jpg?file=media-1");
   screen.getByRole("button", { name: "Schedule" });
 });
 
@@ -116,7 +116,7 @@ test("an ad shows its file and its words to copy, points to its CTA, and is neve
   shown(draft({ platform: "meta_ads", title: "Free Books Review", bodyText: words, linkUrl: CTA_LINK }));
   screen.getByText("Meta ads");
   screen.getByText("The ad, copied out");
-  assert.equal(screen.getByRole("img").getAttribute("src"), "/api/drafts/draft-1/graphic.jpg");
+  assert.equal(screen.getByRole("img").getAttribute("src"), "/api/drafts/draft-1/graphic.jpg?file=media-1");
   screen.getByText((_, element) => element?.tagName === "P" && element.textContent === words);
   screen.getByRole("link", { name: CTA_LINK });
   screen.getByText("An ad for Meta is not posted: copy its words and its files into Meta Ads Manager.");
