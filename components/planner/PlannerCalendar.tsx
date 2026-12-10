@@ -25,17 +25,33 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useId, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
-import type { ApproveDaysResult, ApproveResult, RescheduleResult } from "@/app/(app)/planner/actions";
+import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
 import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, longDay, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
-import { afterMove, dropOn, moveRefusal, slotOf, type Drop, type Move, type Slot } from "@/lib/draft-moves";
+import { afterMove, dayOfMove, dropOnTarget, moveRefusal, slotOf, type Drop, type Move, type Slot } from "@/lib/draft-moves";
+import { headlineOf } from "@/lib/draft-edit";
 import { errorText } from "@/lib/errors";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, DailyPlanTime } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
+import {
+  WEEK_ROWS,
+  WEEK_ZONE,
+  WEEK_ZONE_WORDS,
+  cellId,
+  cellOf,
+  dayHeading,
+  rowWords,
+  shiftWeek,
+  weekDays,
+  weekStart,
+  weekTitle,
+  type CalendarView,
+} from "@/lib/week";
+import { weekLayout } from "@/lib/week-layout";
 import { publishStanding } from "@/lib/publish-state";
 import {
   NOT_SENT_REASON,
@@ -60,6 +76,9 @@ const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 function useZone(): string {
   return useSyncExternalStore(subscribe, localZone, () => "UTC");
 }
+
+/** Today in New York, where the week is laid out: the same on the server and in the browser. */
+const newYorkToday = () => dayKey(new Date().toISOString(), WEEK_ZONE);
 
 const STATUS_TONE: Record<string, BadgeTone> = { scheduled: "warn", publishing: "busy", published: "good", not_sent: "neutral", failed: "bad" };
 
@@ -222,6 +241,23 @@ interface Lifted {
 }
 
 const draftWords = (draft: AgentRunDraft) => `the ${platformWords(draft.platform)} draft`;
+
+/** Where a draft is dropped, in words: a half hour of the week, "Thursday 10 December 2026 at 9:00 AM ET", or a day of the month. */
+function targetWords(target: string): string {
+  const cell = cellOf(target);
+  return cell ? `${longDay(cell.day)} at ${rowWords(cell.minutes)} ${WEEK_ZONE_WORDS}` : longDay(target);
+}
+
+/** A place's short mark on a week's card; its full name is read out with it. */
+const PLACE_MARKS: Record<string, string> = {
+  facebook: "FB",
+  instagram: "IG",
+  linkedin: "LI",
+  google_business: "GBP",
+  youtube: "YT",
+  meta_ads: "Meta",
+  google_ads: "Ads",
+};
 const capitalised = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
 
 function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
@@ -234,16 +270,22 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: ()
 }
 
 /**
- * The Planner's month: every post on the day it goes out, filtered by account and status, with the post picked opening on the right
- * with why it is where it is: when and where it goes, or why it failed. A post's draft is scheduled, edited or deleted in the list.
- * Each daily draft is on the day it is planned for, with its picture, place, kind and review state; clicking one opens it in a modal
- * dialog where Jeff approves it. Approving schedules it on its account for its time; an approved draft says where its publishing stands
- * (scheduled, waiting for its account, missed).
+ * The Planner's calendar, by the week (the default) or by the month, chosen with Week and Month and kept in the page's address
+ * (?view=month): every post at the time it goes out, filtered by account and status, with the post picked opening on the right with why
+ * it is where it is: when and where it goes, or why it failed. A post's draft is scheduled, edited or deleted in the list. Each daily
+ * and campaign draft is at its time with its picture or its place, kind and badge; clicking one opens it in a modal dialog where Jeff
+ * edits its words and its time and approves it. Approving schedules it on its account for its time; an approved draft says where its
+ * publishing stands (scheduled, waiting for its account, missed).
  *
- * A daily or campaign draft waiting for approval, or approved and not yet published, is dragged to another day to move it there
- * (lib/draft-moves): with a mouse or pen once it moves a few pixels, with a finger after a press and hold, or with Space, the arrow keys
- * and Space again. It keeps its time of day. A day whose time has passed refuses it, and its own day leaves it where it is. It moves at
- * once, while GeekAPI is asked; a refusal puts it back and says GeekAPI's sentence.
+ * The week is laid out on New York's clock (ET), whatever the viewer's zone: seven days, Sunday first, each in half hours from 6:00 AM
+ * to 10:00 PM, a card before or after them in the nearest edge row with its own time (lib/week, lib/week-layout). The month is laid out
+ * by the day, each post on its day in the viewer's zone and each draft on the date it is planned for.
+ *
+ * A daily or campaign draft waiting for approval, or approved and not yet published, is dragged to move it (lib/draft-moves): with a
+ * mouse or pen once it moves a few pixels, with a finger after a press and hold, or with Space, the arrow keys and Space again. In the
+ * week it goes to the half hour it is dropped on, at that half hour's start in New York; in the month, to the day it is dropped on, at
+ * its own time of day. A time that has passed refuses it, and its own place leaves it where it is. It moves at once, while GeekAPI is
+ * asked; a refusal puts it back and says GeekAPI's sentence.
  */
 export function PlannerCalendar({
   posts,
@@ -256,10 +298,12 @@ export function PlannerCalendar({
   approve,
   approveDays,
   reschedule,
+  editWords,
   dailyPlan,
+  initialView = "week",
 }: {
   posts: Post[];
-  /** The drafts read; those planned for a day (the daily drafts) are on the calendar. */
+  /** The drafts read; those planned for a day (the daily and campaign drafts) are on the calendar. */
   drafts: AgentRunDraft[];
   /** The connected accounts, or null when they could not be read (`accountsProblem` says why). */
   accounts: SocialAccount[] | null;
@@ -276,11 +320,15 @@ export function PlannerCalendar({
   approveDays: (from: string, to: string) => Promise<ApproveDaysResult>;
   /** Moves a daily or campaign draft to a new instant, as ISO 8601 (the planner's server action). */
   reschedule: (draftId: string, plannedAt: string) => Promise<RescheduleResult>;
+  /** Changes a daily or campaign draft's words (the planner's server action). */
+  editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
   /**
    * The hour a daily draft publishes at and its time zone, from the workspace's daily plan (7:00 AM in New York when it has none), or
    * null when the plan could not be read: a daily draft whose time is then unknown does not move.
    */
   dailyPlan: DailyPlanTime | null;
+  /** The view the page opens on, from its address. */
+  initialView?: CalendarView;
 }) {
   const zone = useZone();
   const today = useSyncExternalStore(
@@ -288,13 +336,18 @@ export function PlannerCalendar({
     () => dayKey(new Date().toISOString(), localZone()),
     () => dayKey(new Date().toISOString(), "UTC"),
   );
+  // The week is New York's, on the server and in the browser alike.
+  const todayInWeek = useSyncExternalStore(subscribe, newYorkToday, newYorkToday);
+  const [view, setView] = useState<CalendarView>(initialView);
   const [shown, setShown] = useState<Month | null>(null);
   const month = shown ?? monthOf(today);
+  const [shownWeek, setShownWeek] = useState<string | null>(null);
+  const week = shownWeek ?? weekStart(todayInWeek);
   const [offAccounts, setOffAccounts] = useState<Set<string>>(() => new Set());
   const [offStatuses, setOffStatuses] = useState<Set<string>>(() => new Set());
   const [offReviews, setOffReviews] = useState<Set<string>>(() => new Set());
   const [pickedId, setPickedId] = useState<string | null>(null);
-  // The daily draft open in the dialog, as it was when opened, and the button that opened it.
+  // The draft open in the dialog, as it was when opened, and the button that opened it.
   const [opened, setOpened] = useState<{ draft: AgentRunDraft; opener: HTMLElement } | null>(null);
   // The day or week being approved, as it was when its button was pressed, and the button.
   const [approvingDays, setApprovingDays] = useState<{ label: string; from: string; to: string; waiting: number; opener: HTMLElement } | null>(null);
@@ -326,7 +379,30 @@ export function PlannerCalendar({
     return { slot, refusal: moveRefusal(draft, slot, postOf(draft, live.posts), now) };
   };
   const anyMoves = plannedDrafts(live.drafts).some((draft) => movesOf(draft).refusal === null);
-  const dropFor = (day: string): Drop | null => (lifted ? dropOn(lifted.draft, lifted.slot, day, lifted.now, zone) : null);
+  const dropFor = (target: string): Drop | null => (lifted ? dropOnTarget(lifted.draft, lifted.slot, target, lifted.now, zone) : null);
+
+  const chooseView = (next: CalendarView) => {
+    setView(next);
+    // The view is kept in the address, so a reload or a shared link opens on it; the week is the address without one.
+    const address = new URL(window.location.href);
+    if (next === "month") address.searchParams.set("view", "month");
+    else address.searchParams.delete("view");
+    window.history.replaceState(null, "", `${address.pathname}${address.search}${address.hash}`);
+  };
+
+  /** Moves a draft to an instant as a drag does, at once while GeekAPI is asked; the dialog's Save waits for GeekAPI's answer. */
+  const moveDraft = (draft: AgentRunDraft, at: string) =>
+    new Promise<RescheduleResult>((resolve) => {
+      const day = dayKey(at, slotOf(draft, dailyPlan)?.zone ?? WEEK_ZONE);
+      startMove(async () => {
+        applyMove({ draftId: draft.id, day, at });
+        try {
+          resolve(await reschedule(draft.id, at));
+        } catch (err) {
+          resolve({ ok: false, error: errorText(err) });
+        }
+      });
+    });
 
   // Space clicks a button when it comes up: the Space that picks a draft up or drops it does not also open it.
   const keepKeyFromClicking = (activatorEvent: Event | null) => {
@@ -348,19 +424,20 @@ export function PlannerCalendar({
     const was = lifted;
     dropped(activatorEvent);
     if (!was || !over) return;
-    const day = String(over.id);
-    const drop = dropOn(was.draft, was.slot, day, new Date(), zone);
+    const target = String(over.id);
+    const drop = dropOnTarget(was.draft, was.slot, target, new Date(), zone);
     if (!drop.ok) {
       if (!drop.same) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved. ${drop.reason}`);
       return;
     }
+    const day = dayOfMove(was.slot, target, drop.at);
     startMove(async () => {
       applyMove({ draftId: was.draft.id, day, at: drop.at });
       try {
         const result = await reschedule(was.draft.id, drop.at);
-        if (!result.ok) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${longDay(day)}: ${result.error}`);
+        if (!result.ok) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${targetWords(target)}: ${result.error}`);
       } catch (err) {
-        setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${longDay(day)}: ${errorText(err)}`);
+        setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${targetWords(target)}: ${errorText(err)}`);
       }
     });
   };
@@ -372,10 +449,10 @@ export function PlannerCalendar({
       return draft?.plannedFor ? `Picked up ${draftWords(draft)} on ${longDay(draft.plannedFor)}.` : undefined;
     },
     onDragOver: ({ over }) => {
-      if (!over) return "Not over a day.";
+      if (!over) return view === "week" ? "Not over a half hour." : "Not over a day.";
       const drop = dropFor(String(over.id));
-      const day = longDay(String(over.id));
-      return drop && !drop.ok && !drop.same ? `${day}. ${drop.reason}` : `${day}.`;
+      const where = capitalised(targetWords(String(over.id)));
+      return drop && !drop.ok && !drop.same ? `${where}. ${drop.reason}` : `${where}.`;
     },
     onDragEnd: ({ active, over }) => {
       const draft = liftedOf(active);
@@ -383,12 +460,12 @@ export function PlannerCalendar({
       const what = capitalised(draftWords(draft));
       if (!over) return `${what} stays on ${longDay(draft.plannedFor)}.`;
       const drop = dropFor(String(over.id));
-      if (!drop || drop.ok) return `${what} is moving to ${longDay(String(over.id))}.`;
-      return drop.same ? `${what} stays on ${longDay(draft.plannedFor)}.` : `${what} was not moved. ${drop.reason}`;
+      if (!drop || drop.ok) return `${what} is moving to ${targetWords(String(over.id))}.`;
+      return drop.same ? `${what} stays where it is.` : `${what} was not moved. ${drop.reason}`;
     },
     onDragCancel: ({ active }) => {
       const draft = liftedOf(active);
-      return draft?.plannedFor ? `Moving was cancelled. ${capitalised(draftWords(draft))} stays on ${longDay(draft.plannedFor)}.` : undefined;
+      return draft?.plannedFor ? `Moving was cancelled. ${capitalised(draftWords(draft))} stays where it is.` : undefined;
     },
   };
   const byDay = new Map<string, Post[]>();
@@ -396,6 +473,8 @@ export function PlannerCalendar({
     const key = dayKey(post.scheduledFor, zone);
     byDay.set(key, [...(byDay.get(key) ?? []), post]);
   }
+  const days = weekDays(week);
+  const layout = view === "week" ? weekLayout(live.drafts, visible, days, offReviews, dailyPlan) : null;
   const picked = visible.find((post) => post.id === pickedId) ?? null;
   const accountName = (post: Post) =>
     accountList.find((option) => option.id === post.accountId)?.name ?? (post.accountId ? "An account no longer connected" : "No account");
@@ -408,6 +487,28 @@ export function PlannerCalendar({
   };
 
   const navButton = `${buttonClass.onNavy} px-3`;
+  const title = view === "week" ? weekTitle(week) : monthTitle(month);
+  const weekWaitingAll = waitingBetween(live.drafts, days[0], days[6]).length;
+  const approveDayButton = (day: string, waiting: number) => (
+    <button
+      type="button"
+      aria-haspopup="dialog"
+      onClick={(event) => setApprovingDays({ label: "Approve this day", from: day, to: day, waiting, opener: event.currentTarget })}
+      className="w-full rounded-[3px] border border-orange px-1.5 py-1 text-left font-semibold text-orange hover:bg-orange hover:text-white"
+    >
+      Approve this day
+    </button>
+  );
+  const weekDraft = (draft: AgentRunDraft, at: string | null) => (
+    <WeekDraft
+      key={draft.id}
+      draft={draft}
+      at={at}
+      refusal={movesOf(draft).refusal}
+      moving={live.moving.includes(draft.id)}
+      onOpen={(opener) => setOpened({ draft, opener })}
+    />
+  );
 
   return (
     <div className="flex flex-col gap-6 p-4 sm:p-6 xl:flex-row xl:items-start">
@@ -441,22 +542,48 @@ export function PlannerCalendar({
         </div>
       </section>
 
-      <section className="min-w-0 flex-1 border border-line bg-white" aria-label={monthTitle(month)}>
+      <section className="min-w-0 flex-1 border border-line bg-white" aria-label={title}>
         <div className="flex flex-wrap items-center justify-between gap-3 bg-navy px-[22px] py-[14px] text-white">
-          <h2 className="font-heading text-xl font-extrabold">{monthTitle(month)}</h2>
+          <h2 className="font-heading text-xl font-extrabold">{title}</h2>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={navButton} aria-label="The month before" onClick={() => setShown(shiftMonth(month, -1))}>
-              ‹
-            </button>
-            <button type="button" className={navButton} aria-label="The month after" onClick={() => setShown(shiftMonth(month, 1))}>
-              ›
-            </button>
-            <button type="button" className={buttonClass.onNavy} onClick={() => setShown(null)}>
-              Today
-            </button>
-            <span className={`${buttonClass.primary} pointer-events-none`} aria-current="page">
-              Calendar
-            </span>
+            {view === "week" ? (
+              <>
+                <button type="button" className={navButton} aria-label="The week before" onClick={() => setShownWeek(shiftWeek(week, -1))}>
+                  ‹
+                </button>
+                <button type="button" className={navButton} aria-label="The week after" onClick={() => setShownWeek(shiftWeek(week, 1))}>
+                  ›
+                </button>
+                <button type="button" className={buttonClass.onNavy} onClick={() => setShownWeek(null)}>
+                  Today
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className={navButton} aria-label="The month before" onClick={() => setShown(shiftMonth(month, -1))}>
+                  ‹
+                </button>
+                <button type="button" className={navButton} aria-label="The month after" onClick={() => setShown(shiftMonth(month, 1))}>
+                  ›
+                </button>
+                <button type="button" className={buttonClass.onNavy} onClick={() => setShown(null)}>
+                  Today
+                </button>
+              </>
+            )}
+            <div role="group" aria-label="Calendar view" className="flex gap-2">
+              {(["week", "month"] as const).map((each) => (
+                <button
+                  key={each}
+                  type="button"
+                  aria-pressed={view === each}
+                  onClick={() => chooseView(each)}
+                  className={view === each ? buttonClass.primary : buttonClass.onNavy}
+                >
+                  {each === "week" ? "Week" : "Month"}
+                </button>
+              ))}
+            </div>
             <Link href="/planner?view=list" className={buttonClass.onNavy}>
               List
             </Link>
@@ -481,10 +608,33 @@ export function PlannerCalendar({
             </ErrorNote>
           </div>
         ) : null}
-        {zone === "UTC" ? <p className="px-4 pt-2 text-xs text-soft">Days and times in UTC.</p> : null}
-        {anyMoves ? (
-          <p className="px-4 pt-2 text-xs text-soft">Drag a daily or campaign draft to another day to move it there. It keeps its time of day.</p>
-        ) : null}
+        {view === "week" ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2">
+            <p className="text-xs text-soft">
+              Times are New York time ({WEEK_ZONE_WORDS}).
+              {anyMoves ? " Drag a daily or campaign draft to another day or half hour to move it there." : ""}
+            </p>
+            {weekWaitingAll > 0 ? (
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                onClick={(event) =>
+                  setApprovingDays({ label: "Approve this week", from: days[0], to: days[6], waiting: weekWaitingAll, opener: event.currentTarget })
+                }
+                className={buttonClass.secondary}
+              >
+                Approve this week
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            {zone === "UTC" ? <p className="px-4 pt-2 text-xs text-soft">Days and times in UTC.</p> : null}
+            {anyMoves ? (
+              <p className="px-4 pt-2 text-xs text-soft">Drag a daily or campaign draft to another day to move it there. It keeps its time of day.</p>
+            ) : null}
+          </>
+        )}
         <DndContext
           id={dndId}
           sensors={sensors}
@@ -496,10 +646,74 @@ export function PlannerCalendar({
             announcements,
             screenReaderInstructions: {
               draggable:
-                "To move this draft to another day, press Space to pick it up, the arrow keys to choose the day, and Space again to drop it there. Escape cancels. Enter opens the draft.",
+                view === "week"
+                  ? "To move this draft, press Space to pick it up, the arrow keys to choose the day and the half hour, and Space again to drop it there. Escape cancels. Enter opens the draft."
+                  : "To move this draft to another day, press Space to pick it up, the arrow keys to choose the day, and Space again to drop it there. Escape cancels. Enter opens the draft.",
             },
           }}
         >
+        {layout ? (
+          <div className="mt-2 max-h-[75vh] overflow-auto">
+            <table className="w-full min-w-[60rem] table-fixed border-collapse text-xs">
+              <thead className="sticky top-0 z-10 bg-white">
+                <tr>
+                  <th scope="col" className="w-[4.5rem] border-b border-r border-line px-1.5 py-2 text-left font-semibold text-soft">
+                    {WEEK_ZONE_WORDS}
+                  </th>
+                  {days.map((day) => {
+                    const dayWaiting = waitingBetween(live.drafts, day, day).length;
+                    return (
+                      <th key={day} scope="col" className="border-b border-r border-line px-1.5 py-2 text-left align-top font-semibold last:border-r-0">
+                        <span className={`block text-[13px] ${day === todayInWeek ? "text-orange" : "text-navy"}`} aria-current={day === todayInWeek ? "date" : undefined}>
+                          {dayHeading(day)}
+                        </span>
+                        {dayWaiting > 0 ? <span className="mt-1 block font-normal">{approveDayButton(day, dayWaiting)}</span> : null}
+                      </th>
+                    );
+                  })}
+                </tr>
+              </thead>
+              <tbody>
+                {layout.untimed.size > 0 ? (
+                  <tr>
+                    <th scope="row" className="border-b border-r border-line px-1.5 py-1 text-left align-top font-semibold text-soft">
+                      Time not known
+                    </th>
+                    {days.map((day) => (
+                      <td key={day} className="border-b border-r border-line p-1 align-top last:border-r-0">
+                        <div className="grid gap-1">{(layout.untimed.get(day) ?? []).map((draft) => weekDraft(draft, null))}</div>
+                      </td>
+                    ))}
+                  </tr>
+                ) : null}
+                {WEEK_ROWS.map((minutes) => (
+                  <tr key={minutes}>
+                    <th
+                      scope="row"
+                      className={`whitespace-nowrap border-r border-line px-1.5 py-1 text-left align-top font-normal text-soft ${minutes % 60 === 0 ? "border-t" : ""}`}
+                    >
+                      {rowWords(minutes)}
+                    </th>
+                    {days.map((day) => {
+                      const id = cellId(day, minutes);
+                      return (
+                        <WeekCell key={id} id={id} hour={minutes % 60 === 0} drop={dropFor(id)}>
+                          {(layout.cells.get(id) ?? []).map((item) =>
+                            item.kind === "post" ? (
+                              <WeekPost key={item.post.id} post={item.post} picked={item.post.id === pickedId} onPick={() => setPickedId(item.post.id)} />
+                            ) : (
+                              weekDraft(item.draft, item.at)
+                            ),
+                          )}
+                        </WeekCell>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] table-fixed border-collapse text-xs">
             <thead>
@@ -551,18 +765,7 @@ export function PlannerCalendar({
                             onOpen={(opener) => setOpened({ draft, opener })}
                           />
                         ))}
-                        {dayWaiting > 0 ? (
-                          <button
-                            type="button"
-                            aria-haspopup="dialog"
-                            onClick={(event) =>
-                              setApprovingDays({ label: "Approve this day", from: day.key, to: day.key, waiting: dayWaiting, opener: event.currentTarget })
-                            }
-                            className="w-full rounded-[3px] border border-orange px-1.5 py-1 text-left font-semibold text-orange hover:bg-orange hover:text-white"
-                          >
-                            Approve this day
-                          </button>
-                        ) : null}
+                        {dayWaiting > 0 ? approveDayButton(day.key, dayWaiting) : null}
                       </div>
                     </DayCell>
                     );
@@ -589,7 +792,8 @@ export function PlannerCalendar({
             </tbody>
           </table>
         </div>
-        <DragOverlay dropAnimation={null}>{lifted ? <LiftedDraft lifted={lifted} zone={zone} /> : null}</DragOverlay>
+        )}
+        <DragOverlay dropAnimation={null}>{lifted ? <LiftedDraft lifted={lifted} zone={zone} compact={view === "week"} /> : null}</DragOverlay>
         </DndContext>
       </section>
 
@@ -612,6 +816,10 @@ export function PlannerCalendar({
           draft={openNow ?? opened.draft}
           listed={openNow !== null}
           approve={approve}
+          editWords={editWords}
+          move={moveDraft}
+          post={postOf(openNow ?? opened.draft, live.posts)}
+          dailyPlan={dailyPlan}
           onClose={() => setOpened(null)}
           returnFocusTo={opened.opener}
           zone={zone}
@@ -634,31 +842,144 @@ export function PlannerCalendar({
   );
 }
 
+/** How a place a draft may be dropped on looks while one is carried: refused (greyed, and red under the pointer), or orange under it. */
+function dropLook(drop: Drop | null, isOver: boolean): string {
+  if (drop === null) return "";
+  if (!drop.ok && !drop.same) {
+    return isOver ? "cursor-not-allowed bg-status-bad-bg outline-2 -outline-offset-2 outline-status-bad" : "cursor-not-allowed bg-ground opacity-50";
+  }
+  return drop.ok && isOver ? "bg-orange/10 outline-2 -outline-offset-2 outline-orange" : "";
+}
+
+const dropState = (drop: Drop | null) => (drop === null ? undefined : drop.ok ? "allowed" : drop.same ? "own" : "refused");
+
 /**
  * A day on the calendar, where a draft picked up may be dropped. While one is carried, a day whose time has passed for it looks
  * refused (greyed, and red under the pointer), and the day it would move to is outlined in orange.
  */
 function DayCell({ day, inMonth, drop, children }: { day: string; inMonth: boolean; drop: Drop | null; children: React.ReactNode }) {
   const { setNodeRef, isOver } = useDroppable({ id: day });
-  const refused = drop !== null && !drop.ok && !drop.same;
-  const look =
-    drop === null
-      ? ""
-      : refused
-        ? isOver
-          ? "cursor-not-allowed bg-status-bad-bg outline-2 -outline-offset-2 outline-status-bad"
-          : "cursor-not-allowed bg-ground opacity-50"
-        : drop.ok && isOver
-          ? "bg-orange/10 outline-2 -outline-offset-2 outline-orange"
-          : "";
   return (
     <td
       ref={setNodeRef}
-      data-drop={drop === null ? undefined : drop.ok ? "allowed" : drop.same ? "own" : "refused"}
-      className={`h-28 border-b border-r border-line p-1.5 align-top last:border-r-0 ${inMonth ? "" : "bg-ground"} ${look}`}
+      data-drop={dropState(drop)}
+      className={`h-28 border-b border-r border-line p-1.5 align-top last:border-r-0 ${inMonth ? "" : "bg-ground"} ${dropLook(drop, isOver)}`}
     >
       {children}
     </td>
+  );
+}
+
+/**
+ * A half hour of the week (`id` is its cell id), where a draft picked up may be dropped: it then goes out at the half hour's start in
+ * New York. While one is carried, a half hour that has passed looks refused, and the one it would move to is outlined in orange.
+ */
+function WeekCell({ id, hour, drop, children }: { id: string; hour: boolean; drop: Drop | null; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id });
+  return (
+    <td
+      ref={setNodeRef}
+      data-cell={id}
+      data-drop={dropState(drop)}
+      className={`h-9 border-r border-line p-0.5 align-top last:border-r-0 ${hour ? "border-t" : "border-t border-t-line/40"} ${dropLook(drop, isOver)}`}
+    >
+      <div className="grid gap-0.5">{children}</div>
+    </td>
+  );
+}
+
+/** A place's mark on a week's card: its short mark, with its full name for a screen reader. */
+function PlaceMark({ platform }: { platform: string }) {
+  return (
+    <span className="shrink-0 rounded-[3px] bg-navy px-1 text-[10px] font-bold leading-4 text-white">
+      <span aria-hidden="true">{PLACE_MARKS[platform] ?? platformWords(platform)}</span>
+      <span className="sr-only">{platformWords(platform)}</span>
+    </span>
+  );
+}
+
+/**
+ * What a daily or campaign draft shows in the week, kept small: its place, its own time in New York (a time outside the rows shows
+ * here, in the edge row it sits in), a short headline (a campaign's variant first), and its badge.
+ */
+function WeekFace({ draft, at }: { draft: AgentRunDraft; at: string | null }) {
+  const headline = headlineOf(draft) || draft.callout || postKindWords(draft.postKind);
+  return (
+    <>
+      <span className="flex min-w-0 items-center gap-1">
+        <PlaceMark platform={draft.platform} />
+        <span className="truncate font-semibold">{at ? clockIn(at, WEEK_ZONE) : "Time not known"}</span>
+      </span>
+      <span className="block truncate">
+        {draft.variant ? `${draft.variant}: ` : ""}
+        {headline}
+      </span>
+      <span className="block [&>span]:whitespace-normal">
+        <DraftBadge draft={draft} zone={WEEK_ZONE} />
+      </span>
+    </>
+  );
+}
+
+/**
+ * A daily or campaign draft in its half hour of the week: clicking it (or Enter) opens it. One that may move is dragged to another half
+ * hour; one that may not says why when the pointer rests on it. While it is carried it is dimmed in place, and while GeekAPI is asked to
+ * move it, it is busy.
+ */
+function WeekDraft({
+  draft,
+  at,
+  refusal,
+  moving,
+  onOpen,
+}: {
+  draft: AgentRunDraft;
+  /** Its time, or null when it is not known. */
+  at: string | null;
+  refusal: string | null;
+  moving: boolean;
+  onOpen: (opener: HTMLElement) => void;
+}) {
+  const movable = refusal === null && !moving;
+  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: draft.id, disabled: !movable });
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      {...(movable ? { ...attributes, ...listeners } : {})}
+      aria-haspopup="dialog"
+      aria-busy={moving || undefined}
+      title={refusal ?? undefined}
+      onClick={(event) => onOpen(event.currentTarget)}
+      className={`grid w-full min-w-0 gap-0.5 rounded-[3px] border bg-white px-1 py-0.5 text-left text-[11px] leading-tight ${
+        isDragging ? "border-dashed border-navy opacity-40" : "border-line hover:border-navy"
+      } ${movable ? "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing" : ""} ${moving ? "opacity-60" : ""}`}
+    >
+      <WeekFace draft={draft} at={at} />
+    </button>
+  );
+}
+
+/** A post in its half hour of the week, whatever its status: picking it opens it on the right. A post never moves here. */
+function WeekPost({ post, picked, onPick }: { post: Post; picked: boolean; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      aria-pressed={picked}
+      className={`grid w-full min-w-0 gap-0.5 rounded-[3px] border bg-white px-1 py-0.5 text-left text-[11px] leading-tight ${
+        picked ? "border-orange" : "border-line hover:border-navy"
+      }`}
+    >
+      <span className="flex min-w-0 items-center gap-1">
+        <PlaceMark platform={post.platform} />
+        <span className="truncate font-semibold">{clockIn(post.scheduledFor, WEEK_ZONE)}</span>
+      </span>
+      <span className="block truncate">{post.title ?? post.bodyText}</span>
+      <span className="block">
+        <Badge tone={STATUS_TONE[post.status] ?? "neutral"}>{postStatusWords(post.status)}</Badge>
+      </span>
+    </button>
   );
 }
 
@@ -726,19 +1047,19 @@ function CalendarDraft({
   );
 }
 
-/** The draft as it is carried: a lifted copy of its card, outlined in orange, or in red over a day that refuses it. */
-function LiftedDraft({ lifted, zone }: { lifted: Lifted; zone: string }) {
+/** The draft as it is carried: a lifted copy of its card, outlined in orange, or in red over a place that refuses it. */
+function LiftedDraft({ lifted, zone, compact }: { lifted: Lifted; zone: string; compact: boolean }) {
   const { over } = useDndContext();
-  const drop = over ? dropOn(lifted.draft, lifted.slot, String(over.id), lifted.now, zone) : null;
+  const drop = over ? dropOnTarget(lifted.draft, lifted.slot, String(over.id), lifted.now, zone) : null;
   const refused = drop !== null && !drop.ok && !drop.same;
   return (
     <div
       aria-hidden="true"
-      className={`grid w-full gap-1 rounded-[3px] border-2 bg-white p-1.5 text-left text-xs shadow-lg ${
+      className={`grid w-full rounded-[3px] border-2 bg-white text-left shadow-lg ${compact ? "gap-0.5 px-1 py-0.5 text-[11px] leading-tight" : "gap-1 p-1.5 text-xs"} ${
         refused ? "cursor-not-allowed border-status-bad" : "cursor-grabbing border-orange"
       }`}
     >
-      <DraftFace draft={lifted.draft} zone={zone} />
+      {compact ? <WeekFace draft={lifted.draft} at={drop?.ok ? drop.at : lifted.slot.at} /> : <DraftFace draft={lifted.draft} zone={zone} />}
     </div>
   );
 }

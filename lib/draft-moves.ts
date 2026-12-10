@@ -1,7 +1,8 @@
-import { dayAndClockIn, instantOn, minutesIn } from "@/lib/calendar";
+import { dayAndClockIn, dayKey, instantOn, minutesIn } from "@/lib/calendar";
 import type { Post } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime } from "@/lib/geekapi/runs/types";
 import { PLANNED_METHODS } from "@/lib/publish-state";
+import { WEEK_ZONE, WEEK_ZONE_WORDS, cellInstant, cellOf, placeOf, type Cell } from "@/lib/week";
 import { reviewStateOf } from "@/lib/words";
 
 /**
@@ -9,7 +10,8 @@ import { reviewStateOf } from "@/lib/words";
  * draft's slot (9:00 AM, 12:30 PM or 6:00 PM) is held on New York's wall clock, as GeekAPI writes it (CampaignDays.TimeZone); a daily
  * draft's on its daily plan's, at the plan's hour (7:00 AM in New York when the workspace has no plan, as GeekAPI's ApprovedDrafts). A
  * draft is drawn on the day it is planned for, never moved by the viewer's time zone, so the day it is dropped on is the day it is
- * planned for, and its new instant is that day at its time of day in its own zone, daylight saving included. Nothing here reads the
+ * planned for, and its new instant is that day at its time of day in its own zone, daylight saving included. In the week view it is
+ * dropped on a half hour instead (lib/week), and its new instant is that half hour's start on New York's clock. Nothing here reads the
  * clock: the caller says what now is.
  */
 
@@ -51,8 +53,8 @@ export function slotOf(draft: Pick<AgentRunDraft, "method" | "plannedFor" | "pla
   return at ? { at, zone } : null;
 }
 
-/** An approved draft's publishing that may still move: it is not published yet and not missed or refused. */
-const MOVABLE_PUBLISHING = ["waiting_account", "scheduling", "scheduled"];
+/** An approved draft's publishing that may still move (or be edited): it is not published yet and not missed or refused. */
+export const MOVABLE_PUBLISHING = ["waiting_account", "scheduling", "scheduled"];
 
 /**
  * Why a draft on the calendar cannot be dragged to another day, in words, or null when it can. One waiting for approval moves, and
@@ -128,6 +130,34 @@ export function dropOn(draft: Pick<AgentRunDraft, "plannedFor">, slot: Slot, day
   }
   return { ok: true, at };
 }
+
+/**
+ * Dropping a draft on a half hour of the week view (lib/week): it then publishes at the start of that half hour on New York's clock,
+ * whatever its time of day was. The cell it sits in now does nothing (a time outside the week's rows sits in the nearest edge row, so
+ * dropping it there leaves it as it is), and a half hour that has passed (or is less than a minute away) refuses it. Its day is the day
+ * the new instant falls on in its own zone, as the day it is planned for is.
+ */
+export function dropInCell(slot: Slot, cell: Cell, now: Date): Drop {
+  const here = placeOf(slot.at);
+  if (here.day === cell.day && here.minutes === cell.minutes) return { ok: false, same: true, reason: "It is already at this time." };
+  const at = cellInstant(cell);
+  if (new Date(at).getTime() - now.getTime() < MIN_LEAD_MS) {
+    return { ok: false, same: false, reason: `${dayAndClockIn(at, WEEK_ZONE)} ${WEEK_ZONE_WORDS} has passed, so it does not move there.` };
+  }
+  return { ok: true, at };
+}
+
+/**
+ * Dropping a draft on a target of either view: a half hour of the week (a cell id) or a day of the month (a day key). `zone` is the
+ * viewer's, which a refusal on a day says the time in; a half hour's refusal says it in New York's.
+ */
+export function dropOnTarget(draft: Pick<AgentRunDraft, "plannedFor">, slot: Slot, target: string, now: Date, zone: string): Drop {
+  const cell = cellOf(target);
+  return cell ? dropInCell(slot, cell, now) : dropOn(draft, slot, target, now, zone);
+}
+
+/** The day a move puts a draft on: the dropped day for a month's day, or the day its new instant falls on in its own zone. */
+export const dayOfMove = (slot: Slot, target: string, at: string): string => (cellOf(target) ? dayKey(at, slot.zone) : target);
 
 /** A move of one draft to a day, at the instant it then publishes at. */
 export interface Move {

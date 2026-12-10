@@ -4,7 +4,7 @@ import { refresh } from "next/cache";
 import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DraftWords } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -64,6 +64,27 @@ export async function rescheduleDraft(draftId: string, plannedAt: string): Promi
   let result: RescheduleResult;
   try {
     result = { ok: true, draft: await actionApi.rescheduleDraft(draftId, plannedAt) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
+
+/** An edit of a draft's words: the draft as GeekAPI answered it (with its new picture), or GeekAPI's sentence that says why not. */
+export type EditWordsResult = { ok: true; draft: AgentRunDraft } | { ok: false; error: string };
+
+/**
+ * Changes a daily or campaign draft's words from the Planner: its caption, the headline on its picture and the words on its starburst,
+ * each one absent left as it is. Changing the picture's words draws it again. An approved draft stays approved and scheduled, and its
+ * scheduled post takes the new words. GeekAPI refuses words that break a copy rule, or a draft that can no longer change, in its own
+ * words, which are shown as they are. The planner is read again whatever GeekAPI answered.
+ */
+export async function editDraftWords(draftId: string, words: DraftWords): Promise<EditWordsResult> {
+  let result: EditWordsResult;
+  try {
+    result = { ok: true, draft: await actionApi.editDraftWords(draftId, words) };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     result = { ok: false, error: err.message };

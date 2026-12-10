@@ -285,3 +285,49 @@ test("a daily plan is read for the hour its drafts publish at and its time zone,
   assert.deepEqual(await runsApi(answering([])).dailyPlans(), []);
   await assert.rejects(runsApi(answering([{ ...plan, hour: 24 }])).dailyPlans(), refusedNaming("0.hour"));
 });
+
+test("editing a draft's words is a POST of only the words given to its edit route, and answers the draft with its new picture", async () => {
+  const sent: { path: string; init: RequestInit | undefined }[] = [];
+  const send = async (path: string, init?: RequestInit) => {
+    sent.push({ path, init });
+    return new Response(
+      JSON.stringify({ ...DAILY_DRAFT, method: "campaign_post", mediaId: "media-9-v2", headline: "Payroll taxes, done right", callout: "DONE RIGHT" }),
+      { status: 200 },
+    );
+  };
+  const edited = await runsApi(send).editDraftWords("daily 1/x", { headline: "Payroll taxes, done right", callout: "DONE RIGHT", bodyText: undefined });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/api/geek-content-creator/drafts/daily%201%2Fx/edit");
+  assert.equal(sent[0].init?.method, "POST");
+  assert.deepEqual(sent[0].init?.headers, { "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(String(sent[0].init?.body)), { headline: "Payroll taxes, done right", callout: "DONE RIGHT" });
+  assert.deepEqual([edited.mediaId, edited.headline, edited.callout], ["media-9-v2", "Payroll taxes, done right", "DONE RIGHT"]);
+
+  await runsApi(send).editDraftWords("daily-1", { bodyText: "" });
+  assert.deepEqual(JSON.parse(String(sent[1].init?.body)), { bodyText: "" });
+});
+
+test("an edit GeekAPI refuses is its own sentence and code", async () => {
+  const sentence = "The headline has a dash character. Use a comma, a colon or a full stop; never an em or en dash.";
+  for (const status of [400, 409, 502]) {
+    const refusing = async () => new Response(JSON.stringify({ error: sentence, code: "invalid_request" }), { status });
+    await assert.rejects(runsApi(refusing).editDraftWords("daily-1", { headline: "x" }), (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.deepEqual([err.status, err.message], [status, sentence]);
+      return true;
+    });
+  }
+});
+
+test("a draft's headline is read when GeekAPI sends it, and a draft without one, or with a null or empty one, is read all the same", async () => {
+  const [sent, absent, empty] = await runsApi(
+    answering([
+      { ...DAILY_DRAFT, headline: "Leads go cold after five" },
+      DAILY_DRAFT,
+      { ...DAILY_DRAFT, method: "campaign_post", headline: null, callout: "" },
+    ]),
+  ).drafts();
+  assert.equal(sent.headline, "Leads go cold after five");
+  assert.equal("headline" in absent, false);
+  assert.deepEqual([empty.headline, empty.callout], [null, ""]);
+});

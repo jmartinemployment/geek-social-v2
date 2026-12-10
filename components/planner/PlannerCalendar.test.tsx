@@ -2,11 +2,12 @@ import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ApproveDaysResult, ApproveResult, RescheduleResult } from "@/app/(app)/planner/actions";
+import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
 import { PlannerCalendar, draftsByDay, nextDay, waitingBetween } from "@/components/planner/PlannerCalendar";
 import { DEFAULT_DAILY_PLAN, afterMove, dropOn, moveRefusal, movedSlot, slotOf } from "@/lib/draft-moves";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, DailyPlanTime } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
+import type { CalendarView } from "@/lib/week";
 
 /** Today is 4 December 2026, so the calendar opens on December. */
 beforeEach(() => mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-04T12:00:00Z") }));
@@ -91,6 +92,11 @@ const NO_MOVE = async (): Promise<RescheduleResult> => {
   throw new Error("Nothing should be moved in this test.");
 };
 
+/** An edit that is never expected: the tests that edit a draft pass their own. */
+const NO_EDIT = async (): Promise<EditWordsResult> => {
+  throw new Error("Nothing should be edited in this test.");
+};
+
 function calendar(
   posts: Post[],
   accounts: SocialAccount[] | null,
@@ -99,6 +105,9 @@ function calendar(
   approveDays: (from: string, to: string) => Promise<ApproveDaysResult> = NO_DAYS,
   reschedule: (draftId: string, plannedAt: string) => Promise<RescheduleResult> = NO_MOVE,
   dailyPlan: DailyPlanTime | null = DEFAULT_DAILY_PLAN,
+  // The month's tests below were written for the month view; the week's tests pass "week", the view the page opens on.
+  view: CalendarView = "month",
+  editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult> = NO_EDIT,
 ) {
   return (
     <PlannerCalendar
@@ -112,7 +121,9 @@ function calendar(
       approve={approve}
       approveDays={approveDays}
       reschedule={reschedule}
+      editWords={editWords}
       dailyPlan={dailyPlan}
+      initialView={view}
     />
   );
 }
@@ -315,7 +326,7 @@ test("a review state is a status filter for the daily drafts, and the account fi
   assert.equal(screen.queryByRole("checkbox", { name: "Approved" }), null);
 });
 
-test("a daily draft opens in a modal with its picture, headline, caption as plain text, date, place and kind, and Approve", () => {
+test("a daily draft opens in a modal with its picture, headline, caption to edit as plain text, date, place and kind, and Approve", () => {
   shown(POSTS, ACCOUNTS, DAILY);
   const opener = within(dayCell("9")).getByRole("button", { name: /^Facebook/ });
   fireEvent.click(opener);
@@ -331,20 +342,20 @@ test("a daily draft opens in a modal with its picture, headline, caption as plai
   inside.getByText("Problem");
   inside.getByText("Waiting for approval");
 
-  // The caption is its own text: whitespace kept, markup and a URL shown as they are, never as an element or a link.
-  const caption = inside.getByText((_, element) => element?.tagName === "P" && element.textContent === CAPTION);
-  assert.match(caption.className, /whitespace-pre-wrap/);
+  // The caption is its own text, in a field to edit: whitespace kept, markup and a URL shown as they are, never as an element or a link.
+  assert.equal((inside.getByRole("textbox", { name: "Caption" }) as HTMLTextAreaElement).value, CAPTION);
   assert.equal(open.querySelector("b"), null);
   assert.equal(inside.queryAllByRole("link").length, 0);
 
   const approve = inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement;
   assert.equal(approve.disabled, false);
   inside.getByText("Approving schedules it on its account for its time.");
-  // Approve and Close are the only things to do in it.
+  // Save (once something changed), Approve and Close are the things to do in it.
   assert.deepEqual(
     inside.getAllByRole("button").map((button) => button.textContent),
-    ["Close", "Approve"],
+    ["Close", "Save", "Approve"],
   );
+  assert.equal((inside.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, true);
   assert.equal(document.activeElement, inside.getByRole("button", { name: "Close" }));
 });
 

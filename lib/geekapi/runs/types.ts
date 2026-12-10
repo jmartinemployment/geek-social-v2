@@ -158,6 +158,22 @@ export interface AgentRunDraft {
   publishAt?: string | null;
   postId?: string | null;
   publishNote?: string | null;
+  /**
+   * The headline drawn on a daily or campaign draft's picture, once GeekAPI sends it apart from `title` (the edit route's `headline`).
+   * Absent from a GeekAPI before editing, which this app reads as `title`.
+   */
+  headline?: string | null;
+}
+
+/**
+ * POST api/geek-content-creator/drafts/{id}/edit: a daily or campaign draft's words, each one absent left as it is. `bodyText` is the
+ * caption, `headline` the words drawn on the picture, `callout` the words on its starburst; changing either of those two draws the
+ * picture again, and GeekAPI answers the draft with its new file.
+ */
+export interface DraftWords {
+  bodyText?: string;
+  headline?: string;
+  callout?: string;
 }
 
 /**

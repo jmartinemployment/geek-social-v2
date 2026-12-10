@@ -12,6 +12,7 @@ import type {
   ProjectBriefView,
   CtaInput,
   DraftEdit,
+  DraftWords,
   MediaView,
   StagedMediaView,
   UnsavedMediaView,
@@ -80,7 +81,8 @@ export const draftSchema = z.object({
   postKind: z.string().min(1).nullish(),
   campaign: z.string().min(1).nullish(),
   variant: z.string().min(1).nullish(),
-  callout: z.string().min(1).nullish(),
+  // A starburst Jeff cleared is empty words, not a missing one.
+  callout: z.string().nullish(),
   tool: z.string().min(1).nullish(),
   useCase: z.string().min(1).nullish(),
   plannedAt: z.string().min(1).nullish(),
@@ -88,6 +90,8 @@ export const draftSchema = z.object({
   publishAt: z.string().min(1).nullish(),
   postId: z.string().min(1).nullish(),
   publishNote: z.string().min(1).nullish(),
+  // Absent from a GeekAPI before editing (read as the title); its name may still change there, so nothing about it is required.
+  headline: z.string().nullish(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /** A daily plan as far as this app reads it: the hour its drafts publish at, in its time zone. */
@@ -174,6 +178,19 @@ export function runsApi(send: Send) {
      */
     rescheduleDraft: async (draftId: string, plannedAt: string) =>
       readChecked(await send(`${base}/drafts/${id(draftId)}/reschedule`, json({ plannedAt })), draftSchema, "the moved draft"),
+    /**
+     * Changes a daily or campaign draft's words: its caption, the headline on its picture, the words on its starburst, each one not sent
+     * left as it is. Changing the picture's words draws it again, and the draft is answered with its new file. An approved draft stays
+     * approved and scheduled, and its scheduled post takes the new words. Refused in GeekAPI's words (400, 409 or 502) when the words
+     * break a copy rule or the draft cannot change. Not the PATCH editDraft, which a run's draft uses.
+     */
+    editDraftWords: async (draftId: string, words: DraftWords) => {
+      const body: DraftWords = {};
+      if (words.bodyText !== undefined) body.bodyText = words.bodyText;
+      if (words.headline !== undefined) body.headline = words.headline;
+      if (words.callout !== undefined) body.callout = words.callout;
+      return readChecked(await send(`${base}/drafts/${id(draftId)}/edit`, json(body)), draftSchema, "the edited draft");
+    },
     /**
      * The workspace's daily plans, each with the hour its daily drafts publish at and its time zone (GeekAPI uses the first; with none,
      * 7:00 AM in New York). Refused unless the person is the operator.

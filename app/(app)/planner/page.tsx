@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { approveDays, approveDraft, rescheduleDraft } from "@/app/(app)/planner/actions";
+import { approveDays, approveDraft, editDraftWords, rescheduleDraft } from "@/app/(app)/planner/actions";
 import { DraftCard, OrphanPost } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -13,6 +13,7 @@ import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { copiedOut } from "@/lib/accounts";
 import { DEFAULT_DAILY_PLAN } from "@/lib/draft-moves";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
+import { calendarViewOf } from "@/lib/week";
 import { POST_STATUSES } from "@/lib/words";
 
 export const metadata: Metadata = { title: "Planner" };
@@ -21,9 +22,9 @@ export const metadata: Metadata = { title: "Planner" };
 const PAGE = 200;
 
 /**
- * The planner: the month calendar of every post and every daily draft on its planned day, where a daily draft is approved in a modal
- * (drawing 3-planner.png), or with ?view=list every draft with the posts scheduled from it, where a draft is scheduled, copied out or
- * deleted.
+ * The planner: the calendar of every post and every daily and campaign draft, by the week in half hours on New York's clock (the
+ * default) or with ?view=month by the month, where a draft is edited, moved and approved (drawing 3-planner.png); or with ?view=list
+ * every draft with the posts scheduled from it, where a draft is scheduled, copied out or deleted.
  */
 export default function Planner({ searchParams }: PageProps<"/planner">) {
   return (
@@ -87,7 +88,9 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           approve={approveDraft}
           approveDays={approveDays}
           reschedule={rescheduleDraft}
+          editWords={editDraftWords}
           dailyPlan={plans?.ok ? (plans.value[0] ?? DEFAULT_DAILY_PLAN) : null}
+          initialView={calendarViewOf(query.view)}
         />
       </>
     );
