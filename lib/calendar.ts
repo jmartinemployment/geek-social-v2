@@ -93,6 +93,59 @@ export function longDay(key: string): string {
   return longDayFormat.format(date).replace(",", "");
 }
 
+const wallFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** What a clock on the wall in `zone` reads at the instant `ms`, written as if it were UTC (milliseconds dropped). */
+function wallAt(ms: number, zone: string): number {
+  let format = wallFormats.get(zone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+    });
+    wallFormats.set(zone, format);
+  }
+  const parts = format.formatToParts(new Date(ms));
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return Date.UTC(part("year"), part("month") - 1, part("day"), part("hour"), part("minute"), part("second"));
+}
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** The minutes past midnight an instant reads in `zone`: 9:00 AM is 540. An instant that cannot be read throws. */
+export function minutesIn(iso: string, zone: string): number {
+  const ms = new Date(iso).getTime();
+  if (Number.isNaN(ms)) throw new Error(`"${iso}" is not a time.`);
+  const wall = wallAt(ms, zone);
+  return Math.floor((((wall % DAY) + DAY) % DAY) / 60_000);
+}
+
+/**
+ * The instant a day reads `minutes` past midnight on the wall in `zone`, as an ISO instant in UTC: "2026-12-10", 540 minutes, New York
+ * is "2026-12-10T14:00:00.000Z". Daylight saving is the zone's own, read from the clock, never assumed. As GeekAPI holds a slot: a time
+ * the clocks skip (2:30 AM the day they go forward) is an hour later, and a time they pass twice (1:30 AM the day they go back) is the
+ * second one, in standard time. A key that names no day throws.
+ */
+export function instantOn(key: string, minutes: number, zone: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) throw new Error(`"${key}" is not a day.`);
+  const [year, month, day] = key.split("-").map(Number);
+  for (let skipped = 0; skipped < 3; skipped++) {
+    const wall = Date.UTC(year, month - 1, day, 0, minutes + skipped * 60);
+    // The zone's offsets either side of the day are the only ones the wall time can have; each gives one candidate instant.
+    const offsets = new Set([wallAt(wall - DAY, zone) - (wall - DAY), wallAt(wall + DAY, zone) - (wall + DAY)]);
+    const found = [...offsets].map((offset) => wall - offset).filter((ms) => wallAt(ms, zone) === wall);
+    if (found.length > 0) return new Date(Math.max(...found)).toISOString();
+  }
+  throw new Error(`No instant reads ${minutes} minutes past midnight on ${key} in ${zone}.`);
+}
+
 /** The day and time an instant goes out in `zone`, as "Wed 3 Dec, 11:00 AM". */
 export function dayAndClockIn(iso: string, zone: string): string {
   const date = new Date(iso);

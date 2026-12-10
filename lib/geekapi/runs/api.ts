@@ -8,6 +8,7 @@ import type {
   AgentRunStep,
   ArticleView,
   Cta,
+  DailyPlanTime,
   ProjectBriefView,
   CtaInput,
   DraftEdit,
@@ -89,6 +90,12 @@ export const draftSchema = z.object({
   publishNote: z.string().min(1).nullish(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
+/** A daily plan as far as this app reads it: the hour its drafts publish at, in its time zone. */
+export const dailyPlanSchema = z.object({
+  hour: z.number().int().min(0).max(23),
+  timeZone: z.string().min(1),
+}) satisfies z.ZodType<DailyPlanTime>;
+
 /**
  * A project's long-form page as GeekAPI answers it, with its address or why it has none. Both must be in the answer and exactly one of
  * them set: a page with neither (or both) is refused, never read as a page with no link.
@@ -160,6 +167,18 @@ export function runsApi(send: Send) {
      */
     approveDays: async (from: string, to: string) =>
       readChecked(await send(`${base}/drafts/approve-range`, json({ from, to })), z.array(draftSchema), "the approved drafts"),
+    /**
+     * Moves a daily or campaign draft to another time: `plannedAt` is the new instant, as ISO 8601. Answers the draft as it then stands,
+     * its day, its time and, once approved, its publishing moved with it. Refused in GeekAPI's words (409 or 400) when it cannot move,
+     * such as a time already past or a post already being sent.
+     */
+    rescheduleDraft: async (draftId: string, plannedAt: string) =>
+      readChecked(await send(`${base}/drafts/${id(draftId)}/reschedule`, json({ plannedAt })), draftSchema, "the moved draft"),
+    /**
+     * The workspace's daily plans, each with the hour its daily drafts publish at and its time zone (GeekAPI uses the first; with none,
+     * 7:00 AM in New York). Refused unless the person is the operator.
+     */
+    dailyPlans: async () => readChecked(await send(`${base}/daily-posts/plans`), z.array(dailyPlanSchema), "your daily plan"),
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (draftId: string) => {
       const response = await send(`${base}/drafts/${id(draftId)}/carousel.pdf`);

@@ -2,10 +2,11 @@ import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { ApproveDaysResult, ApproveResult } from "@/app/(app)/planner/actions";
-import { PlannerCalendar, draftsByDay, waitingBetween } from "@/components/planner/PlannerCalendar";
+import type { ApproveDaysResult, ApproveResult, RescheduleResult } from "@/app/(app)/planner/actions";
+import { PlannerCalendar, draftsByDay, nextDay, waitingBetween } from "@/components/planner/PlannerCalendar";
+import { DEFAULT_DAILY_PLAN, afterMove, dropOn, moveRefusal, movedSlot, slotOf } from "@/lib/draft-moves";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DailyPlanTime } from "@/lib/geekapi/runs/types";
 
 /** Today is 4 December 2026, so the calendar opens on December. */
 beforeEach(() => mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-04T12:00:00Z") }));
@@ -85,12 +86,19 @@ const NO_DAYS = async (): Promise<ApproveDaysResult> => {
   throw new Error("No days should be approved in this test.");
 };
 
+/** A move that is never expected: the tests that drag a draft pass their own. */
+const NO_MOVE = async (): Promise<RescheduleResult> => {
+  throw new Error("Nothing should be moved in this test.");
+};
+
 function calendar(
   posts: Post[],
   accounts: SocialAccount[] | null,
   drafts: AgentRunDraft[],
   approve: (draftId: string) => Promise<ApproveResult>,
   approveDays: (from: string, to: string) => Promise<ApproveDaysResult> = NO_DAYS,
+  reschedule: (draftId: string, plannedAt: string) => Promise<RescheduleResult> = NO_MOVE,
+  dailyPlan: DailyPlanTime | null = DEFAULT_DAILY_PLAN,
 ) {
   return (
     <PlannerCalendar
@@ -103,6 +111,8 @@ function calendar(
       draftsCapped={false}
       approve={approve}
       approveDays={approveDays}
+      reschedule={reschedule}
+      dailyPlan={dailyPlan}
     />
   );
 }
@@ -596,4 +606,292 @@ test("a draft drawn again shows its new picture: its picture's address names its
   const redrawn = CAMPAIGN.map((draft) => (draft.id === "c-fb-c" ? { ...draft, mediaId: "media-c-fb-c-v2" } : draft));
   rerender(calendar(POSTS, ACCOUNTS, redrawn, NO_APPROVAL));
   assert.equal(src(), "/api/drafts/c-fb-c/graphic.jpg?file=media-c-fb-c-v2");
+});
+
+// ----- Moving a draft to another day by dragging it -----
+
+const NOW = new Date("2026-12-04T12:00:00Z");
+const NEW_YORK = { hour: 7, timeZone: "America/New_York" };
+
+test("a draft's time is a campaign's slot in New York, or a daily draft's day at its plan's hour in its plan's zone", () => {
+  // A campaign draft's slot is its planned instant, held on New York's wall clock.
+  assert.deepEqual(slotOf(CAMPAIGN[1], NEW_YORK), { at: "2026-12-10T17:30:00Z", zone: "America/New_York" });
+  assert.deepEqual(slotOf(CAMPAIGN[1], null), { at: "2026-12-10T17:30:00Z", zone: "America/New_York" });
+  // A daily draft waiting for approval has no instant yet: its day at the plan's hour, 7:00 AM in New York by default.
+  assert.deepEqual(slotOf(DAILY[1], DEFAULT_DAILY_PLAN), { at: "2026-12-09T12:00:00.000Z", zone: "America/New_York" });
+  assert.deepEqual(slotOf(DAILY[1], { hour: 18, timeZone: "America/Los_Angeles" }), { at: "2026-12-10T02:00:00.000Z", zone: "America/Los_Angeles" });
+  // A zone this computer does not know is New York's, as GeekAPI reads it.
+  assert.deepEqual(slotOf(DAILY[1], { hour: 7, timeZone: "Mars/Olympus_Mons" }), { at: "2026-12-09T12:00:00.000Z", zone: "America/New_York" });
+  // Once approved, the instant it publishes at; with the plan unread and no instant, its time is not known.
+  assert.deepEqual(slotOf({ ...DAILY[1], publishAt: "2026-12-09T13:00:00Z" }, null), { at: "2026-12-09T13:00:00Z", zone: "America/New_York" });
+  assert.equal(slotOf(DAILY[1], null), null);
+  assert.equal(slotOf(RUN_DRAFT, NEW_YORK), null);
+});
+
+test("a draft moves while it waits for approval, or is approved and not yet published, and its time is ahead", () => {
+  const refusal = (draft: AgentRunDraft, post: Pick<Post, "status"> | null = null, daily: typeof NEW_YORK | null = NEW_YORK) =>
+    moveRefusal(draft, slotOf(draft, daily), post, NOW);
+  const approved = (publishState: string | null) => ({ ...CAMPAIGN[3], reviewState: "approved", publishState, publishAt: "2026-12-10T14:00:00Z" });
+
+  assert.equal(refusal(DAILY[1]), null);
+  assert.equal(refusal(CAMPAIGN[0]), null);
+  for (const state of ["waiting_account", "scheduling", "scheduled"]) assert.equal(refusal(approved(state)), null, state);
+  assert.equal(refusal(approved("scheduled"), { status: "scheduled" }), null);
+
+  assert.equal(refusal(approved("missed")), "It was missed, so it does not move.");
+  assert.equal(refusal(approved("refused")), "It was not scheduled, so it does not move. The draft says why.");
+  assert.equal(refusal(approved(null)), "It is approved but was never scheduled, so it does not move.");
+  assert.match(refusal(approved("held")) ?? "", /does not know the publishing state "held"/);
+  assert.equal(refusal(approved("scheduled"), { status: "publishing" }), "It is being sent now, so it does not move.");
+  assert.equal(refusal(approved("scheduled"), { status: "published" }), "It is published, so it does not move.");
+  assert.equal(refusal(approved("scheduled"), { status: "failed" }), "Its post is no longer scheduled, so it does not move.");
+  assert.equal(refusal({ ...DAILY[1], reviewState: "rewriting" }), "It is being rewritten, so it does not move until the rewrite is done.");
+  assert.equal(refusal({ ...DAILY[1], reviewState: "stopped" }), "The checks stopped it, so it does not move.");
+  // Its time has passed: 7:00 AM in New York on 3 December, the day before today.
+  assert.equal(refusal({ ...DAILY[1], plannedFor: "2026-12-03" }), "Its time has passed, so it does not move.");
+  assert.equal(refusal(DAILY[1], null, null), "Its time is not known here, because your daily plan could not be read, so it does not move.");
+  assert.equal(refusal(RUN_DRAFT), "Only a daily or campaign draft planned for a day moves on the calendar.");
+});
+
+test("a draft dropped on another day keeps its time of day in New York, across daylight saving, and its own day or a past one does not move it", () => {
+  const slot = slotOf(CAMPAIGN[3], null)!;
+  assert.deepEqual(dropOn(CAMPAIGN[3], slot, "2026-12-11", NOW, "America/New_York"), { ok: true, at: "2026-12-11T14:00:00.000Z" });
+  assert.deepEqual(dropOn(CAMPAIGN[0], slotOf(CAMPAIGN[0], null)!, "2026-12-31", NOW, "UTC"), { ok: true, at: "2026-12-31T23:00:00.000Z" });
+  assert.deepEqual(dropOn(CAMPAIGN[3], slot, "2026-12-10", NOW, "America/New_York"), { ok: false, same: true, reason: "It is already on this day." });
+  assert.deepEqual(dropOn(CAMPAIGN[3], slot, "2026-12-03", NOW, "America/New_York"), {
+    ok: false,
+    same: false,
+    reason: "Its time on that day, Thu 3 Dec, 9:00 AM, has passed, so it does not move there.",
+  });
+  // Today at 9:00 AM in New York is 14:00 UTC, two hours ahead of now: it may go there. At 7:00 AM, it has passed.
+  assert.equal(dropOn(CAMPAIGN[3], slot, "2026-12-04", NOW, "UTC").ok, true);
+  assert.equal(dropOn(DAILY[1], slotOf(DAILY[1], NEW_YORK)!, "2026-12-04", NOW, "UTC").ok, false);
+  // 9:00 AM is 14:00 UTC in winter and 13:00 UTC once the clocks go forward on 14 March 2027, and 14:00 again after 7 November.
+  const march = slotOf({ ...CAMPAIGN[3], plannedFor: "2027-03-12", plannedAt: "2027-03-12T14:00:00Z" }, null)!;
+  assert.equal(movedSlot(march, "2027-03-13"), "2027-03-13T14:00:00.000Z");
+  assert.equal(movedSlot(march, "2027-03-15"), "2027-03-15T13:00:00.000Z");
+  assert.equal(movedSlot(march, "2027-11-08"), "2027-11-08T14:00:00.000Z");
+});
+
+test("a move puts the draft on its new day at its new time, with its publishing and its scheduled post, and leaves the rest", () => {
+  const draft = { ...CAMPAIGN[3], reviewState: "approved", publishState: "scheduled", publishAt: "2026-12-10T14:00:00Z", postId: "c" };
+  const moved = afterMove([draft, CAMPAIGN[0]], POSTS, { draftId: draft.id, day: "2026-12-12", at: "2026-12-12T14:00:00.000Z" });
+  assert.deepEqual(
+    [moved.drafts[0].plannedFor, moved.drafts[0].plannedAt, moved.drafts[0].publishAt],
+    ["2026-12-12", "2026-12-12T14:00:00.000Z", "2026-12-12T14:00:00.000Z"],
+  );
+  assert.equal(moved.drafts[1], CAMPAIGN[0]);
+  assert.equal(moved.posts.find((post) => post.id === "c")?.scheduledFor, "2026-12-12T14:00:00.000Z");
+  assert.equal(moved.posts.find((post) => post.id === "a"), POSTS[0]);
+  // A waiting draft has no publishing to move.
+  assert.equal(afterMove([DAILY[1]], POSTS, { draftId: "daily-fb", day: "2026-12-11", at: "2026-12-11T12:00:00.000Z" }).drafts[0].publishAt, undefined);
+});
+
+test("an arrow key carries a draft to the next day that way, and no further than the calendar's edge", () => {
+  const rect = (column: number, row: number) => ({ left: column * 100, top: row * 120, width: 100, height: 120, right: column * 100 + 100, bottom: row * 120 + 120 });
+  const days = new Map([
+    ["mon", rect(0, 0)],
+    ["tue", rect(1, 0)],
+    ["next-mon", rect(0, 1)],
+    ["next-tue", rect(1, 1)],
+  ]);
+  const at = (code: string, overId: string) => {
+    const day = days.get(overId)!;
+    // The card sits near the top of its day, above the day's middle.
+    const card = { left: day.left + 5, top: day.top + 20, width: 90, height: 40, right: day.left + 95, bottom: day.top + 60 };
+    return nextDay(new KeyboardEvent("keydown", { code }), {
+      active: "draft",
+      currentCoordinates: { x: card.left, y: card.top },
+      context: {
+        collisionRect: card,
+        droppableRects: days,
+        droppableContainers: { getEnabled: () => [...days.keys()].map((id) => ({ id })) },
+        over: { id: overId },
+      } as unknown as Parameters<typeof nextDay>[1]["context"],
+    });
+  };
+  // The carried card's middle lands on the next day's middle, stepping from the day it is over, never back onto it.
+  assert.deepEqual(at("ArrowRight", "mon"), { x: 105, y: 40 });
+  assert.deepEqual(at("ArrowDown", "mon"), { x: 5, y: 160 });
+  assert.deepEqual(at("ArrowLeft", "next-tue"), { x: 5, y: 160 });
+  assert.deepEqual(at("ArrowUp", "next-tue"), { x: 105, y: 40 });
+  assert.equal(at("ArrowUp", "mon"), undefined);
+  assert.equal(at("ArrowRight", "tue"), undefined);
+  assert.equal(at("KeyA", "mon"), undefined);
+});
+
+/** The draft cards that may be dragged, by their text: dnd-kit names each one draggable to a screen reader. */
+const draggable = () => draftButtons().filter((button) => button.getAttribute("aria-roledescription") === "draggable");
+
+test("only a draft that may move can be dragged; one that may not says why, and still opens", () => {
+  const approved = (draft: AgentRunDraft, change: Partial<AgentRunDraft>): AgentRunDraft => ({ ...draft, reviewState: "approved", ...change });
+  const drafts = [
+    DAILY[1],
+    approved(CAMPAIGN[3], { publishState: "scheduled", publishAt: "2026-12-10T14:00:00Z", postId: "c" }),
+    approved(CAMPAIGN[2], { publishState: "missed", publishAt: "2026-12-10T14:00:00Z" }),
+    approved(CAMPAIGN[1], { publishState: "scheduled", publishAt: "2026-12-10T17:30:00Z", postId: "a" }),
+    { ...CAMPAIGN[0], reviewState: "rewriting" },
+    daily("daily-past", { platform: "linkedin", plannedFor: "2026-12-02" }),
+  ];
+  shown(POSTS, ACCOUNTS, drafts);
+  assert.deepEqual(
+    draggable().map((button) => button.textContent),
+    ["FacebookProblemWaiting for approval", "FacebookPrize9:00 AM · A: PAYROLL TAXES DONE RIGHTScheduled for 9:00 AM"],
+  );
+  const reason = (name: RegExp) => within(month()).getByRole("button", { name }).getAttribute("title");
+  assert.equal(reason(/^Instagram/), "It was missed, so it does not move.");
+  // Its post (post "a") is published already.
+  assert.equal(reason(/B: STILL DOING PAYROLL BY HAND/), "It is published, so it does not move.");
+  assert.equal(reason(/C: GET YOUR WEEKENDS BACK/), "It is being rewritten, so it does not move until the rewrite is done.");
+  assert.equal(reason(/^LinkedIn/), "Its time has passed, so it does not move.");
+  assert.equal(within(month()).getByRole("button", { name: /^Facebook.*Waiting/ }).getAttribute("title"), null);
+  screen.getByText("Drag a daily or campaign draft to another day to move it there. It keeps its time of day.");
+
+  fireEvent.click(within(month()).getByRole("button", { name: /^LinkedIn/ }));
+  screen.getByRole("dialog", { name: "Daily draft for LinkedIn" });
+  cleanup();
+
+  // With the daily plan unread, a waiting daily draft's time is not known, so it stays, and nothing says drafts can be dragged.
+  render(calendar(POSTS, ACCOUNTS, [DAILY[1]], NO_APPROVAL, NO_DAYS, NO_MOVE, null));
+  assert.equal(draggable().length, 0);
+  assert.equal(screen.queryByText(/Drag a daily or campaign draft/), null);
+});
+
+/**
+ * jsdom lays nothing out, so each day is given a box by its place in the table: 100 by 120 pixels, a column for each weekday and a
+ * row for each week; anything inside a day is a smaller box inside it. The lifted copy dnd-kit places over the page is where its
+ * style puts it.
+ */
+function layOut(): () => void {
+  const original = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const lifted = this.closest<HTMLElement>('[style*="position: fixed"]');
+    if (lifted) {
+      const { top, left, width, height } = lifted.style;
+      return new DOMRect(parseFloat(left), parseFloat(top), parseFloat(width), parseFloat(height));
+    }
+    const cell = this.closest("td");
+    const row = cell?.parentElement;
+    if (!cell || !(row instanceof HTMLTableRowElement)) return new DOMRect(0, 0, 0, 0);
+    const x = cell.cellIndex * 100;
+    const y = row.rowIndex * 120;
+    return this === cell ? new DOMRect(x, y, 100, 120) : new DOMRect(x + 5, y + 20, 90, 40);
+  };
+  return () => {
+    Element.prototype.getBoundingClientRect = original;
+  };
+}
+
+/** Lets dnd-kit's keyboard listener, added after a tick, and React's updates catch up. */
+const tick = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+const key = async (code: string) => {
+  await act(async () => {
+    fireEvent.keyDown(document.activeElement ?? document.body, { code, key: code === "Space" ? " " : code });
+  });
+  await tick();
+};
+const facebookOn = (day: string) => within(dayCell(day)).queryByRole("button", { name: /^Facebook/ });
+
+test("a draft picked up with Space and carried with the arrow keys moves at once, and GeekAPI's answer read again keeps it there", async () => {
+  const restore = layOut();
+  const zone = process.env.TZ;
+  // Tokyo is fourteen hours ahead of New York: the draft lands on the day it is dropped on all the same, at 7:00 AM in New York.
+  process.env.TZ = "Asia/Tokyo";
+  try {
+    const asked: [string, string][] = [];
+    let answer: (result: RescheduleResult) => void = () => {};
+    const reschedule = (draftId: string, plannedAt: string) => {
+      asked.push([draftId, plannedAt]);
+      return new Promise<RescheduleResult>((resolve) => (answer = resolve));
+    };
+    const { rerender } = render(calendar(POSTS, ACCOUNTS, [DAILY[1]], NO_APPROVAL, NO_DAYS, reschedule));
+    const card = facebookOn("9")!;
+    card.focus();
+    await key("Space");
+    await tick();
+    assert.equal(card.getAttribute("aria-pressed"), "true");
+    // Each day before today refuses it; today does too, since 7:00 AM in New York has passed. Tomorrow and on take it.
+    assert.equal(dayCell("3").getAttribute("data-drop"), "refused");
+    assert.equal(dayCell("4").getAttribute("data-drop"), "refused");
+    assert.equal(dayCell("9").getAttribute("data-drop"), "own");
+    assert.equal(dayCell("10").getAttribute("data-drop"), "allowed");
+    await key("ArrowRight");
+    await key("Space");
+
+    assert.deepEqual(asked, [["daily-fb", "2026-12-10T12:00:00.000Z"]]);
+    assert.equal(facebookOn("9"), null);
+    const moving = facebookOn("10")!;
+    assert.equal(moving.getAttribute("aria-busy"), "true");
+    assert.equal(dayCell("10").getAttribute("data-drop"), null);
+
+    // GeekAPI answers, and the server action reads the planner again: the draft is on the 10th as GeekAPI has it.
+    const read = { ...DAILY[1], plannedFor: "2026-12-10", plannedAt: "2026-12-10T12:00:00Z" };
+    await act(async () => {
+      answer({ ok: true, draft: read });
+      rerender(calendar(POSTS, ACCOUNTS, [read], NO_APPROVAL, NO_DAYS, reschedule));
+    });
+    assert.equal(facebookOn("9"), null);
+    assert.equal(facebookOn("10")?.getAttribute("aria-busy"), null);
+    assert.equal(screen.queryByRole("alert"), null);
+  } finally {
+    restore();
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test("a move GeekAPI refuses puts the draft back and says GeekAPI's sentence", async () => {
+  const restore = layOut();
+  try {
+    const refusal = "This draft's post is being sent, so it was not moved.";
+    render(calendar(POSTS, ACCOUNTS, [DAILY[1]], NO_APPROVAL, NO_DAYS, async () => ({ ok: false, error: refusal })));
+    facebookOn("9")!.focus();
+    await key("Space");
+    await key("ArrowDown");
+    await key("Space");
+    assert.ok(facebookOn("9"));
+    assert.equal(within(month()).getByRole("alert").textContent, `The Facebook draft was not moved to Wednesday 16 December 2026: ${refusal}Dismiss`);
+    fireEvent.click(within(month()).getByRole("button", { name: "Dismiss" }));
+    assert.equal(screen.queryByRole("alert"), null);
+  } finally {
+    restore();
+  }
+});
+
+test("a draft dropped on a day whose time has passed, or on its own day, or let go with Escape, stays, and nothing is asked", async () => {
+  const restore = layOut();
+  try {
+    render(calendar(POSTS, ACCOUNTS, [DAILY[1]], NO_APPROVAL, NO_DAYS, NO_MOVE));
+    const card = facebookOn("9")!;
+    card.focus();
+    // Up a week is the 2nd, which has passed.
+    await key("Space");
+    await key("ArrowUp");
+    await key("Space");
+    assert.ok(facebookOn("9"));
+    assert.equal(
+      within(month()).getByRole("alert").firstChild?.textContent,
+      "The Facebook draft was not moved. Its time on that day, Wed 2 Dec, 7:00 AM, has passed, so it does not move there.",
+    );
+
+    // Its own day, and Escape.
+    facebookOn("9")!.focus();
+    await key("Space");
+    assert.equal(screen.queryByRole("alert"), null);
+    await key("Space");
+    facebookOn("9")!.focus();
+    await key("Space");
+    await key("ArrowRight");
+    await key("Escape");
+    assert.ok(facebookOn("9"));
+    assert.equal(screen.queryByRole("alert"), null);
+
+    // The Space that picked it up, and the key that let it go, do not click it when they come up; a key after that does.
+    assert.equal(fireEvent.keyUp(facebookOn("9")!, { code: "Escape", key: "Escape" }), false);
+    assert.equal(fireEvent.keyUp(facebookOn("9")!, { code: "Space", key: " " }), true);
+    fireEvent.click(facebookOn("9")!);
+    screen.getByRole("dialog", { name: "Daily draft for Facebook" });
+  } finally {
+    restore();
+  }
 });

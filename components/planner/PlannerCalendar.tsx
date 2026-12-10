@@ -1,17 +1,41 @@
 "use client";
 
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  TouchSensor,
+  closestCenter,
+  pointerWithin,
+  useDndContext,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type Active,
+  type Announcements,
+  type ClientRect,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragStartEvent,
+  type KeyboardCoordinateGetter,
+  type PointerSensorOptions,
+} from "@dnd-kit/core";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import type { ApproveDaysResult, ApproveResult } from "@/app/(app)/planner/actions";
+import { useId, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import type { ApproveDaysResult, ApproveResult, RescheduleResult } from "@/app/(app)/planner/actions";
 import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { publishedAddress } from "@/lib/accounts";
-import { clockIn, dayAndClockIn, dayKey, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
+import { clockIn, dayAndClockIn, dayKey, longDay, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
+import { afterMove, dropOn, moveRefusal, slotOf, type Drop, type Move, type Slot } from "@/lib/draft-moves";
+import { errorText } from "@/lib/errors";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DailyPlanTime } from "@/lib/geekapi/runs/types";
 import { publishStanding } from "@/lib/publish-state";
 import {
   NOT_SENT_REASON,
@@ -127,6 +151,79 @@ export function draftsByDay(drafts: AgentRunDraft[], offReviews: Set<string>): M
 export const waitingBetween = (drafts: AgentRunDraft[], from: string, to: string): AgentRunDraft[] =>
   plannedDrafts(drafts).filter((draft) => reviewStateOf(draft) === "waiting" && (draft.plannedFor as string) >= from && (draft.plannedFor as string) <= to);
 
+/**
+ * The post that publishes a draft, when it has one and it is among the posts read: once that post is being sent or is sent, the draft
+ * stays where it is.
+ */
+const postOf = (draft: AgentRunDraft, posts: Post[]): Post | null => (draft.postId ? (posts.find((post) => post.id === draft.postId) ?? null) : null);
+
+/**
+ * A mouse or a pen picks a draft up once it has moved a few pixels, so a click still opens it. A finger is left to the touch sensor,
+ * which waits for a press and hold, so a tap opens the draft and a swipe scrolls the page.
+ */
+class MouseAndPenSensor extends PointerSensor {
+  static activators = [
+    {
+      eventName: "onPointerDown" as const,
+      handler: ({ nativeEvent: event }: React.PointerEvent, { onActivation }: PointerSensorOptions) => {
+        if (!event.isPrimary || event.button !== 0 || event.pointerType === "touch") return false;
+        onActivation?.({ event });
+        return true;
+      },
+    },
+  ];
+}
+
+/** Space picks a draft up and drops it; Enter is left to open the draft, and drops one already picked up. */
+const KEYBOARD_CODES = { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter", "Tab"] };
+
+const DIRECTIONS: Record<string, [number, number]> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+
+/**
+ * An arrow key moves a draft picked up with the keyboard to the next day in that direction from the day it is over: the day whose
+ * middle is nearest that way, a step along the row or the column outweighing a step across it.
+ */
+export const nextDay: KeyboardCoordinateGetter = (event, { context: { collisionRect, droppableRects, droppableContainers, over } }) => {
+  const direction = DIRECTIONS[event.code];
+  if (!direction || !collisionRect) return undefined;
+  event.preventDefault();
+  const [dx, dy] = direction;
+  const from = (over ? droppableRects.get(over.id) : undefined) ?? collisionRect;
+  const fromX = from.left + from.width / 2;
+  const fromY = from.top + from.height / 2;
+  let best: ClientRect | null = null;
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (const container of droppableContainers.getEnabled()) {
+    const rect = container.id === over?.id ? undefined : droppableRects.get(container.id);
+    if (!rect) continue;
+    const x = rect.left + rect.width / 2 - fromX;
+    const y = rect.top + rect.height / 2 - fromY;
+    const along = x * dx + y * dy;
+    if (along <= 1) continue;
+    const score = along + 2 * (Math.abs(x * dy) + Math.abs(y * dx));
+    if (score < bestScore) {
+      bestScore = score;
+      best = rect;
+    }
+  }
+  return best
+    ? { x: best.left + best.width / 2 - collisionRect.width / 2, y: best.top + best.height / 2 - collisionRect.height / 2 }
+    : undefined;
+};
+
+/** A pointer drops on the day under it, and nowhere outside the days; a draft moved with the keyboard, on the day nearest it. */
+const dayUnder: CollisionDetection = (args) => (args.pointerCoordinates ? pointerWithin(args) : closestCenter(args));
+
+/** What a draft picked up carries: the draft, its time, and when it was picked up, which the days it may go to are judged by. */
+interface Lifted {
+  draft: AgentRunDraft;
+  slot: Slot;
+  now: Date;
+}
+
+const draftWords = (draft: AgentRunDraft) => `the ${platformWords(draft.platform)} draft`;
+const capitalised = (words: string) => words.charAt(0).toUpperCase() + words.slice(1);
+
 function Check({ checked, onChange, children }: { checked: boolean; onChange: () => void; children: React.ReactNode }) {
   return (
     <label className="flex cursor-pointer items-start gap-2 text-sm">
@@ -142,6 +239,11 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: ()
  * Each daily draft is on the day it is planned for, with its picture, place, kind and review state; clicking one opens it in a modal
  * dialog where Jeff approves it. Approving schedules it on its account for its time; an approved draft says where its publishing stands
  * (scheduled, waiting for its account, missed).
+ *
+ * A daily or campaign draft waiting for approval, or approved and not yet published, is dragged to another day to move it there
+ * (lib/draft-moves): with a mouse or pen once it moves a few pixels, with a finger after a press and hold, or with Space, the arrow keys
+ * and Space again. It keeps its time of day. A day whose time has passed refuses it, and its own day leaves it where it is. It moves at
+ * once, while GeekAPI is asked; a refusal puts it back and says GeekAPI's sentence.
  */
 export function PlannerCalendar({
   posts,
@@ -153,6 +255,8 @@ export function PlannerCalendar({
   draftsCapped,
   approve,
   approveDays,
+  reschedule,
+  dailyPlan,
 }: {
   posts: Post[];
   /** The drafts read; those planned for a day (the daily drafts) are on the calendar. */
@@ -170,6 +274,13 @@ export function PlannerCalendar({
   approve: (draftId: string) => Promise<ApproveResult>;
   /** Approves every draft waiting on a range of days (the planner's server action), once Jeff confirms. */
   approveDays: (from: string, to: string) => Promise<ApproveDaysResult>;
+  /** Moves a daily or campaign draft to a new instant, as ISO 8601 (the planner's server action). */
+  reschedule: (draftId: string, plannedAt: string) => Promise<RescheduleResult>;
+  /**
+   * The hour a daily draft publishes at and its time zone, from the workspace's daily plan (7:00 AM in New York when it has none), or
+   * null when the plan could not be read: a daily draft whose time is then unknown does not move.
+   */
+  dailyPlan: DailyPlanTime | null;
 }) {
   const zone = useZone();
   const today = useSyncExternalStore(
@@ -188,12 +299,98 @@ export function PlannerCalendar({
   // The day or week being approved, as it was when its button was pressed, and the button.
   const [approvingDays, setApprovingDays] = useState<{ label: string; from: string; to: string; waiting: number; opener: HTMLElement } | null>(null);
 
+  // The drafts and posts as GeekAPI last answered them, with each move under way already made, and the drafts it is moving.
+  const [live, applyMove] = useOptimistic(
+    { drafts, posts, moving: [] as string[] },
+    (state, move: Move) => ({ ...afterMove(state.drafts, state.posts, move), moving: [...state.moving, move.draftId] }),
+  );
+  const [, startMove] = useTransition();
+  const [lifted, setLifted] = useState<Lifted | null>(null);
+  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const dndId = useId();
+  const sensors = useSensors(
+    useSensor(MouseAndPenSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { keyboardCodes: KEYBOARD_CODES, coordinateGetter: nextDay }),
+  );
+
   const accountList = useMemo(() => accountOptions(posts, accounts), [posts, accounts]);
   const statuses = useMemo(() => statusOptions(posts), [posts]);
-  const reviews = useMemo(() => reviewOptions(drafts), [drafts]);
-  const draftsOn = draftsByDay(drafts, offReviews);
-  const openNow = opened ? (drafts.find((draft) => draft.id === opened.draft.id) ?? null) : null;
-  const visible = visiblePosts(posts, accountList, offAccounts, offStatuses);
+  const reviews = useMemo(() => reviewOptions(live.drafts), [live.drafts]);
+  const draftsOn = draftsByDay(live.drafts, offReviews);
+  const openNow = opened ? (live.drafts.find((draft) => draft.id === opened.draft.id) ?? null) : null;
+  const visible = visiblePosts(live.posts, accountList, offAccounts, offStatuses);
+  const now = new Date();
+  const movesOf = (draft: AgentRunDraft) => {
+    const slot = slotOf(draft, dailyPlan);
+    return { slot, refusal: moveRefusal(draft, slot, postOf(draft, live.posts), now) };
+  };
+  const anyMoves = plannedDrafts(live.drafts).some((draft) => movesOf(draft).refusal === null);
+  const dropFor = (day: string): Drop | null => (lifted ? dropOn(lifted.draft, lifted.slot, day, lifted.now, zone) : null);
+
+  // Space clicks a button when it comes up: the Space that picks a draft up or drops it does not also open it.
+  const keepKeyFromClicking = (activatorEvent: Event | null) => {
+    if (activatorEvent instanceof KeyboardEvent) window.addEventListener("keyup", (up) => up.preventDefault(), { once: true, capture: true });
+  };
+  const onDragStart = ({ active, activatorEvent }: DragStartEvent) => {
+    const draft = live.drafts.find((each) => each.id === active.id);
+    const slot = draft ? slotOf(draft, dailyPlan) : null;
+    if (!draft || !slot) return;
+    setMoveProblem(null);
+    setLifted({ draft, slot, now: new Date() });
+    keepKeyFromClicking(activatorEvent);
+  };
+  const dropped = (activatorEvent: Event | null) => {
+    setLifted(null);
+    keepKeyFromClicking(activatorEvent);
+  };
+  const onDragEnd = ({ over, activatorEvent }: DragEndEvent) => {
+    const was = lifted;
+    dropped(activatorEvent);
+    if (!was || !over) return;
+    const day = String(over.id);
+    const drop = dropOn(was.draft, was.slot, day, new Date(), zone);
+    if (!drop.ok) {
+      if (!drop.same) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved. ${drop.reason}`);
+      return;
+    }
+    startMove(async () => {
+      applyMove({ draftId: was.draft.id, day, at: drop.at });
+      try {
+        const result = await reschedule(was.draft.id, drop.at);
+        if (!result.ok) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${longDay(day)}: ${result.error}`);
+      } catch (err) {
+        setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${longDay(day)}: ${errorText(err)}`);
+      }
+    });
+  };
+
+  const liftedOf = (active: Active) => live.drafts.find((draft) => draft.id === active.id) ?? null;
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => {
+      const draft = liftedOf(active);
+      return draft?.plannedFor ? `Picked up ${draftWords(draft)} on ${longDay(draft.plannedFor)}.` : undefined;
+    },
+    onDragOver: ({ over }) => {
+      if (!over) return "Not over a day.";
+      const drop = dropFor(String(over.id));
+      const day = longDay(String(over.id));
+      return drop && !drop.ok && !drop.same ? `${day}. ${drop.reason}` : `${day}.`;
+    },
+    onDragEnd: ({ active, over }) => {
+      const draft = liftedOf(active);
+      if (!draft?.plannedFor) return undefined;
+      const what = capitalised(draftWords(draft));
+      if (!over) return `${what} stays on ${longDay(draft.plannedFor)}.`;
+      const drop = dropFor(String(over.id));
+      if (!drop || drop.ok) return `${what} is moving to ${longDay(String(over.id))}.`;
+      return drop.same ? `${what} stays on ${longDay(draft.plannedFor)}.` : `${what} was not moved. ${drop.reason}`;
+    },
+    onDragCancel: ({ active }) => {
+      const draft = liftedOf(active);
+      return draft?.plannedFor ? `Moving was cancelled. ${capitalised(draftWords(draft))} stays on ${longDay(draft.plannedFor)}.` : undefined;
+    },
+  };
   const byDay = new Map<string, Post[]>();
   for (const post of [...visible].sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))) {
     const key = dayKey(post.scheduledFor, zone);
@@ -275,7 +472,34 @@ export function PlannerCalendar({
             <Notice tone="warn">Only your newest 200 drafts are read, so an older daily draft is not on the calendar.</Notice>
           </div>
         ) : null}
+        {moveProblem ? (
+          <div className="px-4 pt-3">
+            <ErrorNote message={moveProblem}>
+              <button type="button" onClick={() => setMoveProblem(null)} className="mt-1 font-semibold underline">
+                Dismiss
+              </button>
+            </ErrorNote>
+          </div>
+        ) : null}
         {zone === "UTC" ? <p className="px-4 pt-2 text-xs text-soft">Days and times in UTC.</p> : null}
+        {anyMoves ? (
+          <p className="px-4 pt-2 text-xs text-soft">Drag a daily or campaign draft to another day to move it there. It keeps its time of day.</p>
+        ) : null}
+        <DndContext
+          id={dndId}
+          sensors={sensors}
+          collisionDetection={dayUnder}
+          onDragStart={onDragStart}
+          onDragEnd={onDragEnd}
+          onDragCancel={({ activatorEvent }) => dropped(activatorEvent)}
+          accessibility={{
+            announcements,
+            screenReaderInstructions: {
+              draggable:
+                "To move this draft to another day, press Space to pick it up, the arrow keys to choose the day, and Space again to drop it there. Escape cancels. Enter opens the draft.",
+            },
+          }}
+        >
         <div className="overflow-x-auto">
           <table className="w-full min-w-[44rem] table-fixed border-collapse text-xs">
             <thead>
@@ -289,16 +513,13 @@ export function PlannerCalendar({
             </thead>
             <tbody>
               {monthWeeks(month).flatMap((week) => {
-                const weekWaiting = waitingBetween(drafts, week[0].key, week[6].key).length;
+                const weekWaiting = waitingBetween(live.drafts, week[0].key, week[6].key).length;
                 return [
                 <tr key={week[0].key}>
                   {week.map((day) => {
-                    const dayWaiting = waitingBetween(drafts, day.key, day.key).length;
+                    const dayWaiting = waitingBetween(live.drafts, day.key, day.key).length;
                     return (
-                    <td
-                      key={day.key}
-                      className={`h-28 border-b border-r border-line p-1.5 align-top last:border-r-0 ${day.inMonth ? "" : "bg-ground"}`}
-                    >
+                    <DayCell key={day.key} day={day.key} inMonth={day.inMonth} drop={dropFor(day.key)}>
                       <div className={`mb-1 text-[13px] font-semibold ${day.inMonth ? "text-navy" : "text-soft"} ${day.key === today ? "text-orange" : ""}`}>
                         {day.day === 1 ? `${day.day} ${monthTitle(monthOf(day.key)).slice(0, 3)}` : day.day}
                       </div>
@@ -321,38 +542,14 @@ export function PlannerCalendar({
                           </button>
                         ))}
                         {(draftsOn.get(day.key) ?? []).map((draft) => (
-                          <button
+                          <CalendarDraft
                             key={draft.id}
-                            type="button"
-                            aria-haspopup="dialog"
-                            onClick={(event) => setOpened({ draft, opener: event.currentTarget })}
-                            className="grid w-full gap-1 rounded-[3px] border border-line bg-white p-1.5 text-left hover:border-navy"
-                          >
-                            <span className="flex items-start gap-1.5">
-                              <Image
-                                src={graphicOf(draft)}
-                                alt=""
-                                width={36}
-                                height={36}
-                                unoptimized
-                                className="size-9 shrink-0 border border-line object-cover"
-                              />
-                              <span className="min-w-0">
-                                <span className="block break-words font-semibold">{platformWords(draft.platform)}</span>
-                                <span className="block">{postKindWords(draft.postKind)}</span>
-                              </span>
-                            </span>
-                            {draft.variant ? (
-                              <span className="block break-words">
-                                {draft.plannedAt ? `${clockIn(draft.plannedAt, zone)} · ` : ""}
-                                {draft.variant}: {draft.callout}
-                              </span>
-                            ) : null}
-                            {/* A badge keeps to one line; in a day's narrow cell its words may wrap. */}
-                            <span className="block [&>span]:whitespace-normal">
-                              <DraftBadge draft={draft} zone={zone} />
-                            </span>
-                          </button>
+                            draft={draft}
+                            zone={zone}
+                            refusal={movesOf(draft).refusal}
+                            moving={live.moving.includes(draft.id)}
+                            onOpen={(opener) => setOpened({ draft, opener })}
+                          />
                         ))}
                         {dayWaiting > 0 ? (
                           <button
@@ -367,7 +564,7 @@ export function PlannerCalendar({
                           </button>
                         ) : null}
                       </div>
-                    </td>
+                    </DayCell>
                     );
                   })}
                 </tr>,
@@ -392,6 +589,8 @@ export function PlannerCalendar({
             </tbody>
           </table>
         </div>
+        <DragOverlay dropAnimation={null}>{lifted ? <LiftedDraft lifted={lifted} zone={zone} /> : null}</DragOverlay>
+        </DndContext>
       </section>
 
       <section className="border border-line bg-white xl:w-[330px] xl:shrink-0" aria-label="The post picked">
@@ -431,6 +630,115 @@ export function PlannerCalendar({
           returnFocusTo={approvingDays.opener}
         />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * A day on the calendar, where a draft picked up may be dropped. While one is carried, a day whose time has passed for it looks
+ * refused (greyed, and red under the pointer), and the day it would move to is outlined in orange.
+ */
+function DayCell({ day, inMonth, drop, children }: { day: string; inMonth: boolean; drop: Drop | null; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: day });
+  const refused = drop !== null && !drop.ok && !drop.same;
+  const look =
+    drop === null
+      ? ""
+      : refused
+        ? isOver
+          ? "cursor-not-allowed bg-status-bad-bg outline-2 -outline-offset-2 outline-status-bad"
+          : "cursor-not-allowed bg-ground opacity-50"
+        : drop.ok && isOver
+          ? "bg-orange/10 outline-2 -outline-offset-2 outline-orange"
+          : "";
+  return (
+    <td
+      ref={setNodeRef}
+      data-drop={drop === null ? undefined : drop.ok ? "allowed" : drop.same ? "own" : "refused"}
+      className={`h-28 border-b border-r border-line p-1.5 align-top last:border-r-0 ${inMonth ? "" : "bg-ground"} ${look}`}
+    >
+      {children}
+    </td>
+  );
+}
+
+/** What a daily or campaign draft shows on the calendar: its picture, place and kind, a campaign's slot and callout, and its badge. */
+function DraftFace({ draft, zone }: { draft: AgentRunDraft; zone: string }) {
+  return (
+    <>
+      <span className="flex items-start gap-1.5">
+        <Image src={graphicOf(draft)} alt="" width={36} height={36} unoptimized className="size-9 shrink-0 border border-line object-cover" />
+        <span className="min-w-0">
+          <span className="block break-words font-semibold">{platformWords(draft.platform)}</span>
+          <span className="block">{postKindWords(draft.postKind)}</span>
+        </span>
+      </span>
+      {draft.variant ? (
+        <span className="block break-words">
+          {draft.plannedAt ? `${clockIn(draft.plannedAt, zone)} · ` : ""}
+          {draft.variant}: {draft.callout}
+        </span>
+      ) : null}
+      {/* A badge keeps to one line; in a day's narrow cell its words may wrap. */}
+      <span className="block [&>span]:whitespace-normal">
+        <DraftBadge draft={draft} zone={zone} />
+      </span>
+    </>
+  );
+}
+
+/**
+ * A daily or campaign draft on its day: clicking it (or Enter) opens it. One that may move is dragged to another day; one that may not
+ * says why when the pointer rests on it. While it is carried it is dimmed in place, and while GeekAPI is asked to move it, it is busy.
+ */
+function CalendarDraft({
+  draft,
+  zone,
+  refusal,
+  moving,
+  onOpen,
+}: {
+  draft: AgentRunDraft;
+  zone: string;
+  /** Why it does not move, or null when it does. */
+  refusal: string | null;
+  /** True while GeekAPI is asked to move it. */
+  moving: boolean;
+  onOpen: (opener: HTMLElement) => void;
+}) {
+  const movable = refusal === null && !moving;
+  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: draft.id, disabled: !movable });
+  return (
+    <button
+      ref={setNodeRef}
+      type="button"
+      {...(movable ? { ...attributes, ...listeners } : {})}
+      aria-haspopup="dialog"
+      aria-busy={moving || undefined}
+      title={refusal ?? undefined}
+      onClick={(event) => onOpen(event.currentTarget)}
+      className={`grid w-full gap-1 rounded-[3px] border bg-white p-1.5 text-left ${
+        isDragging ? "border-dashed border-navy opacity-40" : "border-line hover:border-navy"
+      } ${movable ? "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing" : ""} ${moving ? "opacity-60" : ""}`}
+    >
+      <DraftFace draft={draft} zone={zone} />
+    </button>
+  );
+}
+
+/** The draft as it is carried: a lifted copy of its card, outlined in orange, or in red over a day that refuses it. */
+function LiftedDraft({ lifted, zone }: { lifted: Lifted; zone: string }) {
+  const { over } = useDndContext();
+  const drop = over ? dropOn(lifted.draft, lifted.slot, String(over.id), lifted.now, zone) : null;
+  const refused = drop !== null && !drop.ok && !drop.same;
+  return (
+    <div
+      aria-hidden="true"
+      className={`grid w-full gap-1 rounded-[3px] border-2 bg-white p-1.5 text-left text-xs shadow-lg ${
+        refused ? "cursor-not-allowed border-status-bad" : "cursor-grabbing border-orange"
+      }`}
+    >
+      <DraftFace draft={lifted.draft} zone={zone} />
     </div>
   );
 }

@@ -234,3 +234,54 @@ test("a campaign draft is read with its campaign, variant, callout, tool, Use Ca
     ["test-week-1", "B", "STILL DOING PAYROLL BY HAND", "Gusto", "AI Payroll Tax", "2026-12-10T17:30:00+00:00"],
   );
 });
+
+test("moving a draft is a POST of its new instant to its reschedule route, and answers the draft at its new time", async () => {
+  const sent: { path: string; init: RequestInit | undefined }[] = [];
+  const send = async (path: string, init?: RequestInit) => {
+    sent.push({ path, init });
+    return new Response(
+      JSON.stringify({
+        ...DAILY_DRAFT,
+        method: "campaign_post",
+        plannedFor: "2026-12-11",
+        plannedAt: "2026-12-11T17:30:00+00:00",
+        reviewState: "approved",
+        publishState: "scheduled",
+        publishAt: "2026-12-11T17:30:00+00:00",
+        postId: "post-7",
+      }),
+      { status: 200 },
+    );
+  };
+  const moved = await runsApi(send).rescheduleDraft("daily 1/x", "2026-12-11T17:30:00.000Z");
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].path, "/api/geek-content-creator/drafts/daily%201%2Fx/reschedule");
+  assert.equal(sent[0].init?.method, "POST");
+  assert.deepEqual(sent[0].init?.headers, { "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(String(sent[0].init?.body)), { plannedAt: "2026-12-11T17:30:00.000Z" });
+  assert.deepEqual(
+    [moved.plannedFor, moved.plannedAt, moved.publishState, moved.publishAt, moved.postId],
+    ["2026-12-11", "2026-12-11T17:30:00+00:00", "scheduled", "2026-12-11T17:30:00+00:00", "post-7"],
+  );
+});
+
+test("a move GeekAPI refuses is its own sentence and code, and an answer that is not a draft is refused with the field named", async () => {
+  const sentence = "Its new time has already passed, so it was not moved.";
+  const refusing = async () => new Response(JSON.stringify({ error: sentence, code: "invalid_request" }), { status: 400 });
+  await assert.rejects(runsApi(refusing).rescheduleDraft("daily-1", "2026-12-01T14:00:00.000Z"), (err: unknown) => {
+    assert.ok(err instanceof ApiError);
+    assert.deepEqual([err.status, err.code, err.message], [400, "invalid_request", sentence]);
+    return true;
+  });
+  await assert.rejects(
+    runsApi(answering({ ...DAILY_DRAFT, plannedFor: "Friday" })).rescheduleDraft("daily-1", "2026-12-11T14:00:00.000Z"),
+    refusedNaming("plannedFor"),
+  );
+});
+
+test("a daily plan is read for the hour its drafts publish at and its time zone, and an hour that is not one is refused", async () => {
+  const plan = { id: "plan-1", workspaceId: "ws-1", projectId: "project-1", partnerUrl: "https://gusto.com", enabled: true, hour: 7, timeZone: "America/New_York" };
+  assert.deepEqual(await runsApi(answering([plan])).dailyPlans(), [{ hour: 7, timeZone: "America/New_York" }]);
+  assert.deepEqual(await runsApi(answering([])).dailyPlans(), []);
+  await assert.rejects(runsApi(answering([{ ...plan, hour: 24 }])).dailyPlans(), refusedNaming("0.hour"));
+});

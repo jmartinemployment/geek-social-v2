@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { approveDays, approveDraft } from "@/app/(app)/planner/actions";
+import { approveDays, approveDraft, rescheduleDraft } from "@/app/(app)/planner/actions";
 import { DraftCard, OrphanPost } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -11,6 +11,7 @@ import type { Outcome } from "@/lib/api-error";
 import type { AccountsView, Post } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { copiedOut } from "@/lib/accounts";
+import { DEFAULT_DAILY_PLAN } from "@/lib/draft-moves";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { POST_STATUSES } from "@/lib/words";
 
@@ -48,10 +49,12 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
       </PageFrame>
     );
   }
-  const [drafts, posts, accounts] = await Promise.all([
+  const [drafts, posts, accounts, plans] = await Promise.all([
     outcome(() => renderApi.drafts(PAGE)),
     outcome(() => renderApi.posts(PAGE)),
     outcome(() => renderApi.accounts()),
+    // The calendar moves a daily draft at its plan's hour, which only the plan says; the list does not need it.
+    view === "calendar" ? outcome(() => renderApi.dailyPlans()) : null,
   ]);
 
   if (view === "calendar") {
@@ -83,6 +86,8 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           draftsCapped={drafts.ok && drafts.value.length === PAGE}
           approve={approveDraft}
           approveDays={approveDays}
+          reschedule={rescheduleDraft}
+          dailyPlan={plans?.ok ? (plans.value[0] ?? DEFAULT_DAILY_PLAN) : null}
         />
       </>
     );

@@ -51,6 +51,27 @@ export async function approveDays(from: string, to: string): Promise<ApproveDays
   return result;
 }
 
+/** A move: the draft as GeekAPI answered it, at its new time, or GeekAPI's sentence that says why it did not move. */
+export type RescheduleResult = { ok: true; draft: AgentRunDraft } | { ok: false; error: string };
+
+/**
+ * Moves a daily or campaign draft to another time (a drag on the Planner calendar): `plannedAt` is the new instant, as ISO 8601. An
+ * approved draft's publishing moves with it. GeekAPI refuses a move it cannot make in its own words, which are shown as they are. The
+ * planner is read again whatever GeekAPI answered, since a refusal means the draft has moved on and the calendar should show where it
+ * stands.
+ */
+export async function rescheduleDraft(draftId: string, plannedAt: string): Promise<RescheduleResult> {
+  let result: RescheduleResult;
+  try {
+    result = { ok: true, draft: await actionApi.rescheduleDraft(draftId, plannedAt) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
+
 /** Deletes a draft. GeekAPI refuses while a post from it is scheduled or being sent; its sent and failed posts stay. */
 export async function deleteDraft(draftId: string): Promise<ActionResult> {
   const result = await act(async () => {

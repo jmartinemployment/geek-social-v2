@@ -160,6 +160,15 @@ export interface AgentRunDraft {
   publishNote?: string | null;
 }
 
+/**
+ * GET api/geek-content-creator/daily-posts/plans, as far as the Planner reads a plan: the hour of the day its daily drafts publish at
+ * (0 to 23) and the time zone that hour is in, such as "America/New_York".
+ */
+export interface DailyPlanTime {
+  hour: number;
+  timeZone: string;
+}
+
 /** PATCH api/geek-content-creator/drafts/{id}. */
 export interface DraftEdit {
   title: string | null;
