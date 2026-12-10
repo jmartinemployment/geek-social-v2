@@ -12,10 +12,16 @@ import { reviewStateOf } from "@/lib/words";
  * rules while Jeff types, so a slip shows before he saves. Nothing here reads the clock: the caller says what now is.
  */
 
+/** The approved drafts' publishing whose words are edited: not yet published, as it stands or missed or refused (a move revives those). */
+const EDITABLE_PUBLISHING = [...MOVABLE_PUBLISHING, "missed", "refused"];
+
 /**
- * Why a draft on the calendar is not edited, in one line, or null when it is: one waiting for approval is, and so is an approved one
- * not yet published (waiting for its account, being scheduled, or scheduled). `post` is the post that publishes it, when it has one and
- * it is read; once that post is being sent or is sent, the draft is not edited. `listed` is false once the calendar no longer lists it.
+ * Why a draft on the calendar is not edited, in one line, or null when it is: one waiting for approval is, its time passed or not, and
+ * so is an approved one not yet published (waiting for its account, being scheduled, scheduled, missed, or refused), as GeekAPI's
+ * EditLimits has it. An edit changes the words alone: a missed or past due draft stays where it is until it is moved to a time ahead,
+ * which brings it back waiting for approval. A stopped draft's words are not edited (GeekAPI refuses them); moving it revives it, and
+ * then they are. `post` is the post that publishes it, when it has one and it is read; once that post is being sent or is sent, the
+ * draft is not edited. `listed` is false once the calendar no longer lists it.
  */
 export function editRefusal(
   draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState">,
@@ -31,14 +37,12 @@ export function editRefusal(
     case "waiting":
       break;
     case "approved":
-      if (draft.publishState === "missed") return "It was missed, so it is not edited.";
-      if (draft.publishState === "refused") return "It was not scheduled, so it is not edited. Its publishing says why.";
-      if (!MOVABLE_PUBLISHING.includes(draft.publishState ?? "")) return "It is approved but was never scheduled, so it is not edited here.";
+      if (!EDITABLE_PUBLISHING.includes(draft.publishState ?? "")) return "It is approved but was never scheduled, so it is not edited here.";
       break;
     case "rewriting":
       return "It is being rewritten, so it is not edited until the rewrite is done.";
     case "stopped":
-      return "The checks stopped it, so it is not edited.";
+      return "The checks stopped it, so its words are not edited. Drag it to a time ahead to bring it back waiting for approval, then edit it.";
     default:
       return `This app does not know the state "${state}", so it does not edit the draft.`;
   }

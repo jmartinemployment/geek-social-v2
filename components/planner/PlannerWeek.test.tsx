@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
+import { REVIVE_NOTE } from "@/components/planner/DailyDraftDialog";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
 import { BRAND } from "@/lib/draft-edit";
 import { DEFAULT_DAILY_PLAN } from "@/lib/draft-moves";
@@ -341,22 +342,157 @@ test("a half hour that has passed refuses the draft, and a move GeekAPI refuses 
   }
 });
 
-test("a published, missed or rewritten draft stays put in the week and says why; a daily draft whose time is unknown is listed apart", () => {
+test("a published, sending or rewritten draft stays put in the week and says why; a daily draft whose time is unknown is listed apart", () => {
+  const sent = (id: string, postId: string, change: Partial<AgentRunDraft> = {}) =>
+    campaign(id, { reviewState: "approved", publishState: "scheduled", publishAt: "2026-12-03T14:00:00Z", postId, plannedFor: "2026-12-03", plannedAt: "2026-12-03T14:00:00Z", ...change });
   render(
     planner({
       drafts: [
-        campaign("c-missed", { reviewState: "approved", publishState: "missed", publishAt: "2026-12-05T14:00:00Z" }),
+        sent("c-published", "post-published"),
+        sent("c-sending", "post-sending", { platform: "linkedin", variant: "B" }),
         campaign("c-rewriting", { platform: "instagram", reviewState: "rewriting" }),
         daily("daily-li", { platform: "linkedin" }),
+      ],
+      posts: [
+        post("post-published", { platform: "google_business", status: "published", scheduledFor: "2026-12-03T14:00:00Z", publishedAt: "2026-12-03T14:00:04Z" }),
+        post("post-sending", { platform: "google_business", status: "publishing", scheduledFor: "2026-12-03T14:00:00Z" }),
       ],
       dailyPlan: null,
     }),
   );
-  assert.equal(cardIn("2026-12-05@540", /Facebook/)?.getAttribute("title"), "It was missed, so it does not move.");
+  // Locked whether its time has passed or not: never dragged, and never muted as missed.
+  const published = cardIn("2026-12-03@540", /Facebook/)!;
+  assert.equal(published.getAttribute("title"), "It is published, so it does not move.");
+  assert.equal(published.getAttribute("aria-roledescription"), null);
+  assert.equal(published.getAttribute("data-stale"), null);
+  const sending = cardIn("2026-12-03@540", /LinkedIn/)!;
+  assert.equal(sending.getAttribute("title"), "It is being sent now, so it does not move.");
+  assert.equal(sending.getAttribute("aria-roledescription"), null);
   assert.equal(cardIn("2026-12-05@540", /Instagram/)?.getAttribute("title"), "It is being rewritten, so it does not move until the rewrite is done.");
-  assert.equal(cardIn("2026-12-05@540", /Facebook/)?.getAttribute("aria-roledescription"), null);
+  assert.equal(cardIn("2026-12-05@540", /Instagram/)?.getAttribute("aria-roledescription"), null);
   const untimed = screen.getByRole("rowheader", { name: "Time not known" }).closest("tr") as HTMLElement;
   assert.match(within(untimed).getByRole("button", { name: /LinkedIn/ }).textContent ?? "", /Time not known/);
+});
+
+/** A campaign draft approved for 9:00 AM in New York on Thursday 3 December, missed: its slot passed before it could be scheduled. */
+const missed = (change: Partial<AgentRunDraft> = {}) =>
+  campaign("c-fb-a", {
+    plannedFor: "2026-12-03",
+    plannedAt: "2026-12-03T14:00:00Z",
+    reviewState: "approved",
+    reviewedAt: "2026-12-02T10:00:00Z",
+    publishState: "missed",
+    publishAt: "2026-12-03T14:00:00Z",
+    publishNote: "Its slot had passed before it could be scheduled.",
+    ...change,
+  });
+const badgesIn = (card: HTMLElement) => [...card.querySelectorAll("span.rounded-\\[10px\\]")].map((badge) => badge.textContent);
+
+test("a missed, refused, stopped or past due draft is muted in the week, says why and that a drag revives it, and is dragged", () => {
+  render(
+    planner({
+      drafts: [
+        missed(),
+        campaign("c-refused", { platform: "instagram", reviewState: "approved", publishState: "refused", publishAt: "2026-12-05T14:00:00Z", publishNote: "No Instagram account is connected." }),
+        campaign("c-stopped", { platform: "linkedin", reviewState: "stopped" }),
+        daily("daily-past", { plannedFor: "2026-12-02" }),
+      ],
+    }),
+  );
+  const check = (id: string, name: RegExp, title: string, badges: string[]) => {
+    const card = cardIn(id, name)!;
+    assert.equal(card.getAttribute("title"), title);
+    assert.equal(card.getAttribute("aria-roledescription"), "draggable");
+    assert.equal(card.getAttribute("data-stale"), "true");
+    assert.match(card.className, /bg-ground/);
+    assert.match(card.className, /cursor-grab/);
+    assert.deepEqual(badgesIn(card), badges);
+  };
+  check("2026-12-03@540", /Facebook/, "It was missed. Drag to a new time to revive it.", ["Missed"]);
+  check("2026-12-02@420", /Facebook/, "Its time has passed. Drag to a new time to revive it.", ["Waiting for approval", "Past due"]);
+  // Refused and stopped with their time still ahead: revived by a move, but not past due.
+  check("2026-12-05@540", /Instagram/, "It was not scheduled. Drag to a new time to revive it.", ["Approved, not scheduled"]);
+  check("2026-12-05@540", /LinkedIn/, "The checks stopped it. Drag to a new time to revive it.", ["Stopped"]);
+  screen.getByText(/A missed or past due draft moves too: dropped at a time ahead, it waits for approval again\./, { selector: "p" });
+});
+
+test("a past due draft dragged to a half hour ahead moves at once, still waiting; a half hour that has passed refuses it", async () => {
+  const restore = layOut();
+  try {
+    const asked: [string, string][] = [];
+    let answer: (result: RescheduleResult) => void = () => {};
+    const reschedule = (draftId: string, plannedAt: string) => {
+      asked.push([draftId, plannedAt]);
+      return new Promise<RescheduleResult>((resolve) => (answer = resolve));
+    };
+    const past = daily("daily-fb", { plannedFor: "2026-12-03" });
+    const { rerender } = render(planner({ drafts: [past], reschedule }));
+    const card = cardIn("2026-12-03@420")!;
+    assert.deepEqual(badgesIn(card), ["Waiting for approval", "Past due"]);
+    card.focus();
+    await key("Space");
+    assert.equal(cell("2026-12-02@420").getAttribute("data-drop"), "refused");
+    assert.equal(cell("2026-12-04@420").getAttribute("data-drop"), "refused");
+    assert.equal(cell("2026-12-03@420").getAttribute("data-drop"), "own");
+    assert.equal(cell("2026-12-05@420").getAttribute("data-drop"), "allowed");
+    // Friday at 7:00 AM is now: it refuses, and the draft stays where it was.
+    await key("ArrowRight");
+    await key("Space");
+    assert.deepEqual(asked, []);
+    assert.ok(cardIn("2026-12-03@420"));
+    assert.equal(screen.getByRole("alert").firstChild?.textContent, "The Facebook draft was not moved. Fri 4 Dec, 7:00 AM ET has passed, so it does not move there.");
+
+    cardIn("2026-12-03@420")!.focus();
+    await key("Space");
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await key("Space");
+    assert.deepEqual(asked, [["daily-fb", "2026-12-05T12:00:00.000Z"]]);
+    assert.equal(cardIn("2026-12-03@420"), null);
+    const moving = cardIn("2026-12-05@420")!;
+    assert.equal(moving.getAttribute("aria-busy"), "true");
+    assert.deepEqual(badgesIn(moving), ["Waiting for approval"]);
+    assert.equal(moving.getAttribute("data-stale"), null);
+
+    const read = { ...past, plannedFor: "2026-12-05", plannedAt: "2026-12-05T12:00:00Z", updatedAt: "2026-12-04T12:00:01Z" };
+    await act(async () => {
+      answer({ ok: true, draft: read });
+      rerender(planner({ drafts: [read], reschedule }));
+    });
+    assert.equal(cardIn("2026-12-05@420")?.getAttribute("aria-busy"), null);
+  } finally {
+    restore();
+  }
+});
+
+test("a missed draft dropped on a half hour ahead comes back waiting for approval at once, and a refusal puts it back missed", async () => {
+  const restore = layOut();
+  try {
+    const refusal = "Another Facebook draft of this campaign holds that time.";
+    let answer: (result: RescheduleResult) => void = () => {};
+    render(planner({ drafts: [missed()], reschedule: () => new Promise<RescheduleResult>((resolve) => (answer = resolve)) }));
+    cardIn("2026-12-03@540")!.focus();
+    await key("Space");
+    await key("ArrowRight");
+    await key("ArrowRight");
+    await key("Space");
+    const moving = cardIn("2026-12-05@540")!;
+    assert.deepEqual(badgesIn(moving), ["Waiting for approval"]);
+    assert.equal(moving.getAttribute("data-stale"), null);
+    // Waiting for approval again on Saturday, so the day offers Approve this day; nothing is approved by the move.
+    within(screen.getByRole("columnheader", { name: /^Sat 5 Dec/ })).getByRole("button", { name: "Approve this day" });
+
+    await act(async () => answer({ ok: false, error: refusal }));
+    await tick();
+    assert.equal(cardIn("2026-12-05@540"), null);
+    const back = cardIn("2026-12-03@540")!;
+    assert.deepEqual(badgesIn(back), ["Missed"]);
+    assert.equal(back.getAttribute("data-stale"), "true");
+    assert.equal(screen.getByRole("alert").firstChild?.textContent, `The Facebook draft was not moved to Saturday 5 December 2026 at 9:00 AM ET: ${refusal}`);
+    assert.equal(screen.queryByRole("button", { name: "Approve this day" }), null);
+  } finally {
+    restore();
+  }
 });
 
 // ----- The edit panel -----
@@ -509,26 +645,108 @@ test("a time that has passed, or an empty one, is refused before anything is sen
   assert.equal(dialog().getByRole("alert").firstChild?.textContent, "Pick a date and a time to move it to.");
 });
 
-test("an approved, scheduled draft is edited and stays approved and scheduled; a missed or published one is shown as it is, with why", () => {
+test("an approved, scheduled draft is edited and stays approved and scheduled; a published or stopped one is shown as it is, with why", () => {
   const scheduled = campaign("c-fb-a", { reviewState: "approved", publishState: "scheduled", publishAt: "2026-12-05T14:00:00Z", postId: "post-1" });
   render(planner({ drafts: [scheduled], posts: [post("post-1", { platform: "facebook", scheduledFor: "2026-12-05T14:00:00Z" })] }));
   open("2026-12-05@540", /A: Payroll/);
   dialog().getByText("It stays approved and scheduled; the scheduled post uses your changes.");
+  assert.equal(dialog().queryByText(REVIVE_NOTE), null);
   field("Caption");
-  cleanup();
-
-  render(planner({ drafts: [campaign("c-fb-a", { reviewState: "approved", publishState: "missed", publishAt: "2026-12-05T14:00:00Z" })] }));
-  open();
-  dialog().getByText("It was missed, so it is not edited.");
-  assert.equal(dialog().queryByRole("textbox"), null);
-  assert.equal(dialog().queryByRole("button", { name: "Save" }), null);
-  dialog().getByText("Payroll taxes done right");
   cleanup();
 
   render(planner({ drafts: [scheduled], posts: [post("post-1", { platform: "facebook", status: "published", scheduledFor: "2026-12-05T14:00:00Z" })] }));
   open("2026-12-05@540", /A: Payroll/);
   dialog().getByText("It is published, so it is not edited.");
   assert.equal(dialog().queryByRole("textbox"), null);
+  assert.equal(dialog().queryByRole("button", { name: "Save" }), null);
+  dialog().getByText("Payroll taxes done right");
+  cleanup();
+
+  // GeekAPI does not edit a stopped draft's words; it says how to bring it back.
+  render(planner({ drafts: [campaign("c-fb-a", { reviewState: "stopped" })] }));
+  open();
+  dialog().getByText("The checks stopped it, so its words are not edited. Drag it to a time ahead to bring it back waiting for approval, then edit it.");
+  assert.equal(dialog().queryByRole("textbox"), null);
+});
+
+test("a missed draft opens to edit, with how to bring it back; saving its words leaves it missed and where it is", async () => {
+  const asked: [string, DraftWords][] = [];
+  const editWords = async (draftId: string, words: DraftWords): Promise<EditWordsResult> => {
+    asked.push([draftId, words]);
+    return { ok: true, draft: { ...missed(), bodyText: words.bodyText ?? CAPTION, updatedAt: "2026-12-04T12:00:05Z" } };
+  };
+  render(planner({ drafts: [missed()], editWords }));
+  open("2026-12-03@540");
+  dialog().getByText(REVIVE_NOTE);
+  assert.equal(dialog().queryByText(/stays approved and scheduled/), null);
+  dialog().getByText("Missed");
+  dialog().getByText("Its slot had passed before it could be scheduled.");
+  assert.equal(dateField().value, "2026-12-03");
+  assert.equal(timeField().value, "09:00");
+
+  type(field("Caption"), `${CAPTION}\nSee you there.`);
+  await save();
+  // The words alone: nothing is moved (a move here would throw), and it stays missed until it is given a time ahead.
+  assert.deepEqual(asked, [["c-fb-a", { bodyText: `${CAPTION}\nSee you there.` }]]);
+  dialog().getByText("Your words are saved.");
+  assert.equal(dialog().queryByRole("alert"), null);
+  dialog().getByText(REVIVE_NOTE);
+  assert.ok(cardIn("2026-12-03@540"));
+});
+
+test("a missed draft given a time that has passed is refused before anything is sent; a time ahead revives it, waiting for approval", async () => {
+  const asked: [string, string][] = [];
+  let answer: (result: RescheduleResult) => void = () => {};
+  const reschedule = (draftId: string, plannedAt: string) => {
+    asked.push([draftId, plannedAt]);
+    return new Promise<RescheduleResult>((resolve) => (answer = resolve));
+  };
+  render(planner({ drafts: [missed()], reschedule }));
+  open("2026-12-03@540");
+  type(dateField(), "2026-12-04");
+  type(timeField(), "06:30");
+  await save();
+  assert.equal(dialog().getByRole("alert").firstChild?.textContent, "Fri 4 Dec, 6:30 AM ET has passed. Pick a time ahead.");
+  dialog().getByText("Nothing was saved.");
+  assert.deepEqual(asked, []);
+
+  type(dateField(), "2026-12-05");
+  type(timeField(), "12:30");
+  await save();
+  assert.deepEqual(asked, [["c-fb-a", "2026-12-05T17:30:00.000Z"]]);
+  // The calendar shows it at once at its new time, waiting for approval again.
+  const moving = cardIn("2026-12-05@750")!;
+  assert.equal(moving.getAttribute("aria-busy"), "true");
+  assert.deepEqual(badgesIn(moving), ["Waiting for approval"]);
+  assert.equal(cardIn("2026-12-03@540"), null);
+
+  const revived: AgentRunDraft = {
+    ...missed(),
+    plannedFor: "2026-12-05",
+    plannedAt: "2026-12-05T17:30:00Z",
+    reviewState: "waiting",
+    reviewedAt: null,
+    publishState: null,
+    publishAt: null,
+    publishNote: null,
+    updatedAt: "2026-12-04T12:00:05Z",
+  };
+  await act(async () => answer({ ok: true, draft: revived }));
+  await tick();
+  dialog().getByText("It is now planned for Sat 5 Dec, 12:30 PM ET, waiting for approval.");
+  dialog().getByText("Waiting for approval");
+  assert.equal(dialog().queryByText(REVIVE_NOTE), null);
+  assert.equal(dialog().queryByText("Missed"), null);
+  // It waits for Jeff's approval again; nothing approved it.
+  assert.equal((dialog().getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled, false);
+});
+
+test("a past due draft waiting for approval says so in the panel, and how to bring it back", () => {
+  render(planner({ drafts: [daily("daily-fb", { plannedFor: "2026-12-03" })] }));
+  open("2026-12-03@420");
+  dialog().getByText("Past due");
+  dialog().getByText(REVIVE_NOTE);
+  field("Caption");
 });
 
 test("a daily draft offers its caption and time; its headline and callout once GeekAPI sends its headline", () => {

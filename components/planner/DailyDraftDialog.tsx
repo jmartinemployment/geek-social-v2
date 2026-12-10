@@ -21,7 +21,7 @@ import {
   type WhenFields,
 } from "@/lib/draft-edit";
 import { graphicOf } from "@/lib/draft-graphic";
-import { MIN_LEAD_MS, slotOf } from "@/lib/draft-moves";
+import { MIN_LEAD_MS, moveRule, slotOf } from "@/lib/draft-moves";
 import { errorText } from "@/lib/errors";
 import type { Post } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
@@ -69,6 +69,9 @@ function newest(draft: AgentRunDraft, answered: AgentRunDraft | null): AgentRunD
   return reviewStateOf(draft) === "waiting" && reviewStateOf(answered) !== "waiting" ? answered : draft;
 }
 
+/** What the panel says on a missed, refused or past due draft: saving its words leaves it where it is, and a time ahead revives it. */
+export const REVIVE_NOTE = "Drag it to a future time, or pick a new date and time, to put it back to waiting for approval.";
+
 /** What a save is doing now, said while it runs. */
 type Stage = "redrawing" | "saving" | "moving";
 
@@ -91,7 +94,9 @@ interface Saved {
  * its date and time on New York's clock. Save sends the words that changed (GeekAPI draws the picture again when its words changed, and
  * the new picture shows), then the new time; a refusal is GeekAPI's sentence, and the fields keep what Jeff typed. Hints under each
  * field mirror GeekAPI's copy rules while he types; GeekAPI decides. A draft is edited while it waits for approval, or is approved and
- * not yet published; an approved one stays approved and scheduled, and its scheduled post takes the changes. Any other draft is shown
+ * not yet published; an approved one stays approved and scheduled, and its scheduled post takes the changes. A missed, refused or past
+ * due draft is edited too, and says how to bring it back (REVIVE_NOTE): saving its words leaves it where it is, a time that has passed
+ * is refused before anything is sent, and a time ahead moves it as a drag does, back to waiting for approval. Any other draft is shown
  * as it is, with the reason in one line. Approve is as it was. Focus moves to Close when it opens, stays inside while it is open, and
  * returns to `returnFocusTo` when it closes; Escape and Close close it.
  */
@@ -147,6 +152,10 @@ export function DailyDraftDialog({
   const picture = editsPicture(current);
   const slot = slotOf(current, dailyPlan);
   const whenNow: WhenFields = slot ? whenFieldsOf(slot.at) : { date: current.plannedFor ?? "", time: "" };
+  // Missed, refused, or past due: its words are edited where it stands, and a time ahead brings it back waiting for approval.
+  const rule = moveRule(current, slot, post, new Date());
+  const stale = rule.ok && rule.stale !== null;
+  const pastDue = stale && rule.past && standing?.words !== "Missed";
 
   // The words and the time as Jeff edits them, and the words as they were last saved, which a change is measured from.
   const [base, setBase] = useState(() => wordsOf(draft));
@@ -219,6 +228,7 @@ export function DailyDraftDialog({
       return;
     }
     const sending = changes;
+    const reviving = stale;
     setSaved(null);
     // Said at once: an update inside the transition before its first answer would wait for the whole save.
     setStage(sending ? (redraws(sending) ? "redrawing" : "saving") : "moving");
@@ -261,7 +271,8 @@ export function DailyDraftDialog({
         setWhen(movedSlot ? whenFieldsOf(movedSlot.at) : whenFieldsOf(at));
       }
       setStage(null);
-      const didTime = at ? `It now goes out ${dayAndClockIn(at, WEEK_ZONE)} ${WEEK_ZONE_WORDS}.` : null;
+      const newTime = at ? `${dayAndClockIn(at, WEEK_ZONE)} ${WEEK_ZONE_WORDS}` : null;
+      const didTime = newTime ? (reviving ? `It is now planned for ${newTime}, waiting for approval.` : `It now goes out ${newTime}.`) : null;
       setSaved({ done: [didWords, didTime].filter(Boolean).join(" "), problem: null, note: null });
     });
   };
@@ -352,6 +363,7 @@ export function DailyDraftDialog({
               <dt className="font-semibold">State</dt>
               <dd className="flex flex-wrap items-center gap-2">
                 <Badge tone={REVIEW_TONE[state] ?? "neutral"}>{reviewStateWords(state)}</Badge>
+                {pastDue ? <Badge tone="bad">Past due</Badge> : null}
                 {state === "approved" && current.reviewedAt ? <Time value={current.reviewedAt} /> : null}
               </dd>
               {standing && standing.words !== "Approved" ? (
@@ -473,7 +485,10 @@ export function DailyDraftDialog({
                     </p>
                   </div>
                 </fieldset>
-                {state === "approved" ? <p className="text-xs text-soft">It stays approved and scheduled; the scheduled post uses your changes.</p> : null}
+                {state === "approved" && !stale ? (
+                  <p className="text-xs text-soft">It stays approved and scheduled; the scheduled post uses your changes.</p>
+                ) : null}
+                {stale ? <Notice tone="warn">{REVIVE_NOTE}</Notice> : null}
                 <div className="flex flex-wrap items-center gap-3">
                   <button type="button" onClick={onSave} disabled={saving || (!changes && !whenChanged)} className={buttonClass.secondary}>
                     {saving ? "Saving…" : "Save"}

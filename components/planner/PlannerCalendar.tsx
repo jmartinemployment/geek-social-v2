@@ -32,7 +32,19 @@ import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, longDay, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
-import { afterMove, dayOfMove, dropOnTarget, moveRefusal, slotOf, type Drop, type Move, type Slot } from "@/lib/draft-moves";
+import {
+  REVIVE_HINT,
+  afterMove,
+  dayOfMove,
+  dropOnTarget,
+  moveRule,
+  revivedDraft,
+  slotOf,
+  type Drop,
+  type Move,
+  type MoveRule,
+  type Slot,
+} from "@/lib/draft-moves";
 import { headlineOf } from "@/lib/draft-edit";
 import { errorText } from "@/lib/errors";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
@@ -233,12 +245,25 @@ export const nextDay: KeyboardCoordinateGetter = (event, { context: { collisionR
 /** A pointer drops on the day under it, and nowhere outside the days; a draft moved with the keyboard, on the day nearest it. */
 const dayUnder: CollisionDetection = (args) => (args.pointerCoordinates ? pointerWithin(args) : closestCenter(args));
 
-/** What a draft picked up carries: the draft, its time, and when it was picked up, which the days it may go to are judged by. */
+/**
+ * What a draft picked up carries: the draft, its time, when it was picked up, which the days it may go to are judged by, and whether
+ * the move brings it back waiting for approval.
+ */
 interface Lifted {
   draft: AgentRunDraft;
   slot: Slot;
   now: Date;
+  revives: boolean;
 }
+
+/** What the calendar says once a draft on it is missed, refused, stopped or past due. */
+const STALE_WORDS = "A missed or past due draft moves too: dropped at a time ahead, it waits for approval again.";
+
+/** A draft that never published and cannot where it stands (missed, refused, stopped, or past due): a move revives it. */
+const staleOf = (rule: MoveRule): string | null => (rule.ok ? rule.stale : null);
+
+/** A stale draft whose time has passed: its card says Past due, unless its badge says Missed already. */
+const pastDueOf = (rule: MoveRule): boolean => rule.ok && rule.stale !== null && rule.past;
 
 const draftWords = (draft: AgentRunDraft) => `the ${platformWords(draft.platform)} draft`;
 
@@ -285,7 +310,9 @@ function Check({ checked, onChange, children }: { checked: boolean; onChange: ()
  * mouse or pen once it moves a few pixels, with a finger after a press and hold, or with Space, the arrow keys and Space again. In the
  * week it goes to the half hour it is dropped on, at that half hour's start in New York; in the month, to the day it is dropped on, at
  * its own time of day. A time that has passed refuses it, and its own place leaves it where it is. It moves at once, while GeekAPI is
- * asked; a refusal puts it back and says GeekAPI's sentence.
+ * asked; a refusal puts it back and says GeekAPI's sentence. A draft that never published and cannot where it stands (missed, refused,
+ * stopped, or past due) is muted, says why and that a drag revives it, and is dragged all the same: at a time ahead it comes back
+ * waiting for approval, never approved or scheduled by the move. One being sent, published or being rewritten stays.
  */
 export function PlannerCalendar({
   posts,
@@ -374,11 +401,10 @@ export function PlannerCalendar({
   const openNow = opened ? (live.drafts.find((draft) => draft.id === opened.draft.id) ?? null) : null;
   const visible = visiblePosts(live.posts, accountList, offAccounts, offStatuses);
   const now = new Date();
-  const movesOf = (draft: AgentRunDraft) => {
-    const slot = slotOf(draft, dailyPlan);
-    return { slot, refusal: moveRefusal(draft, slot, postOf(draft, live.posts), now) };
-  };
-  const anyMoves = plannedDrafts(live.drafts).some((draft) => movesOf(draft).refusal === null);
+  const ruleOf = (draft: AgentRunDraft, at: Date = now): MoveRule => moveRule(draft, slotOf(draft, dailyPlan), postOf(draft, live.posts), at);
+  const rules = plannedDrafts(live.drafts).map((draft) => ruleOf(draft));
+  const anyMoves = rules.some((rule) => rule.ok);
+  const anyStale = rules.some((rule) => staleOf(rule) !== null);
   const dropFor = (target: string): Drop | null => (lifted ? dropOnTarget(lifted.draft, lifted.slot, target, lifted.now, zone) : null);
 
   const chooseView = (next: CalendarView) => {
@@ -390,12 +416,16 @@ export function PlannerCalendar({
     window.history.replaceState(null, "", `${address.pathname}${address.search}${address.hash}`);
   };
 
-  /** Moves a draft to an instant as a drag does, at once while GeekAPI is asked; the dialog's Save waits for GeekAPI's answer. */
+  /**
+   * Moves a draft to an instant as a drag does, at once while GeekAPI is asked, a missed or past due one coming back waiting for
+   * approval; the dialog's Save waits for GeekAPI's answer.
+   */
   const moveDraft = (draft: AgentRunDraft, at: string) =>
     new Promise<RescheduleResult>((resolve) => {
       const day = dayKey(at, slotOf(draft, dailyPlan)?.zone ?? WEEK_ZONE);
+      const rule = ruleOf(draft, new Date());
       startMove(async () => {
-        applyMove({ draftId: draft.id, day, at });
+        applyMove({ draftId: draft.id, day, at, revive: rule.ok && rule.revives });
         try {
           resolve(await reschedule(draft.id, at));
         } catch (err) {
@@ -412,8 +442,10 @@ export function PlannerCalendar({
     const draft = live.drafts.find((each) => each.id === active.id);
     const slot = draft ? slotOf(draft, dailyPlan) : null;
     if (!draft || !slot) return;
+    const picked = new Date();
+    const rule = ruleOf(draft, picked);
     setMoveProblem(null);
-    setLifted({ draft, slot, now: new Date() });
+    setLifted({ draft, slot, now: picked, revives: rule.ok && rule.revives });
     keepKeyFromClicking(activatorEvent);
   };
   const dropped = (activatorEvent: Event | null) => {
@@ -432,7 +464,7 @@ export function PlannerCalendar({
     }
     const day = dayOfMove(was.slot, target, drop.at);
     startMove(async () => {
-      applyMove({ draftId: was.draft.id, day, at: drop.at });
+      applyMove({ draftId: was.draft.id, day, at: drop.at, revive: was.revives });
       try {
         const result = await reschedule(was.draft.id, drop.at);
         if (!result.ok) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved to ${targetWords(target)}: ${result.error}`);
@@ -460,7 +492,7 @@ export function PlannerCalendar({
       const what = capitalised(draftWords(draft));
       if (!over) return `${what} stays on ${longDay(draft.plannedFor)}.`;
       const drop = dropFor(String(over.id));
-      if (!drop || drop.ok) return `${what} is moving to ${targetWords(String(over.id))}.`;
+      if (!drop || drop.ok) return `${what} is moving to ${targetWords(String(over.id))}${lifted?.revives ? ", where it waits for approval again" : ""}.`;
       return drop.same ? `${what} stays where it is.` : `${what} was not moved. ${drop.reason}`;
     },
     onDragCancel: ({ active }) => {
@@ -504,7 +536,7 @@ export function PlannerCalendar({
       key={draft.id}
       draft={draft}
       at={at}
-      refusal={movesOf(draft).refusal}
+      rule={ruleOf(draft)}
       moving={live.moving.includes(draft.id)}
       onOpen={(opener) => setOpened({ draft, opener })}
     />
@@ -613,6 +645,7 @@ export function PlannerCalendar({
             <p className="text-xs text-soft">
               Times are New York time ({WEEK_ZONE_WORDS}).
               {anyMoves ? " Drag a daily or campaign draft to another day or half hour to move it there." : ""}
+              {anyStale ? ` ${STALE_WORDS}` : ""}
             </p>
             {weekWaitingAll > 0 ? (
               <button
@@ -631,7 +664,10 @@ export function PlannerCalendar({
           <>
             {zone === "UTC" ? <p className="px-4 pt-2 text-xs text-soft">Days and times in UTC.</p> : null}
             {anyMoves ? (
-              <p className="px-4 pt-2 text-xs text-soft">Drag a daily or campaign draft to another day to move it there. It keeps its time of day.</p>
+              <p className="px-4 pt-2 text-xs text-soft">
+                Drag a daily or campaign draft to another day to move it there. It keeps its time of day.
+                {anyStale ? ` ${STALE_WORDS}` : ""}
+              </p>
             ) : null}
           </>
         )}
@@ -645,10 +681,11 @@ export function PlannerCalendar({
           accessibility={{
             announcements,
             screenReaderInstructions: {
-              draggable:
+              draggable: `${
                 view === "week"
                   ? "To move this draft, press Space to pick it up, the arrow keys to choose the day and the half hour, and Space again to drop it there. Escape cancels. Enter opens the draft."
-                  : "To move this draft to another day, press Space to pick it up, the arrow keys to choose the day, and Space again to drop it there. Escape cancels. Enter opens the draft.",
+                  : "To move this draft to another day, press Space to pick it up, the arrow keys to choose the day, and Space again to drop it there. Escape cancels. Enter opens the draft."
+              }${anyStale ? ` ${STALE_WORDS}` : ""}`,
             },
           }}
         >
@@ -760,7 +797,7 @@ export function PlannerCalendar({
                             key={draft.id}
                             draft={draft}
                             zone={zone}
-                            refusal={movesOf(draft).refusal}
+                            rule={ruleOf(draft)}
                             moving={live.moving.includes(draft.id)}
                             onOpen={(opener) => setOpened({ draft, opener })}
                           />
@@ -900,9 +937,10 @@ function PlaceMark({ platform }: { platform: string }) {
 
 /**
  * What a daily or campaign draft shows in the week, kept small: its place, its own time in New York (a time outside the rows shows
- * here, in the edge row it sits in), a short headline (a campaign's variant first), and its badge.
+ * here, in the edge row it sits in), a short headline (a campaign's variant first), and its badge, with Past due once its time has
+ * passed and it never went out.
  */
-function WeekFace({ draft, at }: { draft: AgentRunDraft; at: string | null }) {
+function WeekFace({ draft, at, pastDue = false }: { draft: AgentRunDraft; at: string | null; pastDue?: boolean }) {
   const headline = headlineOf(draft) || draft.callout || postKindWords(draft.postKind);
   return (
     <>
@@ -914,33 +952,46 @@ function WeekFace({ draft, at }: { draft: AgentRunDraft; at: string | null }) {
         {draft.variant ? `${draft.variant}: ` : ""}
         {headline}
       </span>
-      <span className="block [&>span]:whitespace-normal">
-        <DraftBadge draft={draft} zone={WEEK_ZONE} />
+      <span className="flex flex-wrap gap-0.5 [&>span]:whitespace-normal">
+        <DraftBadge draft={draft} zone={WEEK_ZONE} pastDue={pastDue} />
       </span>
     </>
   );
 }
 
+/** How a draft's card looks: dimmed in place while carried, muted while missed or past due (yet still grabbed), busy while moving. */
+function cardLook(isDragging: boolean, stale: boolean, movable: boolean, moving: boolean): string {
+  const border = isDragging
+    ? "border-dashed border-navy bg-white opacity-40"
+    : stale
+      ? "border-dashed border-soft/50 bg-ground text-soft hover:border-navy"
+      : "border-line bg-white hover:border-navy";
+  const grab = movable ? "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing" : "";
+  return `${border} ${grab} ${moving ? "opacity-60" : ""}`;
+}
+
 /**
  * A daily or campaign draft in its half hour of the week: clicking it (or Enter) opens it. One that may move is dragged to another half
- * hour; one that may not says why when the pointer rests on it. While it is carried it is dimmed in place, and while GeekAPI is asked to
- * move it, it is busy.
+ * hour; one that may not says why when the pointer rests on it. One missed or past due is muted and says that a drag revives it. While
+ * it is carried it is dimmed in place, and while GeekAPI is asked to move it, it is busy.
  */
 function WeekDraft({
   draft,
   at,
-  refusal,
+  rule,
   moving,
   onOpen,
 }: {
   draft: AgentRunDraft;
   /** Its time, or null when it is not known. */
   at: string | null;
-  refusal: string | null;
+  /** Whether it moves, and what a move does to it. */
+  rule: MoveRule;
   moving: boolean;
   onOpen: (opener: HTMLElement) => void;
 }) {
-  const movable = refusal === null && !moving;
+  const movable = rule.ok && !moving;
+  const stale = staleOf(rule);
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: draft.id, disabled: !movable });
   return (
     <button
@@ -949,13 +1000,12 @@ function WeekDraft({
       {...(movable ? { ...attributes, ...listeners } : {})}
       aria-haspopup="dialog"
       aria-busy={moving || undefined}
-      title={refusal ?? undefined}
+      title={rule.ok ? (stale ?? undefined) : rule.reason}
+      data-stale={stale ? "true" : undefined}
       onClick={(event) => onOpen(event.currentTarget)}
-      className={`grid w-full min-w-0 gap-0.5 rounded-[3px] border bg-white px-1 py-0.5 text-left text-[11px] leading-tight ${
-        isDragging ? "border-dashed border-navy opacity-40" : "border-line hover:border-navy"
-      } ${movable ? "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing" : ""} ${moving ? "opacity-60" : ""}`}
+      className={`grid w-full min-w-0 gap-0.5 rounded-[3px] border px-1 py-0.5 text-left text-[11px] leading-tight ${cardLook(isDragging, stale !== null, movable, moving)}`}
     >
-      <WeekFace draft={draft} at={at} />
+      <WeekFace draft={draft} at={at} pastDue={pastDueOf(rule)} />
     </button>
   );
 }
@@ -983,12 +1033,22 @@ function WeekPost({ post, picked, onPick }: { post: Post; picked: boolean; onPic
   );
 }
 
-/** What a daily or campaign draft shows on the calendar: its picture, place and kind, a campaign's slot and callout, and its badge. */
-function DraftFace({ draft, zone }: { draft: AgentRunDraft; zone: string }) {
+/**
+ * What a daily or campaign draft shows on the calendar: its picture, place and kind, a campaign's slot and callout, and its badge, with
+ * Past due once its time has passed and it never went out. One missed or past due says that a drag revives it (`stale`).
+ */
+function DraftFace({ draft, zone, pastDue = false, stale = false }: { draft: AgentRunDraft; zone: string; pastDue?: boolean; stale?: boolean }) {
   return (
     <>
       <span className="flex items-start gap-1.5">
-        <Image src={graphicOf(draft)} alt="" width={36} height={36} unoptimized className="size-9 shrink-0 border border-line object-cover" />
+        <Image
+          src={graphicOf(draft)}
+          alt=""
+          width={36}
+          height={36}
+          unoptimized
+          className={`size-9 shrink-0 border border-line object-cover ${stale ? "opacity-60 grayscale" : ""}`}
+        />
         <span className="min-w-0">
           <span className="block break-words font-semibold">{platformWords(draft.platform)}</span>
           <span className="block">{postKindWords(draft.postKind)}</span>
@@ -1001,33 +1061,36 @@ function DraftFace({ draft, zone }: { draft: AgentRunDraft; zone: string }) {
         </span>
       ) : null}
       {/* A badge keeps to one line; in a day's narrow cell its words may wrap. */}
-      <span className="block [&>span]:whitespace-normal">
-        <DraftBadge draft={draft} zone={zone} />
+      <span className="flex flex-wrap gap-0.5 [&>span]:whitespace-normal">
+        <DraftBadge draft={draft} zone={zone} pastDue={pastDue} />
       </span>
+      {stale ? <span className="block text-[11px] italic">{REVIVE_HINT}</span> : null}
     </>
   );
 }
 
 /**
  * A daily or campaign draft on its day: clicking it (or Enter) opens it. One that may move is dragged to another day; one that may not
- * says why when the pointer rests on it. While it is carried it is dimmed in place, and while GeekAPI is asked to move it, it is busy.
+ * says why when the pointer rests on it. One missed or past due is muted and says that a drag revives it. While it is carried it is
+ * dimmed in place, and while GeekAPI is asked to move it, it is busy.
  */
 function CalendarDraft({
   draft,
   zone,
-  refusal,
+  rule,
   moving,
   onOpen,
 }: {
   draft: AgentRunDraft;
   zone: string;
-  /** Why it does not move, or null when it does. */
-  refusal: string | null;
+  /** Whether it moves, and what a move does to it. */
+  rule: MoveRule;
   /** True while GeekAPI is asked to move it. */
   moving: boolean;
   onOpen: (opener: HTMLElement) => void;
 }) {
-  const movable = refusal === null && !moving;
+  const movable = rule.ok && !moving;
+  const stale = staleOf(rule);
   const { setNodeRef, attributes, listeners, isDragging } = useDraggable({ id: draft.id, disabled: !movable });
   return (
     <button
@@ -1036,22 +1099,26 @@ function CalendarDraft({
       {...(movable ? { ...attributes, ...listeners } : {})}
       aria-haspopup="dialog"
       aria-busy={moving || undefined}
-      title={refusal ?? undefined}
+      title={rule.ok ? (stale ?? undefined) : rule.reason}
+      data-stale={stale ? "true" : undefined}
       onClick={(event) => onOpen(event.currentTarget)}
-      className={`grid w-full gap-1 rounded-[3px] border bg-white p-1.5 text-left ${
-        isDragging ? "border-dashed border-navy opacity-40" : "border-line hover:border-navy"
-      } ${movable ? "cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing" : ""} ${moving ? "opacity-60" : ""}`}
+      className={`grid w-full gap-1 rounded-[3px] border p-1.5 text-left ${cardLook(isDragging, stale !== null, movable, moving)}`}
     >
-      <DraftFace draft={draft} zone={zone} />
+      <DraftFace draft={draft} zone={zone} pastDue={pastDueOf(rule)} stale={stale !== null} />
     </button>
   );
 }
 
-/** The draft as it is carried: a lifted copy of its card, outlined in orange, or in red over a place that refuses it. */
+/**
+ * The draft as it is carried: a lifted copy of its card, outlined in orange, or in red over a place that refuses it. A missed or past
+ * due draft over a time it may go to shows as the move leaves it, waiting for approval.
+ */
 function LiftedDraft({ lifted, zone, compact }: { lifted: Lifted; zone: string; compact: boolean }) {
   const { over } = useDndContext();
   const drop = over ? dropOnTarget(lifted.draft, lifted.slot, String(over.id), lifted.now, zone) : null;
   const refused = drop !== null && !drop.ok && !drop.same;
+  const at = drop?.ok ? drop.at : lifted.slot.at;
+  const draft = drop?.ok && lifted.revives ? revivedDraft(lifted.draft, dayKey(at, lifted.slot.zone), at) : lifted.draft;
   return (
     <div
       aria-hidden="true"
@@ -1059,18 +1126,23 @@ function LiftedDraft({ lifted, zone, compact }: { lifted: Lifted; zone: string; 
         refused ? "cursor-not-allowed border-status-bad" : "cursor-grabbing border-orange"
       }`}
     >
-      {compact ? <WeekFace draft={lifted.draft} at={drop?.ok ? drop.at : lifted.slot.at} /> : <DraftFace draft={lifted.draft} zone={zone} />}
+      {compact ? <WeekFace draft={draft} at={at} /> : <DraftFace draft={draft} zone={zone} />}
     </div>
   );
 }
 
-/** A planned draft's badge: where its publishing stands once it is approved, its review state before. */
-function DraftBadge({ draft, zone }: { draft: AgentRunDraft; zone: string }) {
+/**
+ * A planned draft's badge: where its publishing stands once it is approved, its review state before; and Past due beside it for a
+ * draft whose time has passed and that never went out (`pastDue`), unless the badge says Missed already.
+ */
+function DraftBadge({ draft, zone, pastDue = false }: { draft: AgentRunDraft; zone: string; pastDue?: boolean }) {
   const standing = publishStanding(draft, new Date(), zone);
-  return standing ? (
-    <Badge tone={standing.tone}>{standing.words}</Badge>
-  ) : (
-    <Badge tone={REVIEW_TONE[reviewStateOf(draft)] ?? "neutral"}>{reviewStateWords(reviewStateOf(draft))}</Badge>
+  const main = standing ?? { words: reviewStateWords(reviewStateOf(draft)), tone: REVIEW_TONE[reviewStateOf(draft)] ?? "neutral" };
+  return (
+    <>
+      <Badge tone={main.tone}>{main.words}</Badge>
+      {pastDue && main.words !== "Missed" ? <Badge tone="bad">Past due</Badge> : null}
+    </>
   );
 }
 

@@ -20,22 +20,24 @@ const EN = String.fromCharCode(0x2013);
 const waiting = { method: "campaign_post", plannedFor: "2026-12-10", reviewState: "waiting", publishState: null };
 const approved = (publishState: string | null) => ({ ...waiting, reviewState: "approved", publishState });
 
-test("a draft is edited while it waits for approval, or is approved and not yet published", () => {
+test("a draft is edited while it waits for approval, or is approved and not yet published, missed and refused ones included", () => {
   assert.equal(editRefusal(waiting, null, true), null);
   assert.equal(editRefusal({ ...waiting, method: "daily_post" }, null, true), null);
-  for (const state of ["waiting_account", "scheduling", "scheduled"]) assert.equal(editRefusal(approved(state), null, true), null, state);
+  for (const state of ["waiting_account", "scheduling", "scheduled", "missed", "refused"]) assert.equal(editRefusal(approved(state), null, true), null, state);
   assert.equal(editRefusal(approved("scheduled"), { status: "scheduled" }, true), null);
 });
 
 test("any other draft is shown as it is, with the reason in one line", () => {
-  assert.equal(editRefusal(approved("missed"), null, true), "It was missed, so it is not edited.");
-  assert.equal(editRefusal(approved("refused"), null, true), "It was not scheduled, so it is not edited. Its publishing says why.");
   assert.equal(editRefusal(approved(null), null, true), "It is approved but was never scheduled, so it is not edited here.");
   assert.equal(editRefusal(approved("scheduled"), { status: "publishing" }, true), "It is being sent now, so it is not edited.");
   assert.equal(editRefusal(approved("scheduled"), { status: "published" }, true), "It is published, so it is not edited.");
   assert.equal(editRefusal(approved("scheduled"), { status: "failed" }, true), "Its post is no longer scheduled, so it is not edited.");
   assert.equal(editRefusal({ ...waiting, reviewState: "rewriting" }, null, true), "It is being rewritten, so it is not edited until the rewrite is done.");
-  assert.equal(editRefusal({ ...waiting, reviewState: "stopped" }, null, true), "The checks stopped it, so it is not edited.");
+  // GeekAPI refuses a stopped draft's words; a move to a time ahead brings it back waiting, and then they are edited.
+  assert.equal(
+    editRefusal({ ...waiting, reviewState: "stopped" }, null, true),
+    "The checks stopped it, so its words are not edited. Drag it to a time ahead to bring it back waiting for approval, then edit it.",
+  );
   assert.match(editRefusal({ ...waiting, reviewState: "held" }, null, true) ?? "", /does not know the state "held"/);
   assert.equal(editRefusal(waiting, null, false), "This draft is no longer in your planner, so it is not edited here.");
   assert.equal(editRefusal({ ...waiting, method: "repurpose" }, null, true), "Only a daily or campaign draft is edited here.");
