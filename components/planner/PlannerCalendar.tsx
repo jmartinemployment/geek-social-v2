@@ -30,6 +30,7 @@ import type {
   ApproveResult,
   CommentResult,
   CommentsResult,
+  EditCarouselResult,
   EditWordsResult,
   RescheduleResult,
   ReviewLinkResult,
@@ -41,6 +42,7 @@ import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, longDay, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
+import type { CarouselBlueprint } from "@/lib/carousel-layout";
 import {
   REVIVE_HINT,
   afterMove,
@@ -335,6 +337,7 @@ export function PlannerCalendar({
   approveDays,
   reschedule,
   editWords,
+  editCarousel,
   dailyPlan,
   initialView = "week",
   submitForReview,
@@ -365,6 +368,11 @@ export function PlannerCalendar({
   reschedule: (draftId: string, plannedAt: string) => Promise<RescheduleResult>;
   /** Changes a daily or campaign draft's words (the planner's server action). */
   editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
+  /** Updates a carousel blueprint, re-runs copy guardrails and deterministic rendering. */
+  editCarousel?: (
+    draftId: string,
+    request: { title: string | null; bodyText: string; blueprint: CarouselBlueprint },
+  ) => Promise<EditCarouselResult>;
   submitForReview?: (draftId: string) => Promise<ReviewTransitionResult>;
   requestChanges?: (draftId: string, comment: string) => Promise<ReviewTransitionResult>;
   loadComments?: (draftId: string) => Promise<CommentsResult>;
@@ -877,6 +885,7 @@ export function PlannerCalendar({
           listed={openNow !== null}
           approve={approve}
           editWords={editWords}
+          editCarousel={editCarousel}
           move={moveDraft}
           submitForReview={submitForReview}
           requestChanges={requestChanges}

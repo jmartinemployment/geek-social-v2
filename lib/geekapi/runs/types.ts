@@ -167,6 +167,25 @@ export interface AgentRunDraft {
   validationReport?: unknown;
   /** SHA-256 content hash recorded when the draft was validated or approved. */
   validationContentHash?: string | null;
+  /** Structured CarouselBlueprint JSON persisted with carousel drafts. */
+  carouselSpecJson?: unknown;
+  /** Deterministic render preflight report (contrast, overflow, byte size, staged slide IDs). */
+  renderPreflightJson?: unknown;
+}
+
+/** POST api/geek-content-creator/drafts/{id}/carousel/edit. */
+export interface CarouselEditRequest {
+  title: string | null;
+  bodyText: string;
+  blueprint: unknown;
+  hashtags?: string[] | null;
+}
+
+/** Response from POST api/geek-content-creator/drafts/{id}/carousel/edit. */
+export interface CarouselEditView {
+  draft: AgentRunDraft;
+  preflight: unknown;
+  slideMediaIds: string[];
 }
 
 /**

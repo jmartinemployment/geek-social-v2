@@ -6,6 +6,7 @@ import {
   approveDays,
   approveDraft,
   createClientReviewLink,
+  editCarouselDraft,
   editDraftWords,
   loadDraftComments,
   requestDraftChanges,
@@ -100,6 +101,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           approveDays={approveDays}
           reschedule={rescheduleDraft}
           editWords={editDraftWords}
+          editCarousel={editCarouselDraft}
           submitForReview={submitDraftForReview}
           requestChanges={requestDraftChanges}
           loadComments={loadDraftComments}

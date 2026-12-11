@@ -6,15 +6,18 @@ import type {
   ApproveResult,
   CommentResult,
   CommentsResult,
+  EditCarouselResult,
   EditWordsResult,
   RescheduleResult,
   ReviewLinkResult,
   ReviewTransitionResult,
 } from "@/app/(app)/planner/actions";
+import { CarouselSlideEditor } from "@/components/planner/CarouselSlideEditor";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
 import { copiedOut, supportsFirstComment } from "@/lib/accounts";
 import { dayAndClockIn, longDay } from "@/lib/calendar";
+import type { CarouselBlueprint } from "@/lib/carousel-layout";
 import {
   changedWords,
   copyHints,
@@ -129,6 +132,7 @@ export function DailyDraftDialog({
   listed,
   approve,
   editWords,
+  editCarousel,
   move,
   submitForReview,
   requestChanges,
@@ -150,6 +154,11 @@ export function DailyDraftDialog({
   approve: (draftId: string) => Promise<ApproveResult>;
   /** Changes the draft's words (the planner's server action). */
   editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
+  /** Updates a carousel blueprint, re-runs copy guardrails and deterministic rendering. */
+  editCarousel?: (
+    draftId: string,
+    request: { title: string | null; bodyText: string; blueprint: CarouselBlueprint },
+  ) => Promise<EditCarouselResult>;
   /** Moves the draft to a new instant, as the calendar moves a dragged one. */
   move: (draft: AgentRunDraft, at: string) => Promise<RescheduleResult>;
   submitForReview?: (draftId: string) => Promise<ReviewTransitionResult>;
@@ -739,6 +748,21 @@ export function DailyDraftDialog({
               </form>
             )}
             {notPosted ? <p className="text-soft">{notPosted}</p> : null}
+
+            {current.postType === "carousel_pdf" || current.postType === "carousel_images" ? (
+              <CarouselSlideEditor
+                draft={current}
+                caption={words.bodyText}
+                readOnly={Boolean(readOnly)}
+                onEditCarousel={editCarousel}
+                onRendered={(renderedDraft) => {
+                  setAnswered(renderedDraft);
+                  const savedWords = wordsOf(renderedDraft);
+                  setBase(savedWords);
+                  setWords(savedWords);
+                }}
+              />
+            ) : null}
 
             {allowFirstComment && (!readOnly || post?.firstCommentText || post?.firstCommentStatus) ? (
               <section aria-label="First comment" className="border-t border-line pt-3">

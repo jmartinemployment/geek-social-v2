@@ -24,6 +24,32 @@ export async function saveBrandProfile(_previous: ActionResult | null, form: For
   return result;
 }
 
+export async function saveBrandDesignTokens(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const result = await act(async () => {
+    const safeMarginRaw = Number.parseInt(textOf(form, "safeMarginPx"), 10);
+    await actionApi.upsertBrandProfile({
+      displayName: textOf(form, "displayName"),
+      canonicalBrandName: textOf(form, "canonicalBrandName"),
+      canonicalDomain: optionalTextOf(form, "canonicalDomain"),
+      primaryCtaText: optionalTextOf(form, "primaryCtaText"),
+      primaryCtaUrl: optionalTextOf(form, "primaryCtaUrl"),
+      brandDesignTokensJson: {
+        primaryHex: textOf(form, "primaryHex").toUpperCase(),
+        secondaryHex: textOf(form, "secondaryHex").toUpperCase(),
+        accentHex: textOf(form, "accentHex").toUpperCase(),
+        backgroundHex: textOf(form, "backgroundHex").toUpperCase(),
+        textHex: textOf(form, "textHex").toUpperCase(),
+        safeMarginPx: Number.isFinite(safeMarginRaw) ? safeMarginRaw : 88,
+        defaultCarouselAspectRatio: textOf(form, "defaultCarouselAspectRatio") || "4:5",
+        logoPlacement: textOf(form, "logoPlacement") || "bottom_left",
+      },
+    });
+    return "Brand design tokens saved.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 export async function addBrandRule(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {
   const result = await act(async () => {
     await actionApi.createBrandRule({

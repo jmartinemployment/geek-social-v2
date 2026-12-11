@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
 import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, DraftWords } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, CarouselEditRequest, DraftWords } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -149,6 +149,23 @@ export type ReviewTransitionResult = { ok: true; draft: AgentRunDraft } | { ok: 
 export type CommentsResult = { ok: true; comments: DraftComment[] } | { ok: false; error: string };
 export type CommentResult = { ok: true; comment: DraftComment } | { ok: false; error: string };
 export type ReviewLinkResult = { ok: true; created: CreatedReviewLinkView } | { ok: false; error: string };
+export type EditCarouselResult =
+  | { ok: true; draft: AgentRunDraft; preflight: unknown; slideMediaIds: string[] }
+  | { ok: false; error: string };
+
+/** Updates a carousel blueprint, runs deterministic rendering/preflight, invalidates prior approval, and refreshes Planner. */
+export async function editCarouselDraft(draftId: string, request: CarouselEditRequest): Promise<EditCarouselResult> {
+  let result: EditCarouselResult;
+  try {
+    const view = await actionApi.editCarousel(draftId, request);
+    result = { ok: true, draft: view.draft, preflight: view.preflight, slideMediaIds: view.slideMediaIds };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
 
 /** Submits a draft for review (waiting or changes_requested -> in_review). Requires passing UnifiedCopyGuardrail. */
 export async function submitDraftForReview(draftId: string): Promise<ReviewTransitionResult> {

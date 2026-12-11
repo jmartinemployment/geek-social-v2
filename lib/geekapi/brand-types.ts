@@ -48,6 +48,7 @@ export interface BrandProfile {
   primaryCtaUrl: string | null;
   stylometricsJson: unknown;
   voiceJson: unknown;
+  brandDesignTokensJson?: unknown;
   brandSiteCrawlRunId: string | null;
   brandSiteCrawledAt: string | null;
   version: number;
@@ -99,6 +100,7 @@ export interface BrandProfileInput {
   canonicalDomain: string | null;
   primaryCtaText: string | null;
   primaryCtaUrl: string | null;
+  brandDesignTokensJson?: unknown;
 }
 
 export interface BrandPolicyRuleInput {

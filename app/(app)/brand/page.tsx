@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { BrandFactsSection, BrandProfileForm, PolicyRulesSection } from "@/app/(app)/brand/BrandBrainClient";
+import {
+  BrandDesignTokensSection,
+  BrandFactsSection,
+  BrandProfileForm,
+  PolicyRulesSection,
+} from "@/app/(app)/brand/BrandBrainClient";
 import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
@@ -32,6 +37,7 @@ async function BrandBrainBody() {
   return (
     <div className="space-y-6">
       <BrandProfileForm profile={baseProfile} role={role} />
+      <BrandDesignTokensSection profile={baseProfile} role={role} />
       <PolicyRulesSection profileId={baseProfile?.id ?? null} rules={activeRules} role={role} />
       <BrandFactsSection profileId={baseProfile?.id ?? null} facts={facts} role={role} />
     </div>

@@ -8,6 +8,8 @@ import type {
   AgentRunDraft,
   AgentRunStep,
   ArticleView,
+  CarouselEditRequest,
+  CarouselEditView,
   Cta,
   DailyPlanTime,
   ProjectBriefView,
@@ -95,6 +97,8 @@ export const draftSchema = z.object({
   headline: z.string().nullish(),
   validationReport: z.unknown().optional(),
   validationContentHash: z.string().nullish(),
+  carouselSpecJson: z.unknown().optional(),
+  renderPreflightJson: z.unknown().optional(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /** A daily plan as far as this app reads it: the hour its drafts publish at, in its time zone. */
@@ -213,6 +217,15 @@ export function runsApi(send: Send) {
      * 7:00 AM in New York). Refused unless the person is the operator.
      */
     dailyPlans: async () => readChecked(await send(`${base}/daily-posts/plans`), z.array(dailyPlanSchema), "your daily plan"),
+    /** Updates a carousel blueprint, re-runs copy guardrails and deterministic rendering, and invalidates approval. */
+    editCarousel: async (draftId: string, request: CarouselEditRequest) =>
+      readAnswer<CarouselEditView>(await send(`${base}/drafts/${id(draftId)}/carousel/edit`, json(request))),
+    /** Rendered JPEG slide image for a carousel_images draft. */
+    carouselSlideImage: async (draftId: string, slideIndex: number) => {
+      const response = await send(`${base}/drafts/${id(draftId)}/carousel/slides/${slideIndex}`);
+      if (!response.ok) await readAnswer(response);
+      return response;
+    },
     /** The PDF as GeekAPI made it. The caller streams the response on; a refusal throws. */
     carouselPdf: async (draftId: string) => {
       const response = await send(`${base}/drafts/${id(draftId)}/carousel.pdf`);
