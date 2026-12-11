@@ -359,12 +359,13 @@ test("a daily draft opens in a modal with its picture, headline, caption to edit
   assert.equal(document.activeElement, inside.getByRole("button", { name: "Close" }));
 });
 
-test("a Google Business Profile draft says it is copied out, not posted from here", () => {
+test("a Google Business Profile draft can be approved and scheduled directly on its connected location", () => {
   shown(POSTS, ACCOUNTS, DAILY);
   fireEvent.click(within(dayCell("9")).getByRole("button", { name: /^Google Business Profile/ }));
-  within(dialog()).getByText(
-    "A Google Business Profile post is not posted from here yet: copy its words and its picture into Google Business Profile.",
-  );
+  const inside = within(dialog());
+  inside.getByText("Approving schedules it on its account for its time.");
+  assert.equal(inside.queryByText(/not posted from here/i), null);
+  assert.equal((inside.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled, false);
 });
 
 test("Approve sends the draft's id, the modal shows it approved, and the calendar shows it approved once it is read again", async () => {

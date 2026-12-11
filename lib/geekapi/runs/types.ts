@@ -108,7 +108,7 @@ export interface AgentRunDraft {
   runId: string | null;
   /** `repurpose` (a run's) or `daily_post` (the daily plan's). */
   method: string;
-  /** The place it is written for. `google_business` (Google Business Profile) cannot be connected yet, so its drafts are copied out. */
+  /** The place it is written for. */
   platform: string;
   postType: string;
   title: string | null;

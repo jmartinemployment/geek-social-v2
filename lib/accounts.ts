@@ -63,7 +63,7 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
     button: "Connect a Google Business Profile",
     host: "Google",
     explains:
-      "Sends you to Google to sign in with an owner or manager of the Business Profile, then back here, where you choose the location. Google must first approve GeekSocial's access to its Business Profile API.",
+      "Sends you to Google to sign in with an owner or manager of the Business Profile, then back here, where you choose the location. Graphics go out to the location as local posts.",
   },
 };
 
@@ -94,10 +94,9 @@ export const supportsFirstComment = (platform: string) => platform === "linkedin
 export const isInstagramCarousel = (postType: string, platform: string) => postType === "carousel_images" && platform === "instagram";
 
 /**
- * Why a draft for this place is never scheduled, in GeekAPI's own words (PostPlatforms.CopiedOut), or null when it may be. A graphic on
- * Meta ads or Google ads is the ad: its words and its files are copied into the ad manager by hand, so no post is ever one. A Google
- * Business Profile location can be connected on the Accounts page, but its daily posts stay copied out until Google approves
- * GeekSocial's Business Profile API access and GeekAPI moves the place to the posted ones.
+ * Why a draft for this place is never scheduled, in GeekAPI's own words (PostPlatforms.CopiedOut), or null when it may be.
+ * A graphic on Meta ads or Google ads is the ad: its words and its files are copied into the ad manager by hand, so no post
+ * is ever scheduled. Google Business Profile locations publish directly as local posts once connected on the Accounts page.
  */
 export function copiedOut(platform: string): string | null {
   switch (platform) {
@@ -105,8 +104,6 @@ export function copiedOut(platform: string): string | null {
       return "An ad for Meta is not posted: copy its words and its files into Meta Ads Manager.";
     case "google_ads":
       return "An ad for Google is not posted: copy its words and its files into Google Ads.";
-    case "google_business":
-      return "A Google Business Profile post is not posted from here yet: copy its words and its picture into Google Business Profile.";
     default:
       return null;
   }
