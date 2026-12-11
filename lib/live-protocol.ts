@@ -19,7 +19,7 @@ export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
  */
 export const HUBS = {
   agentRuns: ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved"],
-  publishing: ["PostUpdated", "PostRemoved"],
+  publishing: ["PostUpdated", "PostRemoved", "MetricsUpdated", "AccountUpdated"],
 } as const;
 export type HubName = keyof typeof HUBS;
 export const HUB_NAMES = Object.keys(HUBS) as HubName[];
@@ -53,6 +53,14 @@ export interface PostUpdatedMessage {
 }
 export interface PostRemovedMessage {
   postId: string;
+}
+export interface MetricsUpdatedMessage {
+  postId: string;
+  checkpoint: string;
+}
+export interface AccountUpdatedMessage {
+  accountId: string;
+  status: string;
 }
 export interface MediaStoredMessage {
   mediaId: string;

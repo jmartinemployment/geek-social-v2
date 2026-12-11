@@ -5,7 +5,7 @@ import { HUB_JOINS, HUB_MESSAGES, HUB_NAMES, formatEvent, readReason } from "@/l
 test("the hubs' messages are the ones GeekAPI's AgentRunNotifier and PublishingNotifier send", () => {
   assert.deepEqual(
     [...HUB_MESSAGES],
-    ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"],
+    ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved", "MetricsUpdated", "AccountUpdated"],
   );
 });
 

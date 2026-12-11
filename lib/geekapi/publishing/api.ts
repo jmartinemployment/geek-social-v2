@@ -2,6 +2,13 @@ import "server-only";
 import { z } from "zod";
 import { readAnswer, readChecked, refusalFrom } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
+import {
+  analyticsOverviewSchema,
+  formatAnalyticsReportSchema,
+  lineageAnalyticsReportSchema,
+  refreshPostMetricsAnswerSchema,
+  type AnalyticsWindow,
+} from "@/lib/geekapi/publishing/analytics-types";
 import type { ClientReviewLink, CreatedReviewLinkView } from "@/lib/geekapi/review-types";
 import type {
   AccountsView,
@@ -162,5 +169,15 @@ export function publishingApi(send: Send) {
       readAnswer<ClientReviewLink[]>(await send("/api/publishing/review-links")),
     revokeReviewLink: async (linkId: string) =>
       readAnswer<ClientReviewLink>(await send(`/api/publishing/review-links/${id(linkId)}/revoke`, { method: "POST" })),
+
+    /** Deterministic cross-platform analytics overview, format ROI, lineage rollup, and one-shot manual metric refresh. */
+    analyticsOverview: async (days: AnalyticsWindow = "30") =>
+      readChecked(await send(`/api/publishing/analytics/overview?days=${encodeURIComponent(days)}`), analyticsOverviewSchema, "your analytics overview"),
+    analyticsFormats: async (days: AnalyticsWindow = "30") =>
+      readChecked(await send(`/api/publishing/analytics/formats?days=${encodeURIComponent(days)}`), formatAnalyticsReportSchema, "your format performance"),
+    analyticsLineage: async (days: AnalyticsWindow = "30") =>
+      readChecked(await send(`/api/publishing/analytics/lineage?days=${encodeURIComponent(days)}`), lineageAnalyticsReportSchema, "your repurposing lineage"),
+    refreshPostMetrics: async (postId: string) =>
+      readChecked(await send(`${posts}/${id(postId)}/metrics/refresh`, { method: "POST" }), refreshPostMetricsAnswerSchema, "the refreshed post metrics"),
   };
 }
