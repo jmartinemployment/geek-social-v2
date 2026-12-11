@@ -20,6 +20,8 @@ test("the hubs' messages are the ones GeekAPI's AgentRunNotifier and PublishingN
       "InboxSlaBreached",
       "InboxTriageUpdated",
       "IdeasUpdated",
+      "StrategyReportUpdated",
+      "SmartQueueUpdated",
     ],
   );
 });

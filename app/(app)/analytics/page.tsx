@@ -1,6 +1,10 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { refreshPostMetricsAction } from "@/app/(app)/analytics/actions";
+import {
+  applyBestTimesToQueueAction,
+  generateStrategyReportAction,
+  refreshPostMetricsAction,
+} from "@/app/(app)/analytics/actions";
 import { AnalyticsDashboardClient } from "@/components/analytics/AnalyticsDashboardClient";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
@@ -17,12 +21,12 @@ export default function AnalyticsPage({
   return (
     <PageFrame
       title="Analytics"
-      intro="Normalized cross-platform engagement metrics, format confidence cohorts, and repurposing lineage ROI from every source asset."
+      intro="Normalized cross-platform engagement metrics, format confidence cohorts, repurposing lineage ROI, verified strategy insights, best times to post, and white-label PDF reports."
     >
       <Suspense fallback={<Skeleton lines={6} />}>
         <AnalyticsBody searchParams={searchParams} />
       </Suspense>
-      <LiveRefresh events={["MetricsUpdated", "PostUpdated", "AccountUpdated"]} />
+      <LiveRefresh events={["MetricsUpdated", "PostUpdated", "AccountUpdated", "StrategyReportUpdated", "SmartQueueUpdated"]} />
     </PageFrame>
   );
 }
@@ -38,10 +42,13 @@ async function AnalyticsBody({
   const workspace = await requireWorkspace();
   if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
 
-  const [overview, formats, lineage] = await Promise.all([
+  const [overview, formats, lineage, latestStrategy, bestTimes, queues] = await Promise.all([
     outcome(() => renderApi.analyticsOverview(windowKey)),
     outcome(() => renderApi.analyticsFormats(windowKey)),
     outcome(() => renderApi.analyticsLineage(windowKey)),
+    outcome(() => renderApi.latestStrategy()),
+    outcome(() => renderApi.bestTimes(null, windowKey === "all" ? "90" : windowKey)),
+    outcome(() => renderApi.smartQueues()),
   ]);
 
   if (!overview.ok) return <ReadFailed what="Your analytics overview" error={overview.error} />;
@@ -55,6 +62,12 @@ async function AnalyticsBody({
       formats={formats.value}
       lineage={lineage.value}
       onRefreshPostMetrics={refreshPostMetricsAction}
+      strategyReport={latestStrategy.ok ? latestStrategy.value : null}
+      bestTimes={bestTimes.ok ? bestTimes.value : null}
+      queues={queues.ok ? queues.value : []}
+      onGenerateStrategy={generateStrategyReportAction}
+      onApplyBestTimesToQueue={applyBestTimesToQueueAction}
+      workspaceName={workspace.value.workspace.name}
     />
   );
 }

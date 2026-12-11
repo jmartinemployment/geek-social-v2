@@ -8,7 +8,7 @@
  */
 export const PUBLIC_CRAWLABLE_PAGES = ["/", "/privacy", "/terms"] as const;
 
-export const SIGNED_IN_AREAS = ["/welcome", "/dashboard", "/post", "/planner", "/analytics", "/inbox", "/ideas", "/brand", "/team", "/ctas", "/uploads", "/library", "/accounts", "/connect"] as const;
+export const SIGNED_IN_AREAS = ["/welcome", "/dashboard", "/post", "/planner", "/queues", "/analytics", "/inbox", "/ideas", "/brand", "/team", "/ctas", "/uploads", "/library", "/accounts", "/connect"] as const;
 
 /** Never for a crawler: the app's areas, every API route (sign-in included), external client review links, and the page shown after signing out. */
 export const NOT_FOR_CRAWLERS = [...SIGNED_IN_AREAS, "/api", "/signed-out", "/review"] as const;

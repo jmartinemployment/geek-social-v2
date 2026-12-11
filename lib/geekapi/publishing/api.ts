@@ -16,6 +16,17 @@ import {
   saveListeningDigestResultSchema,
 } from "@/lib/geekapi/publishing/ideas-types";
 import {
+  advanceSmartQueueResultSchema,
+  bestTimesReportSchema,
+  smartQueueDetailSchema,
+  smartQueueItemSchema,
+  smartQueueSchema,
+  smartQueueSlotSchema,
+  strategyReportSchema,
+  type SmartQueuePlatform,
+  type SmartQueueSlotSpec,
+} from "@/lib/geekapi/publishing/strategy-queues-types";
+import {
   inboxResyncAnswerSchema,
   inboxSavedReplySchema,
   inboxThreadDetailSchema,
@@ -293,6 +304,119 @@ export function publishingApi(send: Send) {
         }),
         contentIdeaSchema,
         "the updated content idea",
+      ),
+
+    // ----- Sprint 12: Performance Strategist, Best-Time Scoring, White-Label PDF & Smart Queues -----
+
+    bestTimes: async (platform?: string | null, days: string = "90", timeZone?: string) => {
+      const qs = new URLSearchParams({ days });
+      if (platform) qs.set("platform", platform);
+      if (timeZone) qs.set("timeZone", timeZone);
+      return readChecked(
+        await send(`/api/publishing/analytics/best-times?${qs.toString()}`),
+        bestTimesReportSchema,
+        "best times to post",
+      );
+    },
+    latestStrategy: async () => {
+      const response = await send("/api/publishing/analytics/strategy/latest");
+      if (response.status === 404) return null;
+      return readChecked(response, strategyReportSchema, "the latest strategy report");
+    },
+    strategyReports: async (limit = 10) =>
+      readChecked(
+        await send(`/api/publishing/analytics/strategy?limit=${encodeURIComponent(String(limit))}`),
+        z.array(strategyReportSchema),
+        "strategy reports",
+      ),
+    generateStrategyReport: async (days = 90, timeZone = "America/New_York") =>
+      readChecked(
+        await send("/api/publishing/analytics/strategy/generate", json({ days, timeZone })),
+        strategyReportSchema,
+        "the strategy report",
+      ),
+    analyticsReportPdf: async (options: {
+      days?: string;
+      title?: string;
+      footer?: string;
+      includeLogo?: boolean;
+    }) => {
+      const qs = new URLSearchParams({ days: options.days ?? "30" });
+      if (options.title) qs.set("title", options.title);
+      if (options.footer) qs.set("footer", options.footer);
+      qs.set("includeLogo", options.includeLogo === false ? "false" : "true");
+      const response = await send(`/api/publishing/analytics/report.pdf?${qs.toString()}`);
+      if (!response.ok) await readAnswer(response);
+      return response;
+    },
+    smartQueues: async () =>
+      readChecked(await send("/api/publishing/queues"), z.array(smartQueueDetailSchema), "your smart queues"),
+    smartQueue: async (queueId: string) =>
+      readChecked(await send(`/api/publishing/queues/${id(queueId)}`), smartQueueDetailSchema, "the smart queue"),
+    createSmartQueue: async (payload: {
+      name: string;
+      category: string;
+      platform: SmartQueuePlatform;
+      accountId: string;
+      evergreenEnabled: boolean;
+      minRecycleDays: number;
+      timeZone: string;
+    }) =>
+      readChecked(await send("/api/publishing/queues", json(payload)), smartQueueDetailSchema, "the new smart queue"),
+    updateSmartQueue: async (
+      queueId: string,
+      payload: {
+        name: string;
+        category: string;
+        evergreenEnabled: boolean;
+        minRecycleDays: number;
+        timeZone: string;
+      },
+    ) =>
+      readChecked(
+        await send(`/api/publishing/queues/${id(queueId)}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+          headers: { "Content-Type": "application/json" },
+        }),
+        smartQueueDetailSchema,
+        "the updated smart queue",
+      ),
+    setSmartQueuePaused: async (queueId: string, isPaused: boolean) =>
+      readChecked(
+        await send(`/api/publishing/queues/${id(queueId)}/pause`, {
+          method: "PUT",
+          body: JSON.stringify({ isPaused }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        smartQueueSchema,
+        "the smart queue state",
+      ),
+    deleteSmartQueue: async (queueId: string) =>
+      readAnswer<boolean>(await send(`/api/publishing/queues/${id(queueId)}`, { method: "DELETE" })),
+    replaceSmartQueueSlots: async (queueId: string, slots: SmartQueueSlotSpec[]) =>
+      readChecked(
+        await send(`/api/publishing/queues/${id(queueId)}/slots`, {
+          method: "PUT",
+          body: JSON.stringify({ slots }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        z.array(smartQueueSlotSchema),
+        "the smart queue slots",
+      ),
+    enqueueSmartQueueItem: async (queueId: string, draftId: string) =>
+      readChecked(
+        await send(`/api/publishing/queues/${id(queueId)}/items`, json({ draftId })),
+        smartQueueItemSchema,
+        "the queued draft",
+      ),
+    removeSmartQueueItem: async (queueId: string, itemId: string) =>
+      readAnswer<boolean>(await send(`/api/publishing/queues/${id(queueId)}/items/${id(itemId)}`, { method: "DELETE" })),
+    advanceSmartQueue: async (queueId: string) =>
+      readChecked(
+        await send(`/api/publishing/queues/${id(queueId)}/advance`, { method: "POST" }),
+        advanceSmartQueueResultSchema,
+        "the smart queue advance",
       ),
   };
 }

@@ -165,7 +165,10 @@ test("IdeaQueueClient renders digest stats, filter tabs, evidence links, and pro
     assert.ok(screen.getByText("Promoted."));
   });
 
-  // Dismiss idea
+  // Dismiss idea (wait for prior transition to clear disabled state)
+  await waitFor(() => {
+    assert.equal((screen.getByRole("button", { name: "Dismiss" }) as HTMLButtonElement).disabled, false);
+  });
   fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
   await waitFor(() => {
     assert.deepEqual(statusUpdates, [{ id: "idea-1", status: "dismissed" }]);
