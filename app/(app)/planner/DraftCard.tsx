@@ -240,7 +240,7 @@ function WordsShown({
             height={1080}
             loading="lazy"
             unoptimized
-            className="h-auto w-full rounded-lg border border-line"
+            className="max-h-52 w-full rounded-lg border border-line bg-slate-50 object-contain"
           />
         </div>
       ) : missingGraphic || (graphicAddress && imageFailed) ? (

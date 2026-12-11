@@ -152,7 +152,7 @@ export function SmartQueuesClient({
     <div className="space-y-6">
       <Notice tone="info">
         Smart Queues schedule only approved drafts into open weekly slots. When Evergreen recycling is enabled,
-        eligible posts are cloned into Planner as Waiting for Approval so a human approves every recycled post before
+        eligible posts are cloned into Calendar as Waiting for Approval so a human approves every recycled post before
         it can publish.
       </Notice>
 
@@ -266,7 +266,7 @@ export function SmartQueuesClient({
                     checked={newEvergreen}
                     onChange={(e) => setNewEvergreen(e.target.checked)}
                   />
-                  <span>Enable Evergreen recycling (enters Planner as Waiting for Approval)</span>
+                  <span>Enable Evergreen recycling (enters Calendar as Waiting for Approval)</span>
                 </label>
                 <button
                   type="button"

@@ -168,15 +168,19 @@ test("turning a status or an account off hides its posts", () => {
   );
 });
 
-test("a failed post picked opens on the right with why it failed, its run, and scheduling it again", () => {
+test("a failed post picked opens in a dialog with why it failed, its run, and scheduling it again, and no column is shown before picking", () => {
   shown();
+  assert.equal(screen.queryByText("No post picked"), null);
+  assert.equal(screen.queryByRole("dialog", { name: "The post picked" }), null);
   fireEvent.click(within(month()).getByRole("button", { name: /Credit line or just borrowing/ }));
-  const picked = within(screen.getByRole("region", { name: "The post picked" }));
+  const picked = within(screen.getByRole("dialog", { name: "The post picked" }));
   picked.getByRole("heading", { name: /^Thu 3 Dec, / });
   picked.getByText("Facebook Page: Juniper Ledger");
   picked.getByText("Facebook refused the Reel: this Page's connection has ended.");
   assert.equal(picked.getByRole("link", { name: "Open the run" }).getAttribute("href"), "/post/run-9");
   assert.equal(picked.getByRole("link", { name: "Schedule again" }).getAttribute("href"), "/planner?view=list#draft-draft-b");
+  fireEvent.click(picked.getByRole("button", { name: "Close" }));
+  assert.equal(screen.queryByRole("dialog", { name: "The post picked" }), null);
 });
 
 test("the month moves on and back, and Today returns to this month", () => {
@@ -205,7 +209,7 @@ test("Not sent is offered as a filter only where a post has it, and a demo accou
   screen.getByRole("checkbox", { name: "Not sent" });
   assert.equal(screen.queryByText(/Unrecognised status/), null);
   fireEvent.click(within(month()).getByRole("button", { name: /Close the books by day five/ }));
-  const picked = within(screen.getByRole("region", { name: "The post picked" }));
+  const picked = within(screen.getByRole("dialog", { name: "The post picked" }));
   picked.getByText("Not sent", { selector: "span" });
   picked.getByText("Not sent: demo account. Nothing was published.");
   assert.equal(picked.getByRole("link", { name: "Open its draft" }).getAttribute("href"), "/planner?view=list#draft-draft-e");
@@ -1042,7 +1046,7 @@ test("picking a scheduled graphic post on the calendar renders its ad creative l
   };
   render(calendar([graphicPost], ACCOUNTS, [graphicDraft], NO_APPROVAL));
   fireEvent.click(within(month()).getByRole("button", { name: /Q1 IT Checklist/ }));
-  const detail = screen.getByRole("region", { name: "The post picked" });
+  const detail = screen.getByRole("dialog", { name: "The post picked" });
   const img = within(detail).getByRole("img");
   assert.equal(img.getAttribute("src"), "/api/drafts/draft-ad-1/graphic.jpg?file=media-ad-99");
   assert.equal(img.getAttribute("loading"), "lazy");

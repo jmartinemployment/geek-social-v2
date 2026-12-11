@@ -2,8 +2,8 @@
 export const APP_SECTIONS = [
   // One screen: it opens ready to write new pieces, and "Earlier posts" at its top opens what an earlier one made.
   { href: "/post", label: "Post", about: "Write new pieces, or open earlier ones and see what they made." },
-  { href: "/planner", label: "Planner", about: "Your drafts and posts, and when each one goes out." },
-  { href: "/queues", label: "Smart Queues", about: "Weekly posting slots and evergreen recycling into Planner approval." },
+  { href: "/planner", label: "Calendar", about: "Your drafts and posts, and when each one goes out." },
+  { href: "/queues", label: "Smart Queues", about: "Weekly posting slots and evergreen recycling into Calendar approval." },
   { href: "/analytics", label: "Analytics", about: "Cross-platform metrics, strategy insights, best times and PDF reports." },
   { href: "/inbox", label: "Inbox", about: "Unified comments queue, team assignments, locks and human-approved replies." },
   { href: "/ideas", label: "Ideas", about: "Trend and competitor listening queue with one-click repurposing." },

@@ -181,27 +181,41 @@ test("the planner opens on this week, laid out in half hours on New York's clock
   });
 });
 
-test("the week moves on and back, Today returns to this week, and Week or Month is kept in the page's address", () => {
-  render(planner({ drafts: [] }));
-  fireEvent.click(screen.getByRole("button", { name: "The week after" }));
-  screen.getByRole("heading", { name: "6 to 12 December 2026" });
-  fireEvent.click(screen.getByRole("button", { name: "The week before" }));
-  fireEvent.click(screen.getByRole("button", { name: "The week before" }));
-  screen.getByRole("heading", { name: "22 to 28 November 2026" });
-  fireEvent.click(screen.getByRole("button", { name: "Today" }));
-  screen.getByRole("heading", { name: "29 November to 5 December 2026" });
+test("the week moves on and back, Today returns to this week and scrolls to the current time slot, and Week or Month is kept in the page's address", () => {
+  const scrolled: string[] = [];
+  const originalScroll = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this.getAttribute("data-cell") ?? this.getAttribute("data-day") ?? this.tagName);
+  };
+  try {
+    render(planner({ drafts: [] }));
+    // Clicking Today while already on this week still scrolls straight to today's current half-hour cell (Fri 4 Dec, 7:00 AM ET = 420).
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    assert.deepEqual(scrolled, ["2026-12-04@420"]);
 
-  fireEvent.click(screen.getByRole("button", { name: "Month" }));
-  screen.getByRole("heading", { name: "December 2026" });
-  assert.equal(window.location.search, "?view=month");
-  assert.equal(screen.getByRole("button", { name: "Month" }).getAttribute("aria-pressed"), "true");
-  fireEvent.click(screen.getByRole("button", { name: "Week" }));
-  screen.getByRole("heading", { name: "29 November to 5 December 2026" });
-  assert.equal(window.location.search, "");
-  cleanup();
+    fireEvent.click(screen.getByRole("button", { name: "The week after" }));
+    screen.getByRole("heading", { name: "6 to 12 December 2026" });
+    fireEvent.click(screen.getByRole("button", { name: "The week before" }));
+    fireEvent.click(screen.getByRole("button", { name: "The week before" }));
+    screen.getByRole("heading", { name: "22 to 28 November 2026" });
+    fireEvent.click(screen.getByRole("button", { name: "Today" }));
+    screen.getByRole("heading", { name: "29 November to 5 December 2026" });
+    assert.deepEqual(scrolled, ["2026-12-04@420", "2026-12-04@420"]);
 
-  render(planner({ drafts: [], view: "month" }));
-  screen.getByRole("heading", { name: "December 2026" });
+    fireEvent.click(screen.getByRole("button", { name: "Month" }));
+    screen.getByRole("heading", { name: "December 2026" });
+    assert.equal(window.location.search, "?view=month");
+    assert.equal(screen.getByRole("button", { name: "Month" }).getAttribute("aria-pressed"), "true");
+    fireEvent.click(screen.getByRole("button", { name: "Week" }));
+    screen.getByRole("heading", { name: "29 November to 5 December 2026" });
+    assert.equal(window.location.search, "");
+    cleanup();
+
+    render(planner({ drafts: [], view: "month" }));
+    screen.getByRole("heading", { name: "December 2026" });
+  } finally {
+    Element.prototype.scrollIntoView = originalScroll;
+  }
 });
 
 test("in the week, a day with drafts waiting offers Approve this day under its heading, and the week offers Approve this week", async () => {

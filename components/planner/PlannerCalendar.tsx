@@ -24,7 +24,7 @@ import {
 } from "@dnd-kit/core";
 import Image from "next/image";
 import Link from "next/link";
-import { useId, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
+import { useEffect, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type {
   ApproveDaysResult,
   ApproveResult,
@@ -41,7 +41,7 @@ import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/D
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { publishedAddress } from "@/lib/accounts";
-import { clockIn, dayAndClockIn, dayKey, longDay, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
+import { clockIn, dayAndClockIn, dayKey, longDay, minutesIn, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
 import type { CarouselBlueprint } from "@/lib/carousel-layout";
 import {
   REVIVE_HINT,
@@ -61,6 +61,9 @@ import { errorText } from "@/lib/errors";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
 import {
+  FIRST_ROW,
+  LAST_ROW,
+  ROW_MINUTES,
   WEEK_ROWS,
   WEEK_ZONE,
   WEEK_ZONE_WORDS,
@@ -102,6 +105,13 @@ function useZone(): string {
 
 /** Today in New York, where the week is laid out: the same on the server and in the browser. */
 const newYorkToday = () => dayKey(new Date().toISOString(), WEEK_ZONE);
+
+/** The half-hour row closest to the current New York wall clock, clamped to the week grid. */
+function currentWeekRow(): number {
+  const mins = minutesIn(new Date().toISOString(), WEEK_ZONE);
+  const snapped = Math.floor(mins / ROW_MINUTES) * ROW_MINUTES;
+  return Math.max(FIRST_ROW, Math.min(LAST_ROW, snapped));
+}
 
 const STATUS_TONE: Record<string, BadgeTone> = { scheduled: "warn", publishing: "busy", published: "good", not_sent: "neutral", failed: "bad" };
 
@@ -396,11 +406,14 @@ export function PlannerCalendar({
   );
   // The week is New York's, on the server and in the browser alike.
   const todayInWeek = useSyncExternalStore(subscribe, newYorkToday, newYorkToday);
+  const nowRowInWeek = useSyncExternalStore(subscribe, currentWeekRow, () => -1);
   const [view, setView] = useState<CalendarView>(initialView);
   const [shown, setShown] = useState<Month | null>(null);
   const month = shown ?? monthOf(today);
   const [shownWeek, setShownWeek] = useState<string | null>(null);
   const week = shownWeek ?? weekStart(todayInWeek);
+  const [todayJump, setTodayJump] = useState(0);
+  const calendarRef = useRef<HTMLDivElement | null>(null);
   const [offAccounts, setOffAccounts] = useState<Set<string>>(() => new Set());
   const [offStatuses, setOffStatuses] = useState<Set<string>>(() => new Set());
   const [offReviews, setOffReviews] = useState<Set<string>>(() => new Set());
@@ -539,6 +552,36 @@ export function PlannerCalendar({
   const days = weekDays(week);
   const layout = view === "week" ? weekLayout(live.drafts, visible, days, offReviews, dailyPlan) : null;
   const picked = visible.find((post) => post.id === pickedId) ?? null;
+
+  const jumpToToday = () => {
+    setShownWeek(null);
+    setShown(null);
+    setTodayJump((count) => count + 1);
+  };
+
+  useEffect(() => {
+    if (todayJump === 0) return;
+    const root = calendarRef.current;
+    if (!root) return;
+    const row = currentWeekRow();
+    const target =
+      view === "week"
+        ? (root.querySelector<HTMLElement>(`[data-cell="${todayInWeek}@${row}"]`) ??
+          root.querySelector<HTMLElement>(`[data-row-minutes="${row}"]`))
+        : root.querySelector<HTMLElement>(`[data-day="${today}"]`);
+    if (target && typeof target.scrollIntoView === "function") {
+      target.scrollIntoView({ block: "center", inline: "nearest", behavior: "smooth" });
+    }
+  }, [todayJump, view, todayInWeek, today]);
+
+  useEffect(() => {
+    if (!picked) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPickedId(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [picked]);
   const accountName = (post: Post) =>
     accountList.find((option) => option.id === post.accountId)?.name ?? (post.accountId ? "An account no longer connected" : "No account");
 
@@ -574,10 +617,10 @@ export function PlannerCalendar({
   );
 
   return (
-    <div className="mx-auto flex max-w-[1600px] flex-col gap-6 p-4 sm:p-6 xl:flex-row xl:items-start">
-      <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(11,22,42,0.04),0_4px_12px_rgba(11,22,42,0.03)] xl:w-[240px] xl:shrink-0" aria-label="Filters">
-        <h2 className="border-b border-line/80 bg-slate-50/70 px-5 py-3.5 font-heading text-base font-bold tracking-tight text-navy">Filters</h2>
-        <div className="grid gap-4 px-5 py-4">
+    <div className="flex w-full flex-col gap-4 p-4 sm:p-5 xl:flex-row xl:items-start">
+      <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(11,22,42,0.04),0_4px_12px_rgba(11,22,42,0.03)] xl:w-[210px] xl:shrink-0" aria-label="Filters">
+        <h2 className="border-b border-line/80 bg-slate-50/70 px-4 py-3 font-heading text-base font-bold tracking-tight text-navy">Filters</h2>
+        <div className="grid gap-3.5 px-4 py-3.5">
           <fieldset className="grid gap-1.5">
             <legend className="mb-1 text-sm font-semibold">Accounts</legend>
             {accountsProblem ? <ErrorNote message={accountsProblem} /> : null}
@@ -617,7 +660,7 @@ export function PlannerCalendar({
                 <button type="button" className={navButton} aria-label="The week after" onClick={() => setShownWeek(shiftWeek(week, 1))}>
                   ›
                 </button>
-                <button type="button" className={buttonClass.onNavy} onClick={() => setShownWeek(null)}>
+                <button type="button" className={buttonClass.onNavy} onClick={jumpToToday}>
                   Today
                 </button>
               </>
@@ -629,7 +672,7 @@ export function PlannerCalendar({
                 <button type="button" className={navButton} aria-label="The month after" onClick={() => setShown(shiftMonth(month, 1))}>
                   ›
                 </button>
-                <button type="button" className={buttonClass.onNavy} onClick={() => setShown(null)}>
+                <button type="button" className={buttonClass.onNavy} onClick={jumpToToday}>
                   Today
                 </button>
               </>
@@ -721,8 +764,8 @@ export function PlannerCalendar({
           }}
         >
         {layout ? (
-          <div className="mt-2 max-h-[75vh] overflow-auto">
-            <table className="w-full min-w-[60rem] table-fixed border-collapse text-xs">
+          <div ref={calendarRef} className="mt-2 max-h-[82vh] overflow-auto">
+            <table className="w-full min-w-[48rem] table-fixed border-collapse text-xs">
               <thead className="sticky top-0 z-10 bg-white">
                 <tr>
                   <th scope="col" className="w-[4.5rem] border-b border-r border-line px-1.5 py-2 text-left font-semibold text-soft">
@@ -730,9 +773,14 @@ export function PlannerCalendar({
                   </th>
                   {days.map((day) => {
                     const dayWaiting = waitingBetween(live.drafts, day, day).length;
+                    const isToday = day === todayInWeek;
                     return (
-                      <th key={day} scope="col" className="border-b border-r border-line px-1.5 py-2 text-left align-top font-semibold last:border-r-0">
-                        <span className={`block text-[13px] ${day === todayInWeek ? "text-orange" : "text-navy"}`} aria-current={day === todayInWeek ? "date" : undefined}>
+                      <th
+                        key={day}
+                        scope="col"
+                        className={`border-b border-r border-line px-2 py-2 text-left align-top font-semibold last:border-r-0 ${isToday ? "bg-orange/[0.05]" : ""}`}
+                      >
+                        <span className={`block text-[13px] ${isToday ? "text-orange" : "text-navy"}`} aria-current={isToday ? "date" : undefined}>
                           {dayHeading(day)}
                         </span>
                         {dayWaiting > 0 ? <span className="mt-1 block font-normal">{approveDayButton(day, dayWaiting)}</span> : null}
@@ -755,7 +803,7 @@ export function PlannerCalendar({
                   </tr>
                 ) : null}
                 {WEEK_ROWS.map((minutes) => (
-                  <tr key={minutes}>
+                  <tr key={minutes} data-row-minutes={minutes}>
                     <th
                       scope="row"
                       className={`whitespace-nowrap border-r border-line px-1.5 py-1 text-left align-top font-normal text-soft ${minutes % 60 === 0 ? "border-t" : ""}`}
@@ -764,8 +812,10 @@ export function PlannerCalendar({
                     </th>
                     {days.map((day) => {
                       const id = cellId(day, minutes);
+                      const isToday = day === todayInWeek;
+                      const isNow = isToday && minutes === nowRowInWeek;
                       return (
-                        <WeekCell key={id} id={id} hour={minutes % 60 === 0} drop={dropFor(id)}>
+                        <WeekCell key={id} id={id} hour={minutes % 60 === 0} isToday={isToday} isNow={isNow} drop={dropFor(id)}>
                           {(layout.cells.get(id) ?? []).map((item) =>
                             item.kind === "post" ? (
                               <WeekPost key={item.post.id} post={item.post} picked={item.post.id === pickedId} onPick={() => setPickedId(item.post.id)} />
@@ -782,7 +832,7 @@ export function PlannerCalendar({
             </table>
           </div>
         ) : (
-        <div className="overflow-x-auto">
+        <div ref={calendarRef} className="overflow-x-auto">
           <table className="w-full min-w-[44rem] table-fixed border-collapse text-xs">
             <thead>
               <tr>
@@ -865,24 +915,39 @@ export function PlannerCalendar({
         </DndContext>
       </section>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(11,22,42,0.04),0_4px_12px_rgba(11,22,42,0.03)] xl:w-[330px] xl:shrink-0" aria-label="The post picked">
-        <h2 className="border-b border-line/80 bg-slate-50/70 px-5 py-3.5 font-heading text-base font-bold tracking-tight text-navy">
-          {picked ? dayAndClockIn(picked.scheduledFor, zone) : "No post picked"}
-        </h2>
-        <div className="grid gap-3 px-5 py-4 text-sm">
-          {picked ? (
-            <PickedPost
-              key={picked.id}
-              post={picked}
-              matchedDraft={picked.draftId ? (drafts.find((d) => d.id === picked.draftId) ?? null) : null}
-              account={accountName(picked)}
-              runId={picked.draftId ? (runOfDraft[picked.draftId] ?? null) : null}
-            />
-          ) : (
-            <p className="text-soft">Pick a post on the calendar to see where and when it goes out, or why it did not.</p>
-          )}
+      {picked ? (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-navy/40 p-4 backdrop-blur-[1px]"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setPickedId(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="The post picked"
+            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-slate-200/80 bg-white shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-line/80 bg-slate-50/70 px-5 py-3.5">
+              <h2 className="font-heading text-base font-bold tracking-tight text-navy">
+                {dayAndClockIn(picked.scheduledFor, zone)}
+              </h2>
+              <button type="button" onClick={() => setPickedId(null)} className={buttonClass.secondary}>
+                Close
+              </button>
+            </div>
+            <div className="grid gap-3 px-5 py-4 text-sm">
+              <PickedPost
+                key={picked.id}
+                post={picked}
+                matchedDraft={picked.draftId ? (drafts.find((d) => d.id === picked.draftId) ?? null) : null}
+                account={accountName(picked)}
+                runId={picked.draftId ? (runOfDraft[picked.draftId] ?? null) : null}
+              />
+            </div>
+          </div>
         </div>
-      </section>
+      ) : null}
 
       {opened ? (
         <DailyDraftDialog
@@ -944,6 +1009,7 @@ function DayCell({ day, inMonth, drop, children }: { day: string; inMonth: boole
   return (
     <td
       ref={setNodeRef}
+      data-day={day}
       data-drop={dropState(drop)}
       className={`h-28 border-b border-r border-line p-1.5 align-top last:border-r-0 ${inMonth ? "" : "bg-ground"} ${dropLook(drop, isOver)}`}
     >
@@ -956,14 +1022,30 @@ function DayCell({ day, inMonth, drop, children }: { day: string; inMonth: boole
  * A half hour of the week (`id` is its cell id), where a draft picked up may be dropped: it then goes out at the half hour's start in
  * New York. While one is carried, a half hour that has passed looks refused, and the one it would move to is outlined in orange.
  */
-function WeekCell({ id, hour, drop, children }: { id: string; hour: boolean; drop: Drop | null; children: React.ReactNode }) {
+function WeekCell({
+  id,
+  hour,
+  isToday = false,
+  isNow = false,
+  drop,
+  children,
+}: {
+  id: string;
+  hour: boolean;
+  isToday?: boolean;
+  isNow?: boolean;
+  drop: Drop | null;
+  children: React.ReactNode;
+}) {
   const { setNodeRef, isOver } = useDroppable({ id });
+  const tint = isNow ? "bg-orange/10 ring-1 ring-inset ring-orange/40" : isToday ? "bg-orange/[0.03]" : "";
   return (
     <td
       ref={setNodeRef}
       data-cell={id}
+      data-now={isNow ? "true" : undefined}
       data-drop={dropState(drop)}
-      className={`h-9 border-r border-line p-0.5 align-top last:border-r-0 ${hour ? "border-t" : "border-t border-t-line/40"} ${dropLook(drop, isOver)}`}
+      className={`h-9 border-r border-line p-0.5 align-top last:border-r-0 ${hour ? "border-t" : "border-t border-t-line/40"} ${tint} ${dropLook(drop, isOver)}`}
     >
       <div className="grid gap-0.5">{children}</div>
     </td>

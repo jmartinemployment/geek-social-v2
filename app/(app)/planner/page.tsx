@@ -14,7 +14,8 @@ import {
   resolveDraftComment,
   submitDraftForReview,
 } from "@/app/(app)/planner/actions";
-import { DraftCard, OrphanPost } from "@/app/(app)/planner/DraftCard";
+import { OrphanPost } from "@/app/(app)/planner/DraftCard";
+import { PlannerListBoard } from "@/app/(app)/planner/PlannerListBoard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
@@ -28,7 +29,7 @@ import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 import { calendarViewOf } from "@/lib/week";
 import { POST_STATUSES } from "@/lib/words";
 
-export const metadata: Metadata = { title: "Planner" };
+export const metadata: Metadata = { title: "Calendar" };
 
 /** GeekAPI's largest page of posts and drafts; a full page means older ones may be missing. */
 const PAGE = 200;
@@ -57,7 +58,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
   const workspace = await requireWorkspace();
   if (!workspace.ok) {
     return (
-      <PageFrame title="Planner">
+      <PageFrame title="Calendar">
         <ReadFailed what="Your workspace" error={workspace.error} />
       </PageFrame>
     );
@@ -73,7 +74,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
   if (view === "calendar") {
     if (!posts.ok) {
       return (
-        <PageFrame title="Planner">
+        <PageFrame title="Calendar">
           <ReadFailed what="Your posts" error={posts.error} />
         </PageFrame>
       );
@@ -82,7 +83,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
     if (drafts.ok) for (const draft of drafts.value) runOfDraft[draft.id] = draft.runId;
     return (
       <>
-        <h1 className="sr-only">Planner</h1>
+        <h1 className="sr-only">Calendar</h1>
         <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"]} />
         {!drafts.ok ? (
           <div className="px-4 pt-4 sm:px-6">
@@ -118,7 +119,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
 
   return (
     <PageFrame
-      title="Planner"
+      title="Calendar"
       intro="A run's drafts land here once every piece has passed. Schedule a text post, an ad, a carousel or a Short through one or more of your connected accounts; an article, a script and a paid ad are copied out. Unscheduling deletes the post and keeps the draft."
       actions={
         <>
@@ -180,10 +181,10 @@ function Board({
 
   // A post names the draft it was copied from; one whose draft was deleted (or is past the newest 200) is listed on its own.
   const listed = new Set(drafts.value.map((draft) => draft.id));
-  const byDraft = new Map<string, Post[]>();
+  const byDraft: Record<string, Post[]> = {};
   const orphans: Post[] = [];
   for (const post of posts.value) {
-    if (post.draftId && listed.has(post.draftId)) byDraft.set(post.draftId, [...(byDraft.get(post.draftId) ?? []), post]);
+    if (post.draftId && listed.has(post.draftId)) byDraft[post.draftId] = [...(byDraft[post.draftId] ?? []), post];
     else orphans.push(post);
   }
 
@@ -195,7 +196,6 @@ function Board({
     <>
       <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"]} />
       {!accounts.ok && accounts.error.code !== "not_configured" ? <ReadFailed what="Your accounts" error={accounts.error} /> : null}
-      {drafts.value.length === 0 ? <Notice tone="info">{empty}</Notice> : null}
       {drafts.value.length > 0 ? (
         <p className="text-sm text-soft">
           {counted(drafts.value.length, "draft")}. Posts: {count("scheduled")} scheduled, {count("publishing")} being sent,{" "}
@@ -208,11 +208,7 @@ function Board({
           {[...new Set(unknown.map((post) => post.status))].join(", ")}). It is shown as it is.
         </Notice>
       ) : null}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {drafts.value.map((draft) => (
-          <DraftCard key={draft.id} draft={draft} posts={byDraft.get(draft.id) ?? []} scheduling={scheduling} />
-        ))}
-      </div>
+      <PlannerListBoard drafts={drafts.value} postsByDraft={byDraft} scheduling={scheduling} empty={empty} />
       {orphans.length > 0 ? (
         <Panel title="Posts whose draft is not listed">
           <p className="mb-4 text-sm text-soft">

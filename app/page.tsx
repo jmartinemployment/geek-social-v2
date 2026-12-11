@@ -74,7 +74,7 @@ async function HomeActions() {
           Go to Dashboard
         </Link>
         <Link href="/planner" className="btn border border-white/40 text-white hover:bg-white/10">
-          Open Planner
+          Open Calendar
         </Link>
       </div>
     );
