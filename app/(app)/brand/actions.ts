@@ -97,3 +97,46 @@ export async function setBrandFactStatus(factId: string, status: "approved" | "d
   if (result.ok) refresh();
   return result;
 }
+
+export async function refreshBrandStylometricsAction(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const result = await act(async () => {
+    const crawlRunId = textOf(form, "crawlRunId");
+    await actionApi.refreshBrandStylometrics(crawlRunId);
+    return "Brand voice stylometrics refreshed from crawl blocks.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function addBrandMonitorAction(_previous: ActionResult | null, form: FormData): Promise<ActionResult> {
+  const result = await act(async () => {
+    const kind = textOf(form, "kind") === "competitor" ? "competitor" : "brand_site";
+    const rawCadence = textOf(form, "cadence");
+    const cadence = rawCadence === "biweekly" || rawCadence === "monthly" ? rawCadence : "weekly";
+    await actionApi.createBrandMonitor({
+      kind,
+      label: textOf(form, "label"),
+      seedUrl: textOf(form, "seedUrl"),
+      cadence,
+    });
+    return "Domain monitor added.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function removeBrandMonitorAction(monitorId: string): Promise<ActionResult> {
+  const result = await act(async () => {
+    await actionApi.deleteBrandMonitor(monitorId);
+    return "Domain monitor removed.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+export async function crawlBrandMonitorNowAction(monitorId: string): Promise<ActionResult> {
+  return act(async () => {
+    const woke = await actionApi.crawlBrandMonitorNow(monitorId);
+    return `Wake signal sent for ${woke.seedUrl} (${woke.crawlType}).`;
+  });
+}

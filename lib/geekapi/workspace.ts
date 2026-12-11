@@ -2,14 +2,17 @@ import "server-only";
 import { z } from "zod";
 import { readAnswer, readChecked } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
-import type {
-  BrandFact,
-  BrandFactInput,
-  BrandPolicyRule,
-  BrandPolicyRuleInput,
-  BrandProfile,
-  BrandProfileInput,
-  WorkspaceBrandSummary,
+import {
+  brandMonitorSchema,
+  brandMonitorWakeAnswerSchema,
+  type BrandFact,
+  type BrandFactInput,
+  type BrandMonitorInput,
+  type BrandPolicyRule,
+  type BrandPolicyRuleInput,
+  type BrandProfile,
+  type BrandProfileInput,
+  type WorkspaceBrandSummary,
 } from "@/lib/geekapi/brand-types";
 import type { AccountRule, AccountRuleChange, LogoColour, MediaLibraryLocation, WorkspaceLogo } from "@/lib/geekapi/library-types";
 import type { WorkspaceMember, WorkspaceRole } from "@/lib/geekapi/team-types";
@@ -90,6 +93,26 @@ export function workspaceApi(send: Send) {
       readAnswer<BrandFact>(await send("/api/workspace/brand/facts", json(input, "POST"))),
     updateBrandFactStatus: async (factId: string, status: string) =>
       readAnswer<BrandFact>(await send(`/api/workspace/brand/facts/${encodeURIComponent(factId)}/status`, json({ status }, "PUT"))),
+
+    /** Deterministic stylometric brand voice refresh from a MongoDB crawl run's typed blocks. */
+    refreshBrandStylometrics: async (crawlRunId: string) =>
+      readAnswer<BrandProfile>(
+        await send("/api/workspace/brand/profile/refresh-stylometrics", json({ crawlRunId }, "POST")),
+      ),
+
+    /** Brand site and competitor domain monitors (event-driven crawl schedule wake). */
+    brandMonitors: async () =>
+      readChecked(await send("/api/workspace/brand/monitors"), z.array(brandMonitorSchema), "your brand monitors"),
+    createBrandMonitor: async (input: BrandMonitorInput) =>
+      readChecked(await send("/api/workspace/brand/monitors", json(input, "POST")), brandMonitorSchema, "your brand monitor"),
+    deleteBrandMonitor: async (monitorId: string) =>
+      readAnswer<boolean>(await send(`/api/workspace/brand/monitors/${encodeURIComponent(monitorId)}`, { method: "DELETE" })),
+    crawlBrandMonitorNow: async (monitorId: string) =>
+      readChecked(
+        await send(`/api/workspace/brand/monitors/${encodeURIComponent(monitorId)}/crawl-now`, { method: "POST" }),
+        brandMonitorWakeAnswerSchema,
+        "the monitor crawl wake",
+      ),
 
     /** Team and workspace RBAC members. */
     members: async () => readAnswer<WorkspaceMember[]>(await send("/api/workspace/members")),

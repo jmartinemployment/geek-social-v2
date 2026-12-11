@@ -127,6 +127,7 @@ export function InboxWorkspaceClient({
 
   const [banner, setBanner] = useState<{ ok: boolean; text: string } | null>(null);
   const [resyncAccountId, setResyncAccountId] = useState<string | null>(null);
+  const [sendingReply, setSendingReply] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const filteredThreads = threads.filter((thread) => {
@@ -748,15 +749,22 @@ export function InboxWorkspaceClient({
                     <button
                       type="button"
                       disabled={replyBlocked}
-                      onClick={() =>
+                      onClick={() => {
+                        setSendingReply(true);
                         runAction(
-                          () => actions.onSendReply(selectedThread.id, replyText.trim()),
+                          async () => {
+                            try {
+                              return await actions.onSendReply(selectedThread.id, replyText.trim());
+                            } finally {
+                              setSendingReply(false);
+                            }
+                          },
                           () => setReplyText(""),
-                        )
-                      }
+                        );
+                      }}
                       className={buttonClass.primary}
                     >
-                      {isPending ? "Sending..." : "Send reply"}
+                      {sendingReply ? "Sending..." : "Send reply"}
                     </button>
                   </div>
                 </div>
