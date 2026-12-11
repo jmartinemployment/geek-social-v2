@@ -14,6 +14,7 @@ import {
   inboxSavedReplySchema,
   inboxThreadDetailSchema,
   inboxThreadSchema,
+  inboxTriageViewSchema,
   type InboxThreadFilter,
 } from "@/lib/geekapi/publishing/inbox-types";
 import type { ClientReviewLink, CreatedReviewLinkView } from "@/lib/geekapi/review-types";
@@ -242,5 +243,15 @@ export function publishingApi(send: Send) {
       ),
     deleteInboxSavedReply: async (replyId: string) =>
       readAnswer<boolean>(await send(`/api/publishing/inbox/saved-replies/${id(replyId)}`, { method: "DELETE" })),
+    /** Latest AI triage verdict, Brand Brain grounded reply options, and resolved cited facts for a thread. */
+    inboxThreadTriage: async (threadId: string) =>
+      readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}/triage`), inboxTriageViewSchema, "the thread triage"),
+    /** Explicit operator-triggered triage and grounded reply draft run (respects clearance and AI consent gates). */
+    runInboxThreadTriage: async (threadId: string) =>
+      readChecked(
+        await send(`/api/publishing/inbox/threads/${id(threadId)}/triage`, { method: "POST" }),
+        inboxTriageViewSchema,
+        "the triage run",
+      ),
   };
 }

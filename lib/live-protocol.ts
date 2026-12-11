@@ -19,7 +19,7 @@ export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
  */
 export const HUBS = {
   agentRuns: ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved"],
-  publishing: ["PostUpdated", "PostRemoved", "MetricsUpdated", "AccountUpdated", "InboxThreadUpdated", "InboxLockChanged", "InboxSlaBreached"],
+  publishing: ["PostUpdated", "PostRemoved", "MetricsUpdated", "AccountUpdated", "InboxThreadUpdated", "InboxLockChanged", "InboxSlaBreached", "InboxTriageUpdated"],
 } as const;
 export type HubName = keyof typeof HUBS;
 export const HUB_NAMES = Object.keys(HUBS) as HubName[];
@@ -74,6 +74,10 @@ export interface InboxLockChangedMessage {
 export interface InboxSlaBreachedMessage {
   threadId: string;
   breachedAt: string;
+}
+export interface InboxTriageUpdatedMessage {
+  threadId: string;
+  status: string;
 }
 export interface MediaStoredMessage {
   mediaId: string;

@@ -66,3 +66,28 @@ export async function deleteInboxSavedReplyAction(replyId: string): Promise<Acti
     return "Saved reply removed.";
   });
 }
+
+export async function runInboxTriageAction(threadId: string): Promise<ActionResult> {
+  return act(async () => {
+    const view = await actionApi.runInboxThreadTriage(threadId);
+    revalidatePath("/inbox");
+    if (view.triage?.status === "blocked_policy") {
+      return view.triage.statusReason ?? "Triage held by workspace or platform policy.";
+    }
+    if (view.triage?.status === "failed") {
+      return view.triage.statusReason ?? "Triage failed.";
+    }
+    return view.drafts.length > 0
+      ? `Triage completed with ${view.drafts.length} Brand Brain grounded reply option(s).`
+      : "Triage completed.";
+  });
+}
+
+export async function acceptWorkspaceAiConsentAction(): Promise<ActionResult> {
+  return act(async () => {
+    await actionApi.acceptAiConsent();
+    revalidatePath("/inbox");
+    revalidatePath("/brand");
+    return "Workspace AI triage consent recorded.";
+  });
+}

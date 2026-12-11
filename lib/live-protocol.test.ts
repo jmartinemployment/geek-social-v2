@@ -18,6 +18,7 @@ test("the hubs' messages are the ones GeekAPI's AgentRunNotifier and PublishingN
       "InboxThreadUpdated",
       "InboxLockChanged",
       "InboxSlaBreached",
+      "InboxTriageUpdated",
     ],
   );
 });

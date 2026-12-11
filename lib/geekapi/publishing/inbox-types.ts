@@ -155,3 +155,151 @@ export function formatInboxTimestamp(iso: string | null | undefined): string {
   if (Number.isNaN(dt.getTime())) return iso;
   return dt.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+// ----- Sprint 9: Engagement & Reply Triage Agent Contracts -----
+
+export const INBOX_TRIAGE_INTENTS = ["lead_inquiry", "product_question", "praise", "complaint", "spam"] as const;
+export type InboxTriageIntent = (typeof INBOX_TRIAGE_INTENTS)[number];
+
+export const INBOX_TRIAGE_SENTIMENTS = ["positive", "neutral", "negative"] as const;
+export type InboxTriageSentiment = (typeof INBOX_TRIAGE_SENTIMENTS)[number];
+
+export const INBOX_TRIAGE_RISK_LEVELS = ["low", "medium", "high"] as const;
+export type InboxTriageRiskLevel = (typeof INBOX_TRIAGE_RISK_LEVELS)[number];
+
+export const INBOX_TRIAGE_ROUTES = ["community", "sales", "support", "owner", "ignore"] as const;
+export type InboxTriageRoute = (typeof INBOX_TRIAGE_ROUTES)[number];
+
+export const INBOX_TRIAGE_STATUSES = ["completed", "blocked_policy", "failed"] as const;
+export type InboxTriageStatus = (typeof INBOX_TRIAGE_STATUSES)[number];
+
+export const inboxValidationViolationSchema = z.object({
+  code: z.string().min(1),
+  severity: z.string().min(1),
+  message: z.string().min(1),
+});
+
+export type InboxValidationViolation = z.infer<typeof inboxValidationViolationSchema>;
+
+export const inboxDraftValidationReportSchema = z.object({
+  passed: z.boolean().optional(),
+  checkedAtUtc: z.string().optional(),
+  unverifiedFactIds: z.array(z.string()).optional(),
+  violations: z.array(inboxValidationViolationSchema).default([]),
+});
+
+export type InboxDraftValidationReport = z.infer<typeof inboxDraftValidationReportSchema>;
+
+export const inboxTriageRecordSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  threadId: z.string().min(1),
+  sourceMessageId: z.string().min(1),
+  intent: z.enum(INBOX_TRIAGE_INTENTS),
+  sentiment: z.enum(INBOX_TRIAGE_SENTIMENTS),
+  riskLevel: z.enum(INBOX_TRIAGE_RISK_LEVELS),
+  routeToRole: z.enum(INBOX_TRIAGE_ROUTES),
+  escalationRequired: z.boolean(),
+  escalationReasons: z.array(z.string()),
+  modelUsed: z.string().nullable(),
+  status: z.enum(INBOX_TRIAGE_STATUSES),
+  statusReason: z.string().nullable(),
+  expiresAt: z.string().min(1),
+  createdAt: z.string().min(1),
+});
+
+export type InboxTriageRecord = z.infer<typeof inboxTriageRecordSchema>;
+
+export const inboxReplyDraftSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.string().min(1),
+  threadId: z.string().min(1),
+  triageId: z.string().min(1),
+  sourceMessageId: z.string().min(1),
+  optionIndex: z.number().int().min(1).max(2),
+  bodyText: z.string().min(1),
+  citedFactIds: z.array(z.string()),
+  validationPassed: z.boolean(),
+  validationReport: z.unknown(),
+  validationContentHash: z.string().min(1),
+  expiresAt: z.string().min(1),
+  createdAt: z.string().min(1),
+});
+
+export type InboxReplyDraft = z.infer<typeof inboxReplyDraftSchema>;
+
+export const inboxCitedFactViewSchema = z.object({
+  id: z.string().min(1),
+  category: z.string().min(1),
+  claimText: z.string().min(1),
+  sourceUrl: z.string().nullable(),
+});
+
+export type InboxCitedFactView = z.infer<typeof inboxCitedFactViewSchema>;
+
+export const inboxTriageViewSchema = z.object({
+  triage: inboxTriageRecordSchema.nullable(),
+  drafts: z.array(inboxReplyDraftSchema),
+  citedFacts: z.array(inboxCitedFactViewSchema),
+});
+
+export type InboxTriageView = z.infer<typeof inboxTriageViewSchema>;
+
+/** Safely extracts deterministic guardrail violation items from a draft's validationReport JSON. */
+export function readDraftViolations(validationReport: unknown): InboxValidationViolation[] {
+  const parsed = inboxDraftValidationReportSchema.safeParse(validationReport);
+  if (!parsed.success) return [];
+  return parsed.data.violations;
+}
+
+export function triageIntentLabel(intent: InboxTriageIntent): string {
+  switch (intent) {
+    case "lead_inquiry":
+      return "Lead inquiry";
+    case "product_question":
+      return "Product question";
+    case "praise":
+      return "Praise";
+    case "complaint":
+      return "Complaint";
+    case "spam":
+      return "Spam";
+  }
+}
+
+export function triageSentimentLabel(sentiment: InboxTriageSentiment): string {
+  switch (sentiment) {
+    case "positive":
+      return "Positive";
+    case "neutral":
+      return "Neutral";
+    case "negative":
+      return "Negative";
+  }
+}
+
+export function triageRiskLabel(risk: InboxTriageRiskLevel): string {
+  switch (risk) {
+    case "low":
+      return "Low risk";
+    case "medium":
+      return "Medium risk";
+    case "high":
+      return "High risk";
+  }
+}
+
+export function triageRouteLabel(route: InboxTriageRoute): string {
+  switch (route) {
+    case "community":
+      return "Route: Community";
+    case "sales":
+      return "Route: Sales";
+    case "support":
+      return "Route: Support";
+    case "owner":
+      return "Route: Owner";
+    case "ignore":
+      return "Route: Ignore";
+  }
+}

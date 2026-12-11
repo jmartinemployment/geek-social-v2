@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import {
+  acceptWorkspaceAiConsentAction,
   acquireInboxLockAction,
   assignInboxThreadAction,
   createInboxSavedReplyAction,
   deleteInboxSavedReplyAction,
   releaseInboxLockAction,
   resyncInboxAccountAction,
+  runInboxTriageAction,
   sendInboxReplyAction,
   updateInboxThreadStatusAction,
 } from "@/app/(app)/inbox/actions";
@@ -31,7 +33,7 @@ export default function InboxPage({
       <Suspense fallback={<Skeleton lines={6} />}>
         <InboxBody searchParams={searchParams} />
       </Suspense>
-      <LiveRefresh events={["InboxThreadUpdated", "InboxLockChanged", "InboxSlaBreached", "AccountUpdated"]} />
+      <LiveRefresh events={["InboxThreadUpdated", "InboxLockChanged", "InboxSlaBreached", "InboxTriageUpdated", "AccountUpdated"]} />
     </PageFrame>
   );
 }
@@ -63,16 +65,24 @@ async function InboxBody({
       : (threadsRes.value[0]?.id ?? null);
 
   let selectedDetail = null;
+  let selectedTriage = null;
   if (selectedId) {
-    const detailRes = await outcome(() => renderApi.inboxThreadDetail(selectedId));
+    const [detailRes, triageRes] = await Promise.all([
+      outcome(() => renderApi.inboxThreadDetail(selectedId)),
+      outcome(() => renderApi.inboxThreadTriage(selectedId)),
+    ]);
     if (detailRes.ok) selectedDetail = detailRes.value;
+    if (triageRes.ok) selectedTriage = triageRes.value;
   }
 
   return (
     <InboxWorkspaceClient
       currentUserId={session.userId}
+      actorRole={workspace.value.role ?? "owner"}
+      aiConsentAcceptedAt={workspace.value.workspace.aiConsentAcceptedAt ?? null}
       threads={threadsRes.value}
       selectedDetail={selectedDetail}
+      selectedTriage={selectedTriage}
       accounts={accountsRes.value.accounts}
       members={membersRes.value}
       savedReplies={savedRepliesRes.value}
@@ -85,6 +95,8 @@ async function InboxBody({
         onResyncAccount: resyncInboxAccountAction,
         onCreateSavedReply: createInboxSavedReplyAction,
         onDeleteSavedReply: deleteInboxSavedReplyAction,
+        onRunTriage: runInboxTriageAction,
+        onAcceptAiConsent: acceptWorkspaceAiConsentAction,
       }}
     />
   );

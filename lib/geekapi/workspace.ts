@@ -23,6 +23,8 @@ export interface Workspace {
   createdAt: string;
   /** The demo account's workspace (demo@geekatyourspot.com): a post scheduled from it is never sent, and it holds demo connections only. */
   demo: boolean;
+  /** Timestamp when a workspace owner or admin accepted AI inbox triage and reply drafting consent. */
+  aiConsentAcceptedAt?: string | null;
 }
 
 /** GET/POST api/workspace. */
@@ -42,6 +44,7 @@ const workspaceViewSchema = z.object({
     storageQuotaBytes: z.number(),
     createdAt: z.string().min(1),
     demo: z.boolean(),
+    aiConsentAcceptedAt: z.string().nullable().optional(),
   }),
   ragAccess: z.boolean(),
   role: z.string().min(1).optional(),
@@ -53,6 +56,8 @@ export function workspaceApi(send: Send) {
   return {
     workspace: async () => readChecked(await send("/api/workspace"), workspaceViewSchema, "your workspace"),
     createWorkspace: async (name: string) => readChecked(await send("/api/workspace", json({ name }, "POST")), workspaceViewSchema, "your new workspace"),
+    /** Records owner/admin AI triage and grounded reply drafting consent for this workspace. */
+    acceptAiConsent: async () => readChecked(await send("/api/workspace/ai-consent", { method: "POST" }), workspaceViewSchema, "your workspace AI consent"),
     /** The library's location; not_found (404) when none is set yet. */
     mediaLibrary: async () => readAnswer<MediaLibraryLocation>(await send("/api/workspace/library")),
     setMediaLibrary: async (location: string, volumeId: string) =>
