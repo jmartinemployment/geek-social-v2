@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useMemo, useState, useSyncExternalStore } from "react";
-import { DraftCard } from "@/app/(app)/planner/DraftCard";
+import { DraftCard, listEditRefusal } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { Time } from "@/components/Time";
 import { Badge, Notice, buttonClass, counted, fieldClass, type BadgeTone } from "@/components/ui";
@@ -60,7 +60,7 @@ export function PlannerListBoard({
   const [platform, setPlatform] = useState("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [page, setPage] = useState<number | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<{ id: string; edit: boolean } | null>(null);
   const [hashDismissed, setHashDismissed] = useState(false);
 
   const platforms = useMemo(() => {
@@ -90,7 +90,8 @@ export function PlannerListBoard({
   const currentPage = Math.min(page ?? defaultPage, totalPages);
   const startIndex = (currentPage - 1) * LIST_PAGE_SIZE;
   const visibleDrafts = filtered.slice(startIndex, startIndex + LIST_PAGE_SIZE);
-  const activeExpandedId = expandedId ?? (hashIndex >= 0 && !hashDismissed ? hashDraftId : null);
+  const activeExpandedId = expanded?.id ?? (hashIndex >= 0 && !hashDismissed ? hashDraftId : null);
+  const activeEditing = expanded ? expanded.edit : false;
 
   if (drafts.length === 0) {
     return <Notice tone="info">{empty}</Notice>;
@@ -177,9 +178,14 @@ export function PlannerListBoard({
               posts={postsByDraft[draft.id] ?? []}
               scheduling={scheduling}
               expanded={activeExpandedId === draft.id}
+              startEditing={activeExpandedId === draft.id && activeEditing}
               onToggle={() => {
                 setHashDismissed(true);
-                setExpandedId(activeExpandedId === draft.id ? null : draft.id);
+                setExpanded(activeExpandedId === draft.id ? null : { id: draft.id, edit: false });
+              }}
+              onEdit={() => {
+                setHashDismissed(true);
+                setExpanded({ id: draft.id, edit: true });
               }}
             />
           ))}
@@ -258,13 +264,17 @@ function CompactDraftRow({
   posts,
   scheduling,
   expanded,
+  startEditing,
   onToggle,
+  onEdit,
 }: {
   draft: AgentRunDraft;
   posts: Post[];
   scheduling: Scheduling;
   expanded: boolean;
+  startEditing: boolean;
   onToggle: () => void;
+  onEdit: () => void;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const isGraphic = draft.postType === "graphic";
@@ -272,6 +282,7 @@ function CompactDraftRow({
   const heading = draft.title?.trim() || draft.bodyText.split(/\r?\n/)[0]?.trim() || postTypeWords(draft.postType);
   const excerpt = draft.bodyText.replace(/\s+/g, " ").trim();
   const copied = isCopiedOutDraft(draft);
+  const canEdit = listEditRefusal(draft, posts) === null;
 
   return (
     <div id={`draft-${draft.id}`} className="scroll-mt-20">
@@ -314,6 +325,15 @@ function CompactDraftRow({
           <span className="hidden text-xs text-soft md:inline">
             <Time value={draft.createdAt} />
           </span>
+          {canEdit && !expanded ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className={`${buttonClass.secondary} px-3 py-1.5 text-xs`}
+            >
+              Edit
+            </button>
+          ) : null}
           <button
             type="button"
             aria-expanded={expanded}
@@ -326,7 +346,7 @@ function CompactDraftRow({
       </div>
       {expanded ? (
         <div className="border-t border-slate-100 bg-slate-50/50 p-3.5">
-          <DraftCard draft={draft} posts={posts} scheduling={scheduling} />
+          <DraftCard key={`${draft.id}-${startEditing ? "edit" : "view"}`} draft={draft} posts={posts} scheduling={scheduling} initialEditing={startEditing} />
         </div>
       ) : null}
     </div>

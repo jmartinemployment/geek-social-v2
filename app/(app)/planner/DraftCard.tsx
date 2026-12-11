@@ -4,16 +4,18 @@ import { graphicOf } from "@/lib/draft-graphic";
 import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deleteDraft } from "@/app/(app)/planner/actions";
+import { deleteDraft, editDraftWords, updateDraft, type EditWordsResult } from "@/app/(app)/planner/actions";
 import { PostLine, ScheduleDraft, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
-import { Badge, ErrorNote, buttonClass, counted } from "@/components/ui";
+import { Badge, ErrorNote, buttonClass, counted, fieldClass, labelClass } from "@/components/ui";
 import { copiedOut } from "@/lib/accounts";
+import { copyHints, countWords, editRefusal, editsPicture, headlineOf } from "@/lib/draft-edit";
 import { errorText } from "@/lib/errors";
 import { hashtagsSchema, readStored, slidesSchema } from "@/lib/geekapi/runs/outputs";
 import type { Post } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, ArticleView } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, ArticleView, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
+import { PLANNED_METHODS } from "@/lib/publish-state";
 import { UNDER_WAY_POST_STATUSES, platformWords, postTypeWords } from "@/lib/words";
 
 const EXCERPT = 360;
@@ -42,19 +44,115 @@ export function copyText(words: Words, hashtags: string[] | null): string {
  * and it is never scheduled. A text post, a carousel, a social graphic and a Short are scheduled through a connected account, and may
  * be scheduled through several. A text post and a graphic show the link code set on them.
  */
-export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; posts: Post[]; scheduling: Scheduling }) {
+/** Whether a draft can be edited from the Calendar List view, or why not. */
+export function listEditRefusal(draft: AgentRunDraft, posts: Post[]): string | null {
+  if ((PLANNED_METHODS as readonly string[]).includes(draft.method)) {
+    const linked = draft.postId ? (posts.find((p) => p.id === draft.postId) ?? null) : (posts[0] ?? null);
+    return editRefusal(draft, linked, true);
+  }
+  if (draft.postType === "graphic") {
+    return "A graphic's words are baked into its drawn file and cannot be edited here.";
+  }
+  if (posts.some((p) => p.status === "publishing")) {
+    return "It is being sent now, so it is not edited.";
+  }
+  return null;
+}
+
+function parseHashtagsInput(raw: string): string[] | null {
+  const tags = raw
+    .split(/[\s,]+/)
+    .map((t) => t.replace(/^#+/, "").trim())
+    .filter(Boolean);
+  return tags.length > 0 ? tags : null;
+}
+
+export function DraftCard({
+  draft,
+  posts,
+  scheduling,
+  initialEditing = false,
+  onEditWords = editDraftWords,
+  onUpdateDraft = updateDraft,
+}: {
+  draft: AgentRunDraft;
+  posts: Post[];
+  scheduling: Scheduling;
+  initialEditing?: boolean;
+  onEditWords?: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
+  onUpdateDraft?: (draftId: string, edit: DraftEdit) => Promise<EditWordsResult>;
+}) {
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
   const [copying, setCopying] = useState(false);
+  const editBlocked = listEditRefusal(draft, posts);
+  const [editing, setEditing] = useState(initialEditing && editBlocked === null);
+  const [saving, startSave] = useTransition();
+  const [editError, setEditError] = useState<string | null>(null);
   // The schedule form's state lives here, so a failed post's "Pick a new time" can open it on that post's account.
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scheduleAccount, setScheduleAccount] = useState<string | null>(null);
   const underWay = posts.some((post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status));
   const hashtags = draft.postType === "authority_post" ? readStored(hashtagsSchema, draft.hashtags, "Its hashtags") : null;
+  const slides = draft.postType === "carousel_pdf" || draft.postType === "carousel_images" ? readStored(slidesSchema, draft.carouselSlides, "Its slides") : null;
+  const isPlanned = (PLANNED_METHODS as readonly string[]).includes(draft.method);
   const isGraphic = draft.postType === "graphic";
   const graphicAddress = isGraphic && draft.mediaId ? graphicOf(draft) : null;
+
+  const [draftTitle, setDraftTitle] = useState(() => (isPlanned ? headlineOf(draft) : (draft.title ?? "")));
+  const [draftCallout, setDraftCallout] = useState(() => draft.callout ?? "");
+  const [draftBody, setDraftBody] = useState(() => draft.bodyText);
+  const [draftTags, setDraftTags] = useState(() => (hashtags?.ok && hashtags.value ? hashtags.value.join(" ") : ""));
+
+  const openEditor = () => {
+    setDraftTitle(isPlanned ? headlineOf(draft) : (draft.title ?? ""));
+    setDraftCallout(draft.callout ?? "");
+    setDraftBody(draft.bodyText);
+    setDraftTags(hashtags?.ok && hashtags.value ? hashtags.value.join(" ") : "");
+    setEditError(null);
+    setEditing(true);
+  };
+
+  const saveEdit = () => {
+    if (!draftBody.trim()) {
+      setEditError("Caption or body text cannot be empty.");
+      return;
+    }
+    setEditError(null);
+    startSave(async () => {
+      try {
+        let answer: EditWordsResult;
+        if (isPlanned) {
+          const payload: DraftWords = {};
+          if (draftBody !== draft.bodyText) payload.bodyText = draftBody;
+          if (editsPicture(draft) && draftTitle.trim() !== headlineOf(draft)) payload.headline = draftTitle.trim();
+          if (draft.method === "campaign_post" && draftCallout.trim() !== (draft.callout ?? "")) payload.callout = draftCallout.trim();
+          if (payload.bodyText === undefined && payload.headline === undefined && payload.callout === undefined) {
+            setEditing(false);
+            return;
+          }
+          answer = await onEditWords(draft.id, payload);
+        } else {
+          answer = await onUpdateDraft(draft.id, {
+            title: draftTitle.trim() ? draftTitle.trim() : null,
+            bodyText: draftBody,
+            carouselSlides: slides?.ok ? slides.value : null,
+            hashtags: draft.postType === "authority_post" ? parseHashtagsInput(draftTags) : null,
+          });
+        }
+        if (answer.ok) {
+          toast.success("Saved draft changes.");
+          setEditing(false);
+        } else {
+          setEditError(answer.error);
+        }
+      } catch (err) {
+        setEditError(errorText(err));
+      }
+    });
+  };
 
   async function copy() {
     setCopying(true);
@@ -97,6 +195,117 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
     <article id={`draft-${draft.id}`} className="scroll-mt-20 space-y-3 border border-line bg-white p-4 target:border-2 target:border-orange">
       <WordsShown key={graphicAddress ?? draft.id} words={draft} graphicAddress={graphicAddress} missingGraphic={isGraphic && !draft.mediaId} />
 
+      {editing ? (
+        <section aria-label="Edit draft" className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+          {isPlanned ? (
+            <>
+              {editsPicture(draft) ? (
+                <div>
+                  <label htmlFor={`edit-headline-${draft.id}`} className={labelClass}>
+                    Headline on graphic <span className="font-normal text-soft">({countWords("headline", draftTitle, draft.platform)})</span>
+                  </label>
+                  <input
+                    id={`edit-headline-${draft.id}`}
+                    type="text"
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    className={fieldClass}
+                  />
+                  {copyHints("headline", draftTitle, draft.platform).map((hint) => (
+                    <p key={hint} className="mt-1 text-xs text-status-bad">{hint}</p>
+                  ))}
+                </div>
+              ) : null}
+              {draft.method === "campaign_post" ? (
+                <div>
+                  <label htmlFor={`edit-callout-${draft.id}`} className={labelClass}>
+                    Starburst callout <span className="font-normal text-soft">({countWords("callout", draftCallout, draft.platform)})</span>
+                  </label>
+                  <input
+                    id={`edit-callout-${draft.id}`}
+                    type="text"
+                    value={draftCallout}
+                    onChange={(e) => setDraftCallout(e.target.value)}
+                    className={fieldClass}
+                  />
+                  {copyHints("callout", draftCallout, draft.platform).map((hint) => (
+                    <p key={hint} className="mt-1 text-xs text-status-bad">{hint}</p>
+                  ))}
+                </div>
+              ) : null}
+              <div>
+                <label htmlFor={`edit-body-${draft.id}`} className={labelClass}>
+                  Caption <span className="font-normal text-soft">({countWords("bodyText", draftBody, draft.platform)})</span>
+                </label>
+                <textarea
+                  id={`edit-body-${draft.id}`}
+                  rows={5}
+                  value={draftBody}
+                  onChange={(e) => setDraftBody(e.target.value)}
+                  className={fieldClass}
+                />
+                {copyHints("bodyText", draftBody, draft.platform).map((hint) => (
+                  <p key={hint} className="mt-1 text-xs text-status-bad">{hint}</p>
+                ))}
+              </div>
+              {editsPicture(draft) ? (
+                <p className="text-xs text-soft">Changing the headline or callout redraws the graphic automatically.</p>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <div>
+                <label htmlFor={`edit-title-${draft.id}`} className={labelClass}>
+                  Title
+                </label>
+                <input
+                  id={`edit-title-${draft.id}`}
+                  type="text"
+                  value={draftTitle}
+                  onChange={(e) => setDraftTitle(e.target.value)}
+                  className={fieldClass}
+                />
+              </div>
+              <div>
+                <label htmlFor={`edit-body-${draft.id}`} className={labelClass}>
+                  Body text
+                </label>
+                <textarea
+                  id={`edit-body-${draft.id}`}
+                  rows={6}
+                  value={draftBody}
+                  onChange={(e) => setDraftBody(e.target.value)}
+                  className={fieldClass}
+                />
+              </div>
+              {draft.postType === "authority_post" ? (
+                <div>
+                  <label htmlFor={`edit-tags-${draft.id}`} className={labelClass}>
+                    Hashtags <span className="font-normal text-soft">(space or comma separated)</span>
+                  </label>
+                  <input
+                    id={`edit-tags-${draft.id}`}
+                    type="text"
+                    value={draftTags}
+                    onChange={(e) => setDraftTags(e.target.value)}
+                    className={fieldClass}
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
+          {editError ? <ErrorNote message={editError} /> : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={saveEdit} disabled={saving || !draftBody.trim()} className={buttonClass.primary}>
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+            <button type="button" onClick={() => { setEditing(false); setEditError(null); }} disabled={saving} className={buttonClass.secondary}>
+              Cancel
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       {posts.length > 0 ? (
         <section className="space-y-2 rounded-md bg-muted p-3">
           <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{counted(posts.length, "post")}</h4>
@@ -138,6 +347,11 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
           </Link>
         ) : null}
         <span className="ml-auto flex flex-wrap gap-2">
+          {editBlocked === null && !editing ? (
+            <button type="button" onClick={openEditor} className={buttonClass.secondary}>
+              Edit
+            </button>
+          ) : null}
           {draft.postType === "carousel_pdf" ? (
             <a href={`/api/drafts/${encodeURIComponent(draft.id)}/carousel.pdf`} className={buttonClass.secondary} download>
               Download PDF

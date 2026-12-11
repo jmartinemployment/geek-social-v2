@@ -2,12 +2,12 @@ import "@/test/set-env";
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { copyText, DraftCard } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ToastProvider } from "@/components/Toaster";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
 
 afterEach(cleanup);
 
@@ -243,4 +243,96 @@ test("a graphic draft loads its image lazily and shows a clean placeholder when 
   shown(draft({ mediaId: null }));
   assert.equal(screen.queryByRole("img"), null);
   screen.getByText("Ad graphic not available on media server");
+});
+
+test("a run text draft can be edited inline from the list and saves via onUpdateDraft", async () => {
+  const saved: { id: string; edit: DraftEdit }[] = [];
+  const textDraft = draft({
+    postType: "authority_post",
+    platform: "linkedin",
+    title: "Old title",
+    bodyText: "Old body text",
+    mediaId: null,
+    hashtags: ["ops", "ai"],
+  });
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={textDraft}
+        posts={[]}
+        scheduling={SCHEDULING}
+        onUpdateDraft={async (id, edit) => {
+          saved.push({ id, edit });
+          return { ok: true, draft: { ...textDraft, title: edit.title, bodyText: edit.bodyText, hashtags: edit.hashtags } };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "New title" } });
+  fireEvent.change(screen.getByLabelText("Body text"), { target: { value: "Updated body copy." } });
+  fireEvent.change(screen.getByLabelText(/Hashtags/), { target: { value: "#finance, growth" } });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  });
+
+  assert.deepEqual(saved, [
+    {
+      id: "draft-1",
+      edit: {
+        title: "New title",
+        bodyText: "Updated body copy.",
+        carouselSlides: null,
+        hashtags: ["finance", "growth"],
+      },
+    },
+  ]);
+});
+
+test("a daily or campaign draft can be edited inline from the list and saves via onEditWords", async () => {
+  const saved: { id: string; words: DraftWords }[] = [];
+  const plannedDraft = draft({
+    method: "campaign_post",
+    platform: "google_business",
+    postType: "graphic",
+    title: "Old Headline",
+    headline: "Old Headline",
+    callout: "OLD CALLOUT",
+    bodyText: "Geek @ Your Spot answers calls fast.",
+    plannedFor: "2026-12-12",
+    reviewState: "waiting",
+  });
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={plannedDraft}
+        posts={[]}
+        scheduling={SCHEDULING}
+        onEditWords={async (id, words) => {
+          saved.push({ id, words });
+          return { ok: true, draft: { ...plannedDraft, ...words } };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  fireEvent.change(screen.getByLabelText(/Headline on graphic/), { target: { value: "New Headline" } });
+  fireEvent.change(screen.getByLabelText(/Caption/), { target: { value: "Geek @ Your Spot fixes missed calls." } });
+
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  });
+
+  assert.deepEqual(saved, [
+    {
+      id: "draft-1",
+      words: {
+        headline: "New Headline",
+        bodyText: "Geek @ Your Spot fixes missed calls.",
+      },
+    },
+  ]);
 });

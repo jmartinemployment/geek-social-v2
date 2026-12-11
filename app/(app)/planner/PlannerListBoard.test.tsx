@@ -59,3 +59,21 @@ test("PlannerListBoard defaults to compact rows paginated at 20 per page, filter
   screen.getByRole("button", { name: "Copy" });
   screen.getByRole("button", { name: "Hide" });
 });
+
+test("PlannerListBoard lets the user jump straight into Edit from a compact row", () => {
+  const editable = makeDraft(1, {
+    postType: "authority_post",
+    platform: "linkedin",
+    mediaId: null,
+    title: "Spreadsheet chaos",
+  });
+  render(
+    <ToastProvider>
+      <PlannerListBoard drafts={[editable]} postsByDraft={{}} scheduling={SCHEDULING} empty="No drafts." />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+  assert.equal((screen.getByLabelText("Title") as HTMLInputElement).value, "Spreadsheet chaos");
+  screen.getByRole("button", { name: "Save changes" });
+});

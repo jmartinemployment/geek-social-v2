@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
 import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, CarouselEditRequest, DraftWords } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, CarouselEditRequest, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -86,6 +86,22 @@ export async function editDraftWords(draftId: string, words: DraftWords): Promis
   let result: EditWordsResult;
   try {
     result = { ok: true, draft: await actionApi.editDraftWords(draftId, words) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
+
+/**
+ * Updates a repurposing run draft's title, body text, hashtags, or carousel slides (PATCH /api/geek-content-creator/drafts/{id}).
+ * Re-runs UnifiedCopyGuardrail and enforces the edit-invalidates-approval rule on the server; refreshes Calendar afterwards.
+ */
+export async function updateDraft(draftId: string, edit: DraftEdit): Promise<EditWordsResult> {
+  let result: EditWordsResult;
+  try {
+    result = { ok: true, draft: await actionApi.editDraft(draftId, edit) };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     result = { ok: false, error: err.message };
