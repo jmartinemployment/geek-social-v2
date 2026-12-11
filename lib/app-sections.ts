@@ -5,6 +5,7 @@ export const APP_SECTIONS = [
   { href: "/planner", label: "Planner", about: "Your drafts and posts, and when each one goes out." },
   { href: "/analytics", label: "Analytics", about: "Cross-platform metrics, format performance and repurposing lineage." },
   { href: "/inbox", label: "Inbox", about: "Unified comments queue, team assignments, locks and human-approved replies." },
+  { href: "/ideas", label: "Ideas", about: "Trend and competitor listening queue with one-click repurposing." },
   { href: "/brand", label: "Brand Brain", about: "Brand profile, copy policy rules and verified facts." },
   { href: "/team", label: "Team", about: "Workspace members and role permissions." },
   { href: "/library", label: "Media Library", about: "Where your original files are kept." },

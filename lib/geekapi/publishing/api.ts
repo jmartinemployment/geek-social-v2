@@ -10,6 +10,12 @@ import {
   type AnalyticsWindow,
 } from "@/lib/geekapi/publishing/analytics-types";
 import {
+  contentIdeaSchema,
+  listeningDigestSchema,
+  promoteIdeaAnswerSchema,
+  saveListeningDigestResultSchema,
+} from "@/lib/geekapi/publishing/ideas-types";
+import {
   inboxResyncAnswerSchema,
   inboxSavedReplySchema,
   inboxThreadDetailSchema,
@@ -252,6 +258,41 @@ export function publishingApi(send: Send) {
         await send(`/api/publishing/inbox/threads/${id(threadId)}/triage`, { method: "POST" }),
         inboxTriageViewSchema,
         "the triage run",
+      ),
+
+    // ----- Sprint 11: Trend & Social Listening Idea Queue -----
+
+    ideas: async (status: string = "all", limit = 150) => {
+      const qs = new URLSearchParams({ status, limit: String(limit) });
+      return readChecked(await send(`/api/publishing/ideas?${qs.toString()}`), z.array(contentIdeaSchema), "your content ideas");
+    },
+    ideaDigests: async (limit = 10) =>
+      readChecked(
+        await send(`/api/publishing/ideas/digests?limit=${encodeURIComponent(String(limit))}`),
+        z.array(listeningDigestSchema),
+        "your listening digests",
+      ),
+    generateIdeasNow: async () =>
+      readChecked(
+        await send("/api/publishing/ideas/generate", { method: "POST" }),
+        saveListeningDigestResultSchema,
+        "the signal scan",
+      ),
+    promoteIdea: async (ideaId: string) =>
+      readChecked(
+        await send(`/api/publishing/ideas/${id(ideaId)}/promote`, { method: "POST" }),
+        promoteIdeaAnswerSchema,
+        "the promoted repurposing run",
+      ),
+    updateIdeaStatus: async (ideaId: string, status: string) =>
+      readChecked(
+        await send(`/api/publishing/ideas/${id(ideaId)}/status`, {
+          method: "PUT",
+          body: JSON.stringify({ status }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        contentIdeaSchema,
+        "the updated content idea",
       ),
   };
 }
