@@ -97,10 +97,10 @@ export function ApproveDaysDialog({
   const drafts = (count: number) => `${count} ${count === 1 ? "draft" : "drafts"}`;
 
   return (
-    <div className="fixed inset-0 z-[70] flex justify-center overflow-y-auto bg-navy/60 p-4">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="my-auto w-full max-w-lg border border-line bg-white shadow-xl">
-        <div className="bg-navy px-[22px] py-[18px] text-white">
-          <h2 id={titleId} className="font-heading text-xl font-extrabold">
+    <div className="fixed inset-0 z-[70] flex justify-center overflow-y-auto bg-navy/50 p-4 backdrop-blur-[2px]">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="my-auto w-full max-w-lg overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+        <div className="border-b border-line/80 bg-slate-50/80 px-5 py-4">
+          <h2 id={titleId} className="font-heading text-lg font-bold tracking-tight text-navy">
             {label}
           </h2>
         </div>

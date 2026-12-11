@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteNavbar } from "@/components/SiteNavbar";
-import { PageFrame, Panel } from "@/components/ui";
+import { PageFrame, Panel, buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
@@ -18,7 +18,7 @@ export default function PrivacyPolicyPage() {
           title="Privacy Policy"
           intro="Geek-Social (including Geek-Social-v2) is operated by Geek @ Your Spot LLC. Effective date: December 11, 2026."
           actions={
-            <Link href="/terms" className="inline-flex items-center rounded-[4px] border border-white/40 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10">
+            <Link href="/terms" className={`${buttonClass.secondary} no-underline`}>
               Terms of Service
             </Link>
           }
@@ -165,19 +165,19 @@ export default function PrivacyPolicyPage() {
                       <li>
                         Data Deletion Callback:{" "}
                         <code className="font-mono text-xs">
-                          POST https://geek-api.geekatyourspot.com/api/social/webhooks/meta/data-deletion
+                          POST https://api.geekatyourspot.com/api/social/webhooks/meta/data-deletion
                         </code>
                       </li>
                       <li>
                         Deauthorize Callback:{" "}
                         <code className="font-mono text-xs">
-                          POST https://geek-api.geekatyourspot.com/api/social/webhooks/meta/deauthorize
+                          POST https://api.geekatyourspot.com/api/social/webhooks/meta/deauthorize
                         </code>
                       </li>
                       <li>
                         Deletion Confirmation Status:{" "}
                         <code className="font-mono text-xs">
-                          GET https://geek-api.geekatyourspot.com/api/social/webhooks/meta/data-deletion-status?code=&lt;confirmation_code&gt;
+                          GET https://api.geekatyourspot.com/api/social/webhooks/meta/data-deletion-status?code=&lt;confirmation_code&gt;
                         </code>
                       </li>
                     </ul>

@@ -574,9 +574,9 @@ export function PlannerCalendar({
   );
 
   return (
-    <div className="flex flex-col gap-6 p-4 sm:p-6 xl:flex-row xl:items-start">
-      <section className="border border-line bg-white xl:w-[230px] xl:shrink-0" aria-label="Filters">
-        <h2 className="bg-navy px-[22px] py-[18px] font-heading text-xl font-extrabold text-white">Filters</h2>
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-6 p-4 sm:p-6 xl:flex-row xl:items-start">
+      <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(11,22,42,0.04),0_4px_12px_rgba(11,22,42,0.03)] xl:w-[240px] xl:shrink-0" aria-label="Filters">
+        <h2 className="border-b border-line/80 bg-slate-50/70 px-5 py-3.5 font-heading text-base font-bold tracking-tight text-navy">Filters</h2>
         <div className="grid gap-4 px-5 py-4">
           <fieldset className="grid gap-1.5">
             <legend className="mb-1 text-sm font-semibold">Accounts</legend>
@@ -605,9 +605,9 @@ export function PlannerCalendar({
         </div>
       </section>
 
-      <section className="min-w-0 flex-1 border border-line bg-white" aria-label={title}>
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-navy px-[22px] py-[14px] text-white">
-          <h2 className="font-heading text-xl font-extrabold">{title}</h2>
+      <section className="min-w-0 flex-1 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(11,22,42,0.04),0_4px_12px_rgba(11,22,42,0.03)]" aria-label={title}>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 bg-slate-50/70 px-5 py-3.5">
+          <h2 className="font-heading text-base font-bold tracking-tight text-navy">{title}</h2>
           <div className="flex flex-wrap gap-2">
             {view === "week" ? (
               <>
@@ -865,8 +865,8 @@ export function PlannerCalendar({
         </DndContext>
       </section>
 
-      <section className="border border-line bg-white xl:w-[330px] xl:shrink-0" aria-label="The post picked">
-        <h2 className="bg-navy px-[22px] py-[18px] font-heading text-xl font-extrabold text-white">
+      <section className="overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(11,22,42,0.04),0_4px_12px_rgba(11,22,42,0.03)] xl:w-[330px] xl:shrink-0" aria-label="The post picked">
+        <h2 className="border-b border-line/80 bg-slate-50/70 px-5 py-3.5 font-heading text-base font-bold tracking-tight text-navy">
           {picked ? dayAndClockIn(picked.scheduledFor, zone) : "No post picked"}
         </h2>
         <div className="grid gap-3 px-5 py-4 text-sm">

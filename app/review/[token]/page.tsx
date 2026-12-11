@@ -32,34 +32,40 @@ export default function ClientReviewPage({ params }: { params: Promise<{ token: 
 async function ClientReviewBody({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
 
+  let view: Awaited<ReturnType<typeof fetchPublicReview>> | null = null;
+  let errorMessage: string | null = null;
+
   try {
-    const view = await fetchPublicReview(token);
-    return (
-      <div className="space-y-6">
-        <Notice tone="info">
-          Shared for <span className="font-semibold text-navy">{view.recipientLabel}</span>. Link expires{" "}
-          <Time value={view.expiresAt} />. You can leave comments, request revisions or approve these drafts.
-        </Notice>
-        <ClientReviewList
-          token={token}
-          recipientLabel={view.recipientLabel}
-          drafts={view.drafts}
-          comments={view.comments}
-        />
-      </div>
-    );
+    view = await fetchPublicReview(token);
   } catch (err) {
-    const message =
+    errorMessage =
       err instanceof ApiError && err.status === 404
         ? "This review link is invalid, expired, or has been revoked. Ask your team for a new link."
         : err instanceof ApiError
           ? err.message
           : "This review link could not be loaded right now.";
+  }
 
+  if (errorMessage !== null || view === null) {
     return (
       <Panel title="Review link unavailable">
-        <Notice tone="warn">{message}</Notice>
+        <Notice tone="warn">{errorMessage ?? "This review link could not be loaded right now."}</Notice>
       </Panel>
     );
   }
+
+  return (
+    <div className="space-y-6">
+      <Notice tone="info">
+        Shared for <span className="font-semibold text-navy">{view.recipientLabel}</span>. Link expires{" "}
+        <Time value={view.expiresAt} />. You can leave comments, request revisions or approve these drafts.
+      </Notice>
+      <ClientReviewList
+        token={token}
+        recipientLabel={view.recipientLabel}
+        drafts={view.drafts}
+        comments={view.comments}
+      />
+    </div>
+  );
 }

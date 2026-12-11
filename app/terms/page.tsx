@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteNavbar } from "@/components/SiteNavbar";
-import { PageFrame, Panel } from "@/components/ui";
+import { PageFrame, Panel, buttonClass } from "@/components/ui";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
@@ -17,7 +17,7 @@ export default function TermsOfServicePage() {
           title="Terms of Service"
           intro="Terms governing access to and use of Geek-Social by Geek @ Your Spot LLC. Effective date: December 11, 2026."
           actions={
-            <Link href="/privacy" className="inline-flex items-center rounded-[4px] border border-white/40 px-3 py-1.5 text-sm font-semibold text-white hover:bg-white/10">
+            <Link href="/privacy" className={`${buttonClass.secondary} no-underline`}>
               Privacy Policy
             </Link>
           }

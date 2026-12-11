@@ -950,7 +950,7 @@ const MISSED = campaign("c-fb-a", "facebook", "A", "2026-12-03T14:00:00Z", {
   publishAt: "2026-12-03T14:00:00Z",
   publishNote: "Its slot had passed before it could be scheduled.",
 });
-const badgeOf = (card: HTMLElement) => [...card.querySelectorAll("span.rounded-\\[10px\\]")].map((badge) => badge.textContent);
+const badgeOf = (card: HTMLElement) => [...card.querySelectorAll("span.rounded-full")].map((badge) => badge.textContent);
 
 test("a missed draft dragged to a day ahead comes back waiting for approval at once, and GeekAPI's answer read again keeps it so", async () => {
   const restore = layOut();

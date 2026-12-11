@@ -8,10 +8,8 @@ import { SiteNavbar } from "@/components/SiteNavbar";
 import { buttonClass } from "@/components/ui";
 
 /**
- * The signed-in app's frame: the site's navbar (Home, and Dashboard, which leads to the app's sections), with the live connection's state and
- * who is signed in and sign-out at its end; the sections down the left (AppSidebar); in the demo account, its pill in the navbar; and, inside the Geek-Social-v2 app, the
- * saving of new files into the Media Library. It reads no session itself, so it is part of the static shell; each page reads the
- * session and its data inside its own <Suspense> boundary, and so does the demo account's pill.
+ * The signed-in app shell: translucent sticky top navbar with live status and identity controls,
+ * grouped left navigation rail (AppSidebar), and cool-neutral canvas main surface.
  */
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -19,16 +17,17 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
       <LibrarySaver />
       <SiteNavbar
         end={
-          <>
+          <div className="flex items-center gap-3">
             <Suspense fallback={null}>
               <DemoPillMark />
             </Suspense>
             <LiveStatus />
+            <span aria-hidden="true" className="hidden h-4 w-px bg-line sm:inline-block" />
             <Suspense fallback={null}>
               <SignedInAsMark />
             </Suspense>
             <SignOutButton className={buttonClass.quiet} />
-          </>
+          </div>
         }
       />
       <div className="flex flex-1 flex-col lg:flex-row">

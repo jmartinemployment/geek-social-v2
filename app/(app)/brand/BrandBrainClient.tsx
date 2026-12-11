@@ -671,8 +671,8 @@ export function BrandFactsSection({
                 aria-pressed={filter === tab}
                 className={
                   filter === tab
-                    ? "rounded-[4px] border border-white bg-white px-2.5 py-1 text-xs font-semibold text-navy"
-                    : "rounded-[4px] border border-white/40 px-2.5 py-1 text-xs font-medium text-white hover:bg-white/10"
+                    ? "rounded-lg border border-navy bg-navy px-2.5 py-1 text-xs font-semibold text-white"
+                    : "rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 hover:text-navy"
                 }
               >
                 {tab === "all" ? "All" : tab[0].toUpperCase() + tab.slice(1)}

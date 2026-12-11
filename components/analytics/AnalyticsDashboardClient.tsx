@@ -122,10 +122,10 @@ export function AnalyticsDashboardClient({
             key={option}
             href={`/analytics?days=${option}`}
             aria-current={active ? "page" : undefined}
-            className={`rounded-[4px] border px-3 py-1.5 text-sm font-semibold no-underline transition-colors ${
+            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold no-underline transition-colors ${
               active
-                ? "border-orange bg-orange text-white"
-                : "border-white/40 bg-white/10 text-white hover:bg-white/20"
+                ? "border-orange bg-orange text-white shadow-2xs"
+                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100 hover:text-navy"
             }`}
           >
             {ANALYTICS_WINDOW_LABELS[option]}
@@ -512,7 +512,7 @@ export function AnalyticsDashboardClient({
                   aria-label="Target Smart Queue"
                   value={selectedQueueId}
                   onChange={(e) => setSelectedQueueId(e.target.value)}
-                  className="rounded-[4px] border border-white/40 bg-white px-2.5 py-1.5 text-xs font-medium text-navy"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-navy shadow-2xs"
                 >
                   {queues.map((q) => (
                     <option key={q.queue.id} value={q.queue.id}>

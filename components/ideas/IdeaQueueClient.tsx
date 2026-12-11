@@ -142,8 +142,7 @@ export function IdeaQueueClient({
         const res = await actions.onPromote(idea.id);
         if (res.ok) {
           setBanner({ ok: true, text: res.message ?? "Idea sent to repurposing pipeline." });
-          if (actions.onNavigateToRun) actions.onNavigateToRun(res.runId);
-          else if (typeof window !== "undefined") window.location.assign(`/post/${encodeURIComponent(res.runId)}`);
+          actions.onNavigateToRun?.(res.runId);
         } else {
           setBanner({ ok: false, text: res.error });
         }

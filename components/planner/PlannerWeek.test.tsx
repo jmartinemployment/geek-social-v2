@@ -386,7 +386,7 @@ const missed = (change: Partial<AgentRunDraft> = {}) =>
     publishNote: "Its slot had passed before it could be scheduled.",
     ...change,
   });
-const badgesIn = (card: HTMLElement) => [...card.querySelectorAll("span.rounded-\\[10px\\]")].map((badge) => badge.textContent);
+const badgesIn = (card: HTMLElement) => [...card.querySelectorAll("span.rounded-full")].map((badge) => badge.textContent);
 
 test("a missed, refused, stopped or past due draft is muted in the week, says why and that a drag revives it, and is dragged", () => {
   render(
