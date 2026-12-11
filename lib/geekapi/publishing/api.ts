@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { readAnswer, readChecked, refusalFrom } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
+import type { ClientReviewLink, CreatedReviewLinkView } from "@/lib/geekapi/review-types";
 import type {
   AccountsView,
   CallbackOutcome,
@@ -133,5 +134,13 @@ export function publishingApi(send: Send) {
       readAnswer<ConnectOutcome>(await send(`${accounts}/${id(platform)}/connect/choose`, json({ choiceId, platformAccountIds }))),
     disconnectAccount: async (accountId: string) =>
       readAnswer<DisconnectOutcome>(await send(`${accounts}/${id(accountId)}`, { method: "DELETE" })),
+
+    /** External client review magic links scoped to explicit draft ids. */
+    createReviewLink: async (draftIds: string[], recipientLabel: string, expiresInDays = 7) =>
+      readAnswer<CreatedReviewLinkView>(await send("/api/publishing/review-links", json({ draftIds, recipientLabel, expiresInDays }))),
+    reviewLinks: async () =>
+      readAnswer<ClientReviewLink[]>(await send("/api/publishing/review-links")),
+    revokeReviewLink: async (linkId: string) =>
+      readAnswer<ClientReviewLink>(await send(`/api/publishing/review-links/${id(linkId)}/revoke`, { method: "POST" })),
   };
 }

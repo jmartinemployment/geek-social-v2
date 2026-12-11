@@ -1,7 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { approveDays, approveDraft, editDraftWords, rescheduleDraft } from "@/app/(app)/planner/actions";
+import {
+  addDraftComment,
+  approveDays,
+  approveDraft,
+  createClientReviewLink,
+  editDraftWords,
+  loadDraftComments,
+  requestDraftChanges,
+  rescheduleDraft,
+  resolveDraftComment,
+  submitDraftForReview,
+} from "@/app/(app)/planner/actions";
 import { DraftCard, OrphanPost } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -89,6 +100,13 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           approveDays={approveDays}
           reschedule={rescheduleDraft}
           editWords={editDraftWords}
+          submitForReview={submitDraftForReview}
+          requestChanges={requestDraftChanges}
+          loadComments={loadDraftComments}
+          addComment={addDraftComment}
+          resolveComment={resolveDraftComment}
+          createReviewLink={createClientReviewLink}
+          role={workspace.value.role ?? "owner"}
           dailyPlan={plans?.ok ? (plans.value[0] ?? DEFAULT_DAILY_PLAN) : null}
           initialView={calendarViewOf(query.view)}
         />

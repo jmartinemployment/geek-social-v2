@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
+import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
 import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DraftWords } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
@@ -142,4 +143,84 @@ export async function releasePost(postId: string): Promise<ReleaseResult> {
   }
   refresh();
   return result;
+}
+
+export type ReviewTransitionResult = { ok: true; draft: AgentRunDraft } | { ok: false; error: string };
+export type CommentsResult = { ok: true; comments: DraftComment[] } | { ok: false; error: string };
+export type CommentResult = { ok: true; comment: DraftComment } | { ok: false; error: string };
+export type ReviewLinkResult = { ok: true; created: CreatedReviewLinkView } | { ok: false; error: string };
+
+/** Submits a draft for review (waiting or changes_requested -> in_review). Requires passing UnifiedCopyGuardrail. */
+export async function submitDraftForReview(draftId: string): Promise<ReviewTransitionResult> {
+  let result: ReviewTransitionResult;
+  try {
+    result = { ok: true, draft: await actionApi.submitDraftForReview(draftId) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
+
+/** Requests changes on a draft in review (in_review -> changes_requested). Requires a non-empty comment. */
+export async function requestDraftChanges(draftId: string, comment: string): Promise<ReviewTransitionResult> {
+  let result: ReviewTransitionResult;
+  try {
+    result = { ok: true, draft: await actionApi.requestDraftChanges(draftId, comment) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    result = { ok: false, error: err.message };
+  }
+  refresh();
+  return result;
+}
+
+/** Reads inline draft comments for the review thread inside the Planner dialog. */
+export async function loadDraftComments(draftId: string): Promise<CommentsResult> {
+  try {
+    return { ok: true, comments: await actionApi.draftComments(draftId) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
+}
+
+/** Posts a new inline comment on a draft. */
+export async function addDraftComment(draftId: string, body: string): Promise<CommentResult> {
+  try {
+    const comment = await actionApi.addDraftComment(draftId, body);
+    refresh();
+    return { ok: true, comment };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
+}
+
+/** Resolves or reopens an inline draft comment. */
+export async function resolveDraftComment(draftId: string, commentId: string, resolved: boolean): Promise<CommentResult> {
+  try {
+    const comment = await actionApi.resolveDraftComment(draftId, commentId, resolved);
+    refresh();
+    return { ok: true, comment };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
+}
+
+/** Creates an opaque SHA-256 hashed client review link scoped strictly to the given draft ids. */
+export async function createClientReviewLink(
+  draftIds: string[],
+  recipientLabel: string,
+  expiresInDays = 7,
+): Promise<ReviewLinkResult> {
+  try {
+    const created = await actionApi.createReviewLink(draftIds, recipientLabel, expiresInDays);
+    return { ok: true, created };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
 }

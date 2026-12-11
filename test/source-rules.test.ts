@@ -79,6 +79,7 @@ const SERVER_ONLY = [
   "lib/geekapi/workspace.ts",
   "lib/geekapi/runs/api.ts",
   "lib/geekapi/publishing/api.ts",
+  "lib/geekapi/public-review.ts",
   "lib/geekapi/server.ts",
   "lib/server/hub-bridge.ts",
 ];

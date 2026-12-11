@@ -2,7 +2,17 @@ import "server-only";
 import { z } from "zod";
 import { readAnswer, readChecked } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
+import type {
+  BrandFact,
+  BrandFactInput,
+  BrandPolicyRule,
+  BrandPolicyRuleInput,
+  BrandProfile,
+  BrandProfileInput,
+  WorkspaceBrandSummary,
+} from "@/lib/geekapi/brand-types";
 import type { AccountRule, AccountRuleChange, LogoColour, MediaLibraryLocation, WorkspaceLogo } from "@/lib/geekapi/library-types";
+import type { WorkspaceMember, WorkspaceRole } from "@/lib/geekapi/team-types";
 
 /** The person's workspace: one per GeekOAuth user, holding their runs, drafts, CTA library, accounts and posts. */
 export interface Workspace {
@@ -20,6 +30,8 @@ export interface WorkspaceView {
   workspace: Workspace;
   /** True only for the workspace whose owner may use the RAG library. */
   ragAccess: boolean;
+  /** Signed-in member's role inside the workspace; defaults to owner for older GeekAPI builds. */
+  role?: WorkspaceRole | string;
 }
 
 const workspaceViewSchema = z.object({
@@ -32,6 +44,7 @@ const workspaceViewSchema = z.object({
     demo: z.boolean(),
   }),
   ragAccess: z.boolean(),
+  role: z.string().min(1).optional(),
 }) satisfies z.ZodType<WorkspaceView>;
 
 /** GeekAPI's api/workspace. The workspace is never named: GeekAPI finds it from the token's subject. */
@@ -59,5 +72,25 @@ export function workspaceApi(send: Send) {
       readAnswer<WorkspaceLogo>(await send(`/api/workspace/logos/${colour}`, json(choice, "PUT"))),
     /** The chosen logo's file as GeekAPI sends it, for the page to show; refused (404) when the colour has none. */
     logoFile: async (colour: LogoColour) => send(`/api/workspace/logos/${colour}/file`),
+
+    /** Brand Brain: base brand profile, active policy rules and facts. */
+    brandSummary: async () => readAnswer<WorkspaceBrandSummary>(await send("/api/workspace/brand")),
+    upsertBrandProfile: async (input: BrandProfileInput) =>
+      readAnswer<BrandProfile>(await send("/api/workspace/brand/profile", json(input, "PUT"))),
+    createBrandRule: async (input: BrandPolicyRuleInput) =>
+      readAnswer<BrandPolicyRule>(await send("/api/workspace/brand/rules", json(input, "POST"))),
+    deleteBrandRule: async (ruleId: string) =>
+      readAnswer<boolean>(await send(`/api/workspace/brand/rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" })),
+    createBrandFact: async (input: BrandFactInput) =>
+      readAnswer<BrandFact>(await send("/api/workspace/brand/facts", json(input, "POST"))),
+    updateBrandFactStatus: async (factId: string, status: string) =>
+      readAnswer<BrandFact>(await send(`/api/workspace/brand/facts/${encodeURIComponent(factId)}/status`, json({ status }, "PUT"))),
+
+    /** Team and workspace RBAC members. */
+    members: async () => readAnswer<WorkspaceMember[]>(await send("/api/workspace/members")),
+    upsertMember: async (userId: string, role: string) =>
+      readAnswer<WorkspaceMember>(await send("/api/workspace/members", json({ userId, role }, "PUT"))),
+    removeMember: async (userId: string) =>
+      readAnswer<boolean>(await send(`/api/workspace/members/${encodeURIComponent(userId)}`, { method: "DELETE" })),
   };
 }

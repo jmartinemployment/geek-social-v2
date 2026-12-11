@@ -14,6 +14,8 @@ test("the dashboard lists every section of the app, in order, each a link to its
     [
       ["Post", "/post"],
       ["Planner", "/planner"],
+      ["Brand Brain", "/brand"],
+      ["Team", "/team"],
       ["Media Library", "/library"],
       ["Media Server", "/uploads"],
       ["CTA library", "/ctas"],

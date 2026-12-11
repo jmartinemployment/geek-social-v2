@@ -151,6 +151,8 @@ export const postKindWords = lookup(
 export const reviewStateWords = lookup(
   {
     waiting: "Waiting for approval",
+    in_review: "In review",
+    changes_requested: "Changes requested",
     rewriting: "Being rewritten",
     approved: "Approved",
     stopped: "Stopped",
@@ -159,7 +161,7 @@ export const reviewStateWords = lookup(
 );
 
 /** A draft's review states, in the order a draft moves through them. */
-export const REVIEW_STATES = ["waiting", "rewriting", "approved", "stopped"] as const;
+export const REVIEW_STATES = ["waiting", "in_review", "changes_requested", "rewriting", "approved", "stopped"] as const;
 
 /** A draft's review state; one from a GeekAPI before approvals has none and reads approved, as GeekAPI reads every earlier draft. */
 export const reviewStateOf = (draft: { reviewState?: string }): string => draft.reviewState ?? "approved";

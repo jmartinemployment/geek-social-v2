@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { readAccepted, readAnswer, readChecked } from "@/lib/api-error";
 import type { Send } from "@/lib/api-client";
+import type { ApprovalEvent, DraftComment } from "@/lib/geekapi/review-types";
 import type {
   AgentRun,
   AgentRunDraft,
@@ -92,6 +93,8 @@ export const draftSchema = z.object({
   publishNote: z.string().min(1).nullish(),
   // Absent from a GeekAPI before editing (read as the title); its name may still change there, so nothing about it is required.
   headline: z.string().nullish(),
+  validationReport: z.unknown().optional(),
+  validationContentHash: z.string().nullish(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /** A daily plan as far as this app reads it: the hour its drafts publish at, in its time zone. */
@@ -164,6 +167,20 @@ export function runsApi(send: Send) {
      */
     approveDraft: async (draftId: string) =>
       readChecked(await send(`${base}/drafts/${id(draftId)}/approve`, { method: "POST" }), draftSchema, "the approved draft"),
+    submitDraftForReview: async (draftId: string) =>
+      readChecked(await send(`${base}/drafts/${id(draftId)}/submit-for-review`, { method: "POST" }), draftSchema, "the draft submitted for review"),
+    requestDraftChanges: async (draftId: string, comment: string) =>
+      readChecked(await send(`${base}/drafts/${id(draftId)}/request-changes`, json({ comment })), draftSchema, "the draft with requested changes"),
+    reviewApproveDraft: async (draftId: string) =>
+      readChecked(await send(`${base}/drafts/${id(draftId)}/review-approve`, { method: "POST" }), draftSchema, "the approved draft"),
+    draftApprovalEvents: async (draftId: string) =>
+      readAnswer<ApprovalEvent[]>(await send(`${base}/drafts/${id(draftId)}/approval-events`)),
+    draftComments: async (draftId: string) =>
+      readAnswer<DraftComment[]>(await send(`${base}/drafts/${id(draftId)}/comments`)),
+    addDraftComment: async (draftId: string, body: string) =>
+      readAnswer<DraftComment>(await send(`${base}/drafts/${id(draftId)}/comments`, json({ body }))),
+    resolveDraftComment: async (draftId: string, commentId: string, resolved: boolean) =>
+      readAnswer<DraftComment>(await send(`${base}/drafts/${id(draftId)}/comments/${id(commentId)}`, json({ resolved }, "PUT"))),
     /**
      * Approves every daily and campaign draft waiting for approval and planned for a day from `from` to `to` ("YYYY-MM-DD", both
      * included, at most 31 days), and answers the drafts approved, each as its scheduling left it. A draft in any other state is left as

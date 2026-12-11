@@ -645,11 +645,11 @@ test("a time that has passed, or an empty one, is refused before anything is sen
   assert.equal(dialog().getByRole("alert").firstChild?.textContent, "Pick a date and a time to move it to.");
 });
 
-test("an approved, scheduled draft is edited and stays approved and scheduled; a published or stopped one is shown as it is, with why", () => {
+test("an approved, scheduled draft warns that editing invalidates approval; a published or stopped one is shown as it is, with why", () => {
   const scheduled = campaign("c-fb-a", { reviewState: "approved", publishState: "scheduled", publishAt: "2026-12-05T14:00:00Z", postId: "post-1" });
   render(planner({ drafts: [scheduled], posts: [post("post-1", { platform: "facebook", scheduledFor: "2026-12-05T14:00:00Z" })] }));
   open("2026-12-05@540", /A: Payroll/);
-  dialog().getByText("It stays approved and scheduled; the scheduled post uses your changes.");
+  dialog().getByText("Saving word changes on an approved draft returns it to waiting for approval and cancels its scheduled post until it is approved again.");
   assert.equal(dialog().queryByText(REVIVE_NOTE), null);
   field("Caption");
   cleanup();

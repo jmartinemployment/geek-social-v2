@@ -87,7 +87,7 @@ export interface CarouselSlide {
 
 
 /** Where a draft stands with the person who approves it (GeekAPI's DraftReviewStates). Stopped is set by the checks, never by a button. */
-export type DraftReviewState = "waiting" | "rewriting" | "approved" | "stopped";
+export type DraftReviewState = "waiting" | "in_review" | "changes_requested" | "rewriting" | "approved" | "stopped";
 
 /** The three kinds of daily post, one a day in turn (GeekAPI's DailyPostKinds). */
 export type DailyPostKind = "problem" | "prize" | "news";
@@ -163,6 +163,10 @@ export interface AgentRunDraft {
    * Absent from a GeekAPI before editing, which this app reads as `title`.
    */
   headline?: string | null;
+  /** Deterministic UnifiedCopyGuardrail report persisted with the draft. */
+  validationReport?: unknown;
+  /** SHA-256 content hash recorded when the draft was validated or approved. */
+  validationContentHash?: string | null;
 }
 
 /**

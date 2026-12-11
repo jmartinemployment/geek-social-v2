@@ -63,6 +63,8 @@ export const config = {
     "/dashboard/:path*",
     "/post/:path*",
     "/planner/:path*",
+    "/brand/:path*",
+    "/team/:path*",
     "/ctas/:path*",
     "/uploads/:path*",
     "/library/:path*",

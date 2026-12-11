@@ -25,7 +25,16 @@ import {
 import Image from "next/image";
 import Link from "next/link";
 import { useId, useMemo, useOptimistic, useState, useSyncExternalStore, useTransition } from "react";
-import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
+import type {
+  ApproveDaysResult,
+  ApproveResult,
+  CommentResult,
+  CommentsResult,
+  EditWordsResult,
+  RescheduleResult,
+  ReviewLinkResult,
+  ReviewTransitionResult,
+} from "@/app/(app)/planner/actions";
 import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
 import { Time } from "@/components/Time";
@@ -328,6 +337,13 @@ export function PlannerCalendar({
   editWords,
   dailyPlan,
   initialView = "week",
+  submitForReview,
+  requestChanges,
+  loadComments,
+  addComment,
+  resolveComment,
+  createReviewLink,
+  role = "owner",
 }: {
   posts: Post[];
   /** The drafts read; those planned for a day (the daily and campaign drafts) are on the calendar. */
@@ -349,6 +365,13 @@ export function PlannerCalendar({
   reschedule: (draftId: string, plannedAt: string) => Promise<RescheduleResult>;
   /** Changes a daily or campaign draft's words (the planner's server action). */
   editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
+  submitForReview?: (draftId: string) => Promise<ReviewTransitionResult>;
+  requestChanges?: (draftId: string, comment: string) => Promise<ReviewTransitionResult>;
+  loadComments?: (draftId: string) => Promise<CommentsResult>;
+  addComment?: (draftId: string, body: string) => Promise<CommentResult>;
+  resolveComment?: (draftId: string, commentId: string, resolved: boolean) => Promise<CommentResult>;
+  createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number) => Promise<ReviewLinkResult>;
+  role?: string;
   /**
    * The hour a daily draft publishes at and its time zone, from the workspace's daily plan (7:00 AM in New York when it has none), or
    * null when the plan could not be read: a daily draft whose time is then unknown does not move.
@@ -855,6 +878,13 @@ export function PlannerCalendar({
           approve={approve}
           editWords={editWords}
           move={moveDraft}
+          submitForReview={submitForReview}
+          requestChanges={requestChanges}
+          loadComments={loadComments}
+          addComment={addComment}
+          resolveComment={resolveComment}
+          createReviewLink={createReviewLink}
+          role={role}
           post={postOf(openNow ?? opened.draft, live.posts)}
           dailyPlan={dailyPlan}
           onClose={() => setOpened(null)}

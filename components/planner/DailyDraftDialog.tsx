@@ -2,7 +2,15 @@
 
 import Image from "next/image";
 import { useEffect, useEffectEvent, useId, useRef, useState, useTransition } from "react";
-import type { ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
+import type {
+  ApproveResult,
+  CommentResult,
+  CommentsResult,
+  EditWordsResult,
+  RescheduleResult,
+  ReviewLinkResult,
+  ReviewTransitionResult,
+} from "@/app/(app)/planner/actions";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
 import { copiedOut } from "@/lib/accounts";
@@ -24,26 +32,39 @@ import { graphicOf } from "@/lib/draft-graphic";
 import { MIN_LEAD_MS, moveRule, slotOf } from "@/lib/draft-moves";
 import { errorText } from "@/lib/errors";
 import type { Post } from "@/lib/geekapi/publishing/types";
+import { parseValidationReport, type DraftComment } from "@/lib/geekapi/review-types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
+import { canApproveOrRequestChanges, canCreateReviewLinks, canSubmitForReview } from "@/lib/geekapi/team-types";
 import { approvedSentence, publishStanding } from "@/lib/publish-state";
 import { WEEK_ZONE, WEEK_ZONE_WORDS } from "@/lib/week";
 import { platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@/lib/words";
 
-/** A draft's review state as a badge: waiting asks for Jeff, being rewritten is under way, approved is done, stopped needs him. */
-export const REVIEW_TONE: Record<string, BadgeTone> = { waiting: "warn", rewriting: "busy", approved: "good", stopped: "bad" };
+/** A draft's review state as a badge: waiting asks for review, in_review is ready for decision, changes_requested needs edits, approved is done. */
+export const REVIEW_TONE: Record<string, BadgeTone> = {
+  waiting: "warn",
+  in_review: "busy",
+  changes_requested: "bad",
+  rewriting: "busy",
+  approved: "good",
+  stopped: "bad",
+};
 
 /** The address of a daily or campaign draft's picture: the app's own route, naming the draft and its file (lib/draft-graphic). */
 export { graphicOf };
 
 /**
- * Why a draft cannot be approved now, in words, or null when it can. Only a draft waiting for approval is approved; one no longer in
+ * Why a draft cannot be approved now, in words, or null when it can. Waiting and in_review drafts can be approved; one no longer in
  * the planner (deleted, or past the newest drafts read) is not offered.
  */
-export function approveProblem(state: string, listed: boolean): string | null {
+export function approveProblem(state: string, listed: boolean, role: string = "owner"): string | null {
   if (!listed) return "This draft is no longer in your planner. It may have been deleted.";
+  if (!canApproveOrRequestChanges(role)) return `Your role (${role}) cannot approve drafts.`;
   switch (state) {
     case "waiting":
+    case "in_review":
       return null;
+    case "changes_requested":
+      return "Changes were requested. Edit the draft and submit it for review before approving.";
     case "approved":
       return "It is already approved.";
     case "rewriting":
@@ -106,6 +127,13 @@ export function DailyDraftDialog({
   approve,
   editWords,
   move,
+  submitForReview,
+  requestChanges,
+  loadComments,
+  addComment,
+  resolveComment,
+  createReviewLink,
+  role = "owner",
   post = null,
   dailyPlan = null,
   onClose,
@@ -121,6 +149,13 @@ export function DailyDraftDialog({
   editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
   /** Moves the draft to a new instant, as the calendar moves a dragged one. */
   move: (draft: AgentRunDraft, at: string) => Promise<RescheduleResult>;
+  submitForReview?: (draftId: string) => Promise<ReviewTransitionResult>;
+  requestChanges?: (draftId: string, comment: string) => Promise<ReviewTransitionResult>;
+  loadComments?: (draftId: string) => Promise<CommentsResult>;
+  addComment?: (draftId: string, body: string) => Promise<CommentResult>;
+  resolveComment?: (draftId: string, commentId: string, resolved: boolean) => Promise<CommentResult>;
+  createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number) => Promise<ReviewLinkResult>;
+  role?: string;
   /** The post that publishes the draft, when it has one and it is read. */
   post?: Pick<Post, "status"> | null;
   /** The daily plan's hour and zone, for a daily draft's time before it has an instant; null when it could not be read. */
@@ -138,13 +173,34 @@ export function DailyDraftDialog({
   const closeRef = useRef<HTMLButtonElement>(null);
   const [approving, startApprove] = useTransition();
   const [saving, startSave] = useTransition();
+  const [reviewPending, startReview] = useTransition();
+  const [commentPending, startComment] = useTransition();
+  const [linkPending, startLink] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [answered, setAnswered] = useState<AgentRunDraft | null>(null);
   const [approvedNow, setApprovedNow] = useState<AgentRunDraft | null>(null);
 
+  // Request changes inline form state
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [changesReason, setChangesReason] = useState("");
+
+  // Client review link inline form state
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [recipientLabel, setRecipientLabel] = useState("Client reviewer");
+  const [generatedLinkUrl, setGeneratedLinkUrl] = useState<string | null>(null);
+  const [linkCopied, setLinkCopied] = useState(false);
+
+  // Inline draft comments state
+  const [comments, setComments] = useState<DraftComment[]>([]);
+  const [commentsLoaded, setCommentsLoaded] = useState(false);
+  const [commentsError, setCommentsError] = useState<string | null>(null);
+  const [commentBody, setCommentBody] = useState("");
+
   const current = newest(draft, answered);
   const state = reviewStateOf(current);
-  const blocked = approveProblem(state, listed);
+  const blocked = approveProblem(state, listed, role);
+  const validation = parseValidationReport(current.validationReport);
   const place = platformWords(current.platform);
   const standing = publishStanding(current, new Date(), zone);
   const notPosted = copiedOut(current.platform);
@@ -165,6 +221,30 @@ export function DailyDraftDialog({
   const [saved, setSaved] = useState<Saved | null>(null);
   const changes = changedWords(base, words, picture);
   const whenChanged = when.date !== whenNow.date || when.time !== whenNow.time;
+
+  useEffect(() => {
+    if (!loadComments || !listed) return;
+    let cancelled = false;
+    loadComments(draft.id)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.ok) {
+          setComments(res.comments);
+          setCommentsError(null);
+        } else {
+          setCommentsError(res.error);
+        }
+        setCommentsLoaded(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setCommentsError(errorText(err));
+        setCommentsLoaded(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.id, listed, loadComments]);
 
   const onKey = useEffectEvent((event: KeyboardEvent) => {
     if (event.key === "Escape") {
@@ -205,6 +285,7 @@ export function DailyDraftDialog({
   const onApprove = () =>
     startApprove(async () => {
       setProblem(null);
+      setReviewNotice(null);
       try {
         const result = await approve(current.id);
         if (result.ok) {
@@ -215,6 +296,125 @@ export function DailyDraftDialog({
         setProblem(`It could not be approved: ${errorText(err)}`);
       }
     });
+
+  const onSubmitForReview = () => {
+    if (!submitForReview) return;
+    startReview(async () => {
+      setProblem(null);
+      setReviewNotice(null);
+      try {
+        const result = await submitForReview(current.id);
+        if (result.ok) {
+          setAnswered(result.draft);
+          setReviewNotice("Submitted for review.");
+        } else {
+          setProblem(result.error);
+        }
+      } catch (err) {
+        setProblem(`It could not be submitted for review: ${errorText(err)}`);
+      }
+    });
+  };
+
+  const onRequestChanges = () => {
+    if (!requestChanges) return;
+    const trimmed = changesReason.trim();
+    if (!trimmed) {
+      setProblem("Write a brief note explaining what needs to change.");
+      return;
+    }
+    startReview(async () => {
+      setProblem(null);
+      setReviewNotice(null);
+      try {
+        const result = await requestChanges(current.id, trimmed);
+        if (result.ok) {
+          setAnswered(result.draft);
+          setChangesReason("");
+          setChangesOpen(false);
+          setReviewNotice("Changes requested.");
+          if (loadComments) {
+            const refreshed = await loadComments(current.id);
+            if (refreshed.ok) setComments(refreshed.comments);
+          }
+        } else {
+          setProblem(result.error);
+        }
+      } catch (err) {
+        setProblem(`Changes could not be requested: ${errorText(err)}`);
+      }
+    });
+  };
+
+  const onAddComment = () => {
+    if (!addComment) return;
+    const trimmed = commentBody.trim();
+    if (!trimmed) return;
+    startComment(async () => {
+      setCommentsError(null);
+      try {
+        const res = await addComment(current.id, trimmed);
+        if (res.ok) {
+          setComments((prev) => [...prev, res.comment]);
+          setCommentBody("");
+        } else {
+          setCommentsError(res.error);
+        }
+      } catch (err) {
+        setCommentsError(errorText(err));
+      }
+    });
+  };
+
+  const onToggleResolve = (comment: DraftComment) => {
+    if (!resolveComment) return;
+    startComment(async () => {
+      setCommentsError(null);
+      try {
+        const res = await resolveComment(current.id, comment.id, comment.resolvedAt === null);
+        if (res.ok) {
+          setComments((prev) => prev.map((c) => (c.id === res.comment.id ? res.comment : c)));
+        } else {
+          setCommentsError(res.error);
+        }
+      } catch (err) {
+        setCommentsError(errorText(err));
+      }
+    });
+  };
+
+  const onCreateReviewLink = () => {
+    if (!createReviewLink) return;
+    const label = recipientLabel.trim();
+    if (!label) {
+      setProblem("Enter a recipient label for the review link.");
+      return;
+    }
+    startLink(async () => {
+      setProblem(null);
+      setLinkCopied(false);
+      try {
+        const res = await createReviewLink([current.id], label, 7);
+        if (!res.ok) {
+          setProblem(res.error);
+          return;
+        }
+        const origin = typeof window !== "undefined" ? window.location.origin : "";
+        const fullUrl = `${origin}${res.created.reviewPath}`;
+        setGeneratedLinkUrl(fullUrl);
+        if (typeof navigator !== "undefined" && navigator.clipboard) {
+          try {
+            await navigator.clipboard.writeText(fullUrl);
+            setLinkCopied(true);
+          } catch {
+            // Clipboard access can be denied in non-secure contexts; URL is still shown for manual copy.
+          }
+        }
+      } catch (err) {
+        setProblem(`Review link could not be created: ${errorText(err)}`);
+      }
+    });
+  };
 
   const onSave = () => {
     if (readOnly || saving || (!changes && !whenChanged)) return;
@@ -486,7 +686,9 @@ export function DailyDraftDialog({
                   </div>
                 </fieldset>
                 {state === "approved" && !stale ? (
-                  <p className="text-xs text-soft">It stays approved and scheduled; the scheduled post uses your changes.</p>
+                  <p className="text-xs text-soft">
+                    Saving word changes on an approved draft returns it to waiting for approval and cancels its scheduled post until it is approved again.
+                  </p>
                 ) : null}
                 {stale ? <Notice tone="warn">{REVIVE_NOTE}</Notice> : null}
                 <div className="flex flex-wrap items-center gap-3">
@@ -504,30 +706,204 @@ export function DailyDraftDialog({
               </form>
             )}
             {notPosted ? <p className="text-soft">{notPosted}</p> : null}
+
+            {validation ? (
+              <section aria-label="Copy guardrail check" className="border-t border-line pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-soft">Copy check</h3>
+                  <div className="flex items-center gap-2">
+                    <Badge tone={validation.passed ? "good" : "bad"}>{validation.passed ? "Passed" : "Needs fixes"}</Badge>
+                    <code className="font-mono text-[11px] text-soft">{validation.contentHash.slice(0, 19)}</code>
+                  </div>
+                </div>
+                {validation.violations.length > 0 ? (
+                  <ul className="mt-2 space-y-1.5 text-xs">
+                    {validation.violations.map((v, idx) => (
+                      <li key={`${v.code}-${v.field}-${idx}`} className="rounded-[3px] bg-status-bad-bg px-2.5 py-1.5 text-status-bad">
+                        <span className="font-mono font-semibold">{v.code}</span> ({v.field}): {v.message}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-xs text-soft">No copy or policy violations found.</p>
+                )}
+              </section>
+            ) : null}
+
+            {loadComments ? (
+              <section aria-label="Review comments" className="border-t border-line pt-3">
+                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-soft">
+                  Review comments ({comments.length})
+                </h3>
+                {commentsError ? <ErrorNote message={commentsError} /> : null}
+                {commentsLoaded && comments.length === 0 ? (
+                  <p className="text-xs text-soft">No review comments yet.</p>
+                ) : null}
+                {comments.length > 0 ? (
+                  <ul className="mb-2.5 max-h-48 space-y-2 overflow-y-auto pr-1">
+                    {comments.map((c) => (
+                      <li
+                        key={c.id}
+                        className={`rounded-[3px] border px-2.5 py-2 text-xs ${c.resolvedAt ? "border-line bg-ground text-soft" : "border-field bg-white text-navy"}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-navy">{c.authorDisplayName}</span>
+                          <div className="flex items-center gap-2">
+                            <Time value={c.createdAt} />
+                            {resolveComment ? (
+                              <button
+                                type="button"
+                                disabled={commentPending}
+                                onClick={() => onToggleResolve(c)}
+                                className={buttonClass.quiet}
+                              >
+                                {c.resolvedAt ? "Reopen" : "Resolve"}
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap break-words">{c.body}</p>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {addComment ? (
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      aria-label="Add a review comment"
+                      value={commentBody}
+                      onChange={(e) => setCommentBody(e.currentTarget.value)}
+                      placeholder="Add a comment for reviewers or editors"
+                      maxLength={4000}
+                      className={`${fieldClass} py-1.5 text-sm`}
+                    />
+                    <button
+                      type="button"
+                      disabled={commentPending || !commentBody.trim()}
+                      onClick={onAddComment}
+                      className={buttonClass.secondary}
+                    >
+                      {commentPending ? "Posting…" : "Post"}
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+            ) : null}
           </div>
         </div>
 
-        {approvedNow || problem ? (
+        {approvedNow || reviewNotice || problem || generatedLinkUrl ? (
           <div className="grid gap-2 px-5 pb-3 text-sm">
             {approvedNow ? (
               <Notice tone={approvedNow.publishState === "missed" || approvedNow.publishState === "refused" ? "warn" : "good"}>
                 {approvedSentence(approvedNow, zone)}
               </Notice>
             ) : null}
+            {reviewNotice ? <Notice tone="good">{reviewNotice}</Notice> : null}
+            {generatedLinkUrl ? (
+              <Notice tone="info">
+                <span className="block font-semibold text-navy">
+                  {linkCopied ? "Client review link copied to clipboard." : "Client review link created (shown once):"}
+                </span>
+                <code className="mt-1 block break-all font-mono text-xs text-navy">{generatedLinkUrl}</code>
+              </Notice>
+            ) : null}
             {problem ? <ErrorNote message={problem} /> : null}
           </div>
         ) : null}
 
+        {changesOpen ? (
+          <div className="border-t border-line bg-ground px-5 py-3.5 text-sm">
+            <label htmlFor={`${fieldId}-changes-reason`} className={labelClass}>
+              What needs to change?
+            </label>
+            <textarea
+              id={`${fieldId}-changes-reason`}
+              rows={2}
+              value={changesReason}
+              onChange={(e) => setChangesReason(e.currentTarget.value)}
+              placeholder="Explain what the editor should revise before resubmitting."
+              className={`${fieldClass} mt-1`}
+            />
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button type="button" disabled={reviewPending || !changesReason.trim()} onClick={onRequestChanges} className={buttonClass.danger}>
+                {reviewPending ? "Sending…" : "Confirm request changes"}
+              </button>
+              <button type="button" onClick={() => setChangesOpen(false)} className={buttonClass.secondary}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {linkOpen ? (
+          <div className="border-t border-line bg-ground px-5 py-3.5 text-sm">
+            <div className="flex flex-wrap items-end gap-2">
+              <div className="min-w-[14rem] flex-1">
+                <label htmlFor={`${fieldId}-recipient`} className={labelClass}>
+                  External reviewer label
+                </label>
+                <input
+                  id={`${fieldId}-recipient`}
+                  type="text"
+                  value={recipientLabel}
+                  onChange={(e) => setRecipientLabel(e.currentTarget.value)}
+                  placeholder="Acme Marketing"
+                  maxLength={160}
+                  className={`${fieldClass} mt-1`}
+                />
+              </div>
+              <button type="button" disabled={linkPending || !recipientLabel.trim()} onClick={onCreateReviewLink} className={buttonClass.secondary}>
+                {linkPending ? "Creating…" : "Create 7-day link"}
+              </button>
+              <button type="button" onClick={() => setLinkOpen(false)} className={buttonClass.quiet}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         <div className="flex flex-wrap items-center gap-3 border-t border-line px-5 py-3.5">
+          {submitForReview && canSubmitForReview(role) && (state === "waiting" || state === "changes_requested") ? (
+            <button
+              type="button"
+              onClick={onSubmitForReview}
+              disabled={!listed || reviewPending || saving}
+              className={buttonClass.secondary}
+            >
+              {reviewPending ? "Submitting…" : "Submit for review"}
+            </button>
+          ) : null}
+          {requestChanges && canApproveOrRequestChanges(role) && state === "in_review" ? (
+            <button
+              type="button"
+              onClick={() => setChangesOpen((was) => !was)}
+              disabled={!listed || reviewPending || saving}
+              className={buttonClass.danger}
+            >
+              Request changes
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={onApprove}
-            disabled={blocked !== null || approving || saving}
+            disabled={blocked !== null || approving || saving || reviewPending}
             aria-describedby={blocked ? reasonId : undefined}
             className={buttonClass.primary}
           >
             {approving ? "Approving…" : "Approve"}
           </button>
+          {createReviewLink && canCreateReviewLinks(role) && listed ? (
+            <button
+              type="button"
+              onClick={() => setLinkOpen((was) => !was)}
+              disabled={linkPending}
+              className={buttonClass.secondary}
+            >
+              Copy client review link
+            </button>
+          ) : null}
           {blocked ? (
             <p id={reasonId} className="text-sm text-soft">
               {blocked}
