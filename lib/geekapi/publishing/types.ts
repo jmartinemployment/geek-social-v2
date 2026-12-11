@@ -3,6 +3,38 @@
  * accounts and the choices a sign-in offers.
  */
 
+/** Status of an optional chained first comment on LinkedIn or Facebook. */
+export type FirstCommentStatus = "pending" | "published" | "failed";
+
+/** Deterministic UTM query-string overrides for non-Instagram posts with a link URL. */
+export interface UtmParams {
+  source?: string | null;
+  medium?: string | null;
+  campaign?: string | null;
+  content?: string | null;
+  term?: string | null;
+}
+
+/** One channel pre-flight failure found before scheduling. */
+export interface MediaPreflightViolation {
+  code: string;
+  message: string;
+}
+
+/** Structured pre-flight verdict stored in geek_publishing.posts.media_preflight_json. */
+export interface MediaPreflightReport {
+  passed: boolean;
+  platform: string;
+  postType: string;
+  checkedAtUtc: string;
+  checksRun: string[];
+  violations: MediaPreflightViolation[];
+}
+
+/** Structured quota and pre-publish refusal codes returned by GeekAPI. */
+export const QUOTA_REFUSAL_CODES = ["PLATFORM_DAILY_QUOTA_REACHED", "QUOTA_EXCEEDED"] as const;
+export type QuotaRefusalCode = (typeof QUOTA_REFUSAL_CODES)[number];
+
 /**
  * A post: a draft's content copied as it was when it was scheduled, sent through one connected account at its time. It is
  * scheduled, publishing, published or failed, or not_sent when it belongs to the demo account, which never publishes; unscheduling
@@ -44,6 +76,18 @@ export interface Post {
    * cause fixed, then the failed post deleted and the draft scheduled again.
    */
   failureKind: string | null;
+  /** Optional chained first comment for LinkedIn or Facebook posts. */
+  firstCommentText?: string | null;
+  /** The platform id of the chained first comment once published. */
+  firstCommentPlatformId?: string | null;
+  /** State of the chained first comment: pending, published, or failed. */
+  firstCommentStatus?: FirstCommentStatus | null;
+  /** Normalized deterministic UTM parameters stored when scheduled. */
+  utmParamsJson?: Record<string, string> | null;
+  /** SHA-256 content hash stamped at schedule time and verified before publish. */
+  validationContentHash?: string | null;
+  /** Deterministic channel media & metadata pre-flight report recorded at schedule time. */
+  mediaPreflightJson?: MediaPreflightReport | null;
 }
 
 /** A YouTube Short's three answers, asked when it is scheduled and never assumed. */
@@ -60,6 +104,8 @@ export interface ScheduleRequest {
   /** ISO-8601 with its offset. */
   scheduledFor: string;
   youTube?: YouTubeSettings;
+  firstCommentText?: string | null;
+  utmParams?: UtmParams | null;
 }
 
 /** One connected account as GeekAPI shows it: never its tokens. */

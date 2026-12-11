@@ -121,6 +121,17 @@ export function countWords(field: keyof DraftWords, text: string, platform: stri
   return limit.words ? `${characters}, ${wordCount(text)} / ${limit.words} words` : characters;
 }
 
+/** Live copy guardrail hints for an optional LinkedIn or Facebook first comment (3000-char limit, no dashes or banned phrases). */
+export function firstCommentHints(text: string, platform: string): string[] {
+  if (!text.trim()) return [];
+  return copyHints("bodyText", text, platform).filter((hint) => !hint.startsWith("The caption does not name "));
+}
+
+/** Character counter for an optional first comment. */
+export function firstCommentCount(text: string, platform: string): string {
+  return countWords("bodyText", text, platform);
+}
+
 /** The words a draft is opened with, as the fields hold them. */
 export function wordsOf(draft: Pick<AgentRunDraft, "bodyText" | "headline" | "title" | "callout">): Required<DraftWords> {
   return { bodyText: draft.bodyText, headline: headlineOf(draft), callout: draft.callout ?? "" };

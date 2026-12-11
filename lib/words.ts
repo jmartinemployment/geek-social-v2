@@ -113,12 +113,42 @@ export const postTypeWords = lookup(
     article: "Article",
     authority_post: "Text post",
     carousel_pdf: "LinkedIn carousel",
+    carousel_images: "Instagram carousel",
     short_video: "Short",
     short_script: "Video script",
     graphic: "Ad",
   },
   "post type",
 );
+
+/** Status of an optional chained first comment on LinkedIn or Facebook. */
+export const firstCommentStatusWords = lookup(
+  {
+    pending: "First comment pending",
+    published: "First comment posted",
+    failed: "First comment failed",
+  },
+  "first comment status",
+);
+
+/** Formats structured preflight, guardrail, and quota refusal errors cleanly for the planner UI. */
+export function formatPublishingRefusal(error: string | null | undefined): string {
+  if (!error) return "GeekAPI recorded no reason.";
+  const trimmed = error.trim();
+  if (trimmed.includes("PLATFORM_DAILY_QUOTA_REACHED")) {
+    return `YouTube daily quota reached for the shared Google Cloud project. Schedule this Short for tomorrow (after midnight Pacific Time). (${trimmed})`;
+  }
+  if (trimmed.includes("QUOTA_EXCEEDED")) {
+    return `Instagram 24-hour publishing limit reached for this account. Try again once the rolling 24-hour window opens. (${trimmed})`;
+  }
+  if (trimmed.includes("CONTENT_HASH_MISMATCH")) {
+    return "Post content changed after approval and failed pre-publish hash verification. Review and re-approve before scheduling again.";
+  }
+  if (trimmed.includes("COPY_GUARDRAIL_BLOCKED")) {
+    return trimmed;
+  }
+  return trimmed;
+}
 
 /**
  * The place a draft is written for. Meta ads and Google ads are drafts only: an ad is copied out, never posted. A Google Business

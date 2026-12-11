@@ -32,6 +32,20 @@ const socialAccountSchema = z.object({
   demo: z.boolean(),
 }) satisfies z.ZodType<SocialAccount>;
 
+const mediaPreflightViolationSchema = z.object({
+  code: z.string().min(1),
+  message: z.string(),
+});
+
+const mediaPreflightSchema = z.object({
+  passed: z.boolean(),
+  platform: z.string().min(1),
+  postType: z.string().min(1),
+  checkedAtUtc: z.string().min(1),
+  checksRun: z.array(z.string()),
+  violations: z.array(mediaPreflightViolationSchema),
+});
+
 /** A post as GeekAPI answers it, its link with it: a GeekAPI that does not send `linkUrl` is refused, never read as "no link". */
 const postSchema = z.object({
   id: z.string().min(1),
@@ -59,7 +73,13 @@ const postSchema = z.object({
   youTubeMadeForKids: z.boolean().nullable(),
   youTubeAlteredContent: z.boolean().nullable(),
   linkUrl: z.string().nullable(),
-}) satisfies z.ZodType<Post>;
+  firstCommentText: z.string().nullable().default(null),
+  firstCommentPlatformId: z.string().nullable().default(null),
+  firstCommentStatus: z.enum(["pending", "published", "failed"]).nullable().default(null),
+  utmParamsJson: z.record(z.string(), z.string()).nullable().default(null),
+  validationContentHash: z.string().nullable().default(null),
+  mediaPreflightJson: mediaPreflightSchema.nullable().default(null),
+}) satisfies z.ZodType<Post, unknown>;
 
 const accountsViewSchema = z.object({
   accounts: z.array(socialAccountSchema),

@@ -5,11 +5,33 @@ import { useState, useTransition } from "react";
 import { deletePost, releasePost, schedulePost } from "@/app/(app)/planner/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
-import { ErrorNote, buttonClass, fieldClass, labelClass } from "@/components/ui";
-import { accessEndsAt, copiedOut, instantOf, isPublishable, isReel, isYouTubeShort, networkOf, publishedAddress, scheduleProblem } from "@/lib/accounts";
+import { Badge, ErrorNote, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
+import {
+  accessEndsAt,
+  copiedOut,
+  instantOf,
+  isInstagramCarousel,
+  isPublishable,
+  isReel,
+  isYouTubeShort,
+  networkOf,
+  publishedAddress,
+  scheduleProblem,
+  supportsFirstComment,
+} from "@/lib/accounts";
+import { firstCommentCount, firstCommentHints } from "@/lib/draft-edit";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
-import { NOT_SENT_REASON, UNDER_WAY_POST_STATUSES, accountPlatformWords, platformWords, postStatusWords } from "@/lib/words";
+import { buildUtmPreview } from "@/lib/utm";
+import {
+  NOT_SENT_REASON,
+  UNDER_WAY_POST_STATUSES,
+  accountPlatformWords,
+  firstCommentStatusWords,
+  formatPublishingRefusal,
+  platformWords,
+  postStatusWords,
+} from "@/lib/words";
 
 /** Whether posts can be scheduled now: the workspace's accounts, or why there are none to offer. */
 export type Scheduling = { ok: true; accounts: SocialAccount[] } | { ok: false; reason: string };
@@ -56,7 +78,7 @@ export function PostLine({ post, scheduling, onPickTime }: { post: Post; schedul
       const { status, error } = answer.outcome;
       if (status === "published") toast.success(`Published through ${through}.`);
       else if (status === "not_sent") toast.info(NOT_SENT_REASON);
-      else toast.error(`Not published: ${error ?? "GeekAPI recorded no reason."}`);
+      else toast.error(`Not published: ${formatPublishingRefusal(error)}`);
     });
 
   // Send now asks once more, since it cannot be taken back here.
@@ -141,7 +163,7 @@ export function PostLine({ post, scheduling, onPickTime }: { post: Post; schedul
         <p className="text-sm">
           {headline} It was due <Time value={post.scheduledFor} /> through {through}.
         </p>
-        <ErrorNote message={post.errorMessage ?? "GeekAPI recorded no reason."} />
+        <ErrorNote message={formatPublishingRefusal(post.errorMessage)} />
         {tryAgain && unprepared ? (
           <p className="text-xs text-muted-foreground">{network} prepares a Reel first, so pick a new time at least 30 minutes ahead.</p>
         ) : null}
@@ -172,10 +194,30 @@ export function PostLine({ post, scheduling, onPickTime }: { post: Post; schedul
     );
   }
 
+  const firstCommentTone: BadgeTone =
+    post.firstCommentStatus === "published" ? "good" : post.firstCommentStatus === "failed" ? "bad" : "warn";
+
   return (
     <li className="space-y-2 border-t border-border pt-2 first:border-t-0 first:pt-0">
       {line}
-      {problem ? <ErrorNote message={problem} /> : null}
+      {post.firstCommentStatus || post.mediaPreflightJson ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {post.firstCommentStatus ? (
+            <Badge tone={firstCommentTone}>{firstCommentStatusWords(post.firstCommentStatus)}</Badge>
+          ) : null}
+          {post.mediaPreflightJson ? (
+            <Badge tone={post.mediaPreflightJson.passed ? "good" : "bad"}>
+              {post.mediaPreflightJson.passed ? "Preflight passed" : "Preflight failed"}
+            </Badge>
+          ) : null}
+        </div>
+      ) : null}
+      {post.firstCommentText ? (
+        <p className="text-xs text-soft">
+          First comment: {post.firstCommentText}
+        </p>
+      ) : null}
+      {problem ? <ErrorNote message={formatPublishingRefusal(problem)} /> : null}
     </li>
   );
 }
@@ -241,9 +283,15 @@ function ScheduleForm({
   const [privacy, setPrivacy] = useState<YouTubeSettings["privacy"] | "">("");
   const [madeForKids, setMadeForKids] = useState<Answer>(null);
   const [alteredContent, setAlteredContent] = useState<Answer>(null);
+  const [firstComment, setFirstComment] = useState("");
+  const [utmCampaign, setUtmCampaign] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
   const youTube = isYouTubeShort(draft.postType, draft.platform);
+  const allowFirstComment = supportsFirstComment(draft.platform);
+  const igCarousel = isInstagramCarousel(draft.postType, draft.platform);
+  const commentHints = allowFirstComment ? firstCommentHints(firstComment, draft.platform) : [];
+  const utmPreview = buildUtmPreview(draft.linkUrl, draft.platform, draft.id, utmCampaign.trim() ? { campaign: utmCampaign.trim() } : null);
 
   if (usable.length === 0) {
     return (
@@ -282,9 +330,16 @@ function ScheduleForm({
         if (alteredContent === null) return setProblem("Say whether the video has altered or synthetic content that looks real.");
         request.youTube = { privacy, madeForKids, alteredContent };
       }
+      if (allowFirstComment && firstComment.trim()) {
+        if (commentHints.length > 0) return setProblem(commentHints[0]);
+        request.firstCommentText = firstComment.trim();
+      }
+      if (utmPreview && utmCampaign.trim()) {
+        request.utmParams = { campaign: utmCampaign.trim() };
+      }
 
       const answer = await schedulePost(request);
-      if (!answer.ok) return setProblem(answer.error);
+      if (!answer.ok) return setProblem(formatPublishingRefusal(answer.error));
       toast.success("Scheduled. The post keeps the draft's words as they are now.");
       onDone();
     });
@@ -311,7 +366,57 @@ function ScheduleForm({
         {isReel(draft.postType, draft.platform) ? (
           <p className="text-xs text-muted-foreground">At least 30 minutes ahead: Meta prepares a Reel half an hour before it goes out.</p>
         ) : null}
+        {igCarousel ? (
+          <p className="text-xs text-soft">Instagram carousel: 2 to 10 JPEG slides will be rendered and published in order.</p>
+        ) : null}
       </div>
+
+      {allowFirstComment ? (
+        <div className="space-y-1">
+          <label htmlFor={`first-comment-${draft.id}`} className={labelClass}>
+            First comment (optional)
+          </label>
+          <textarea
+            id={`first-comment-${draft.id}`}
+            rows={3}
+            maxLength={3000}
+            className={fieldClass}
+            value={firstComment}
+            onChange={(event) => setFirstComment(event.target.value)}
+            placeholder="Posted automatically right after the main post publishes"
+          />
+          <div className="grid gap-0.5 text-xs">
+            <p className="text-soft">{firstCommentCount(firstComment, draft.platform)}</p>
+            {commentHints.map((hint) => (
+              <p key={hint} className="font-semibold text-status-wait">
+                {hint}
+              </p>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {utmPreview ? (
+        <div className="space-y-1.5 border-t border-line pt-2.5">
+          <div className="space-y-1">
+            <label htmlFor={`utm-campaign-${draft.id}`} className={labelClass}>
+              UTM campaign (optional)
+            </label>
+            <input
+              id={`utm-campaign-${draft.id}`}
+              type="text"
+              className={fieldClass}
+              value={utmCampaign}
+              onChange={(event) => setUtmCampaign(event.target.value)}
+              placeholder="e.g. q4-launch"
+            />
+          </div>
+          <p className="text-xs text-soft">
+            Outgoing link preview:{" "}
+            <code className="break-all font-mono text-[11px] text-navy">{utmPreview}</code>
+          </p>
+        </div>
+      ) : null}
 
       {youTube ? (
         <>

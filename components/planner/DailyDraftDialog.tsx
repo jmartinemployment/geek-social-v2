@@ -13,7 +13,7 @@ import type {
 } from "@/app/(app)/planner/actions";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
-import { copiedOut } from "@/lib/accounts";
+import { copiedOut, supportsFirstComment } from "@/lib/accounts";
 import { dayAndClockIn, longDay } from "@/lib/calendar";
 import {
   changedWords,
@@ -21,6 +21,8 @@ import {
   countWords,
   editRefusal,
   editsPicture,
+  firstCommentCount,
+  firstCommentHints,
   headlineOf,
   instantOfFields,
   redraws,
@@ -36,8 +38,9 @@ import { parseValidationReport, type DraftComment } from "@/lib/geekapi/review-t
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
 import { canApproveOrRequestChanges, canCreateReviewLinks, canSubmitForReview } from "@/lib/geekapi/team-types";
 import { approvedSentence, publishStanding } from "@/lib/publish-state";
+import { buildUtmPreview } from "@/lib/utm";
 import { WEEK_ZONE, WEEK_ZONE_WORDS } from "@/lib/week";
-import { platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@/lib/words";
+import { firstCommentStatusWords, formatPublishingRefusal, platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@/lib/words";
 
 /** A draft's review state as a badge: waiting asks for review, in_review is ready for decision, changes_requested needs edits, approved is done. */
 export const REVIEW_TONE: Record<string, BadgeTone> = {
@@ -157,7 +160,7 @@ export function DailyDraftDialog({
   createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number) => Promise<ReviewLinkResult>;
   role?: string;
   /** The post that publishes the draft, when it has one and it is read. */
-  post?: Pick<Post, "status"> | null;
+  post?: Pick<Post, "status" | "firstCommentText" | "firstCommentStatus" | "utmParamsJson" | "mediaPreflightJson" | "errorMessage"> | null;
   /** The daily plan's hour and zone, for a daily draft's time before it has an instant; null when it could not be read. */
   dailyPlan?: DailyPlanTime | null;
   onClose: () => void;
@@ -197,6 +200,9 @@ export function DailyDraftDialog({
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [commentBody, setCommentBody] = useState("");
 
+  // Optional first comment draft preview for LinkedIn and Facebook
+  const [firstCommentDraft, setFirstCommentDraft] = useState(post?.firstCommentText ?? "");
+
   const current = newest(draft, answered);
   const state = reviewStateOf(current);
   const blocked = approveProblem(state, listed, role);
@@ -208,6 +214,14 @@ export function DailyDraftDialog({
   const picture = editsPicture(current);
   const slot = slotOf(current, dailyPlan);
   const whenNow: WhenFields = slot ? whenFieldsOf(slot.at) : { date: current.plannedFor ?? "", time: "" };
+  const allowFirstComment = supportsFirstComment(current.platform);
+  const firstCommentLiveHints = allowFirstComment ? firstCommentHints(firstCommentDraft, current.platform) : [];
+  const utmPreview = buildUtmPreview(
+    current.linkUrl,
+    current.platform,
+    current.id,
+    post?.utmParamsJson ? { campaign: post.utmParamsJson.utm_campaign } : null,
+  );
   // Missed, refused, or past due: its words are edited where it stands, and a time ahead brings it back waiting for approval.
   const rule = moveRule(current, slot, post, new Date());
   const stale = rule.ok && rule.stale !== null;
@@ -570,10 +584,29 @@ export function DailyDraftDialog({
                 <>
                   <dt className="font-semibold">Publishing</dt>
                   <dd className="grid gap-1">
-                    <span>
+                    <span className="flex flex-wrap items-center gap-1.5">
                       <Badge tone={standing.tone}>{standing.words}</Badge>
+                      {post?.firstCommentStatus ? (
+                        <Badge tone={post.firstCommentStatus === "published" ? "good" : post.firstCommentStatus === "failed" ? "bad" : "warn"}>
+                          {firstCommentStatusWords(post.firstCommentStatus)}
+                        </Badge>
+                      ) : null}
+                      {post?.mediaPreflightJson ? (
+                        <Badge tone={post.mediaPreflightJson.passed ? "good" : "bad"}>
+                          {post.mediaPreflightJson.passed ? "Preflight passed" : "Preflight failed"}
+                        </Badge>
+                      ) : null}
                     </span>
-                    {current.publishNote ? <span className="text-soft">{current.publishNote}</span> : null}
+                    {current.publishNote ? <span className="text-soft">{formatPublishingRefusal(current.publishNote)}</span> : null}
+                    {post?.errorMessage ? <span className="text-status-bad">{formatPublishingRefusal(post.errorMessage)}</span> : null}
+                  </dd>
+                </>
+              ) : null}
+              {utmPreview ? (
+                <>
+                  <dt className="font-semibold">UTM link</dt>
+                  <dd>
+                    <code className="break-all font-mono text-[11px] text-navy">{utmPreview}</code>
                   </dd>
                 </>
               ) : null}
@@ -706,6 +739,52 @@ export function DailyDraftDialog({
               </form>
             )}
             {notPosted ? <p className="text-soft">{notPosted}</p> : null}
+
+            {allowFirstComment && (!readOnly || post?.firstCommentText || post?.firstCommentStatus) ? (
+              <section aria-label="First comment" className="border-t border-line pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {readOnly ? (
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-soft">First comment</h3>
+                  ) : (
+                    <label htmlFor={`${fieldId}-first-comment`} className={labelClass}>
+                      First comment (optional)
+                    </label>
+                  )}
+                  {post?.firstCommentStatus ? (
+                    <Badge tone={post.firstCommentStatus === "published" ? "good" : post.firstCommentStatus === "failed" ? "bad" : "warn"}>
+                      {firstCommentStatusWords(post.firstCommentStatus)}
+                    </Badge>
+                  ) : null}
+                </div>
+                {readOnly ? (
+                  post?.firstCommentText ? (
+                    <p className="mt-1 whitespace-pre-wrap break-words rounded-[3px] border border-field px-3 py-2 text-sm">
+                      {post.firstCommentText}
+                    </p>
+                  ) : null
+                ) : (
+                  <>
+                    <textarea
+                      id={`${fieldId}-first-comment`}
+                      rows={3}
+                      maxLength={3000}
+                      value={firstCommentDraft}
+                      onChange={(event) => setFirstCommentDraft(event.currentTarget.value)}
+                      placeholder="Optional follow-up comment posted right after this post publishes"
+                      className={`${fieldClass} mt-1`}
+                    />
+                    <div className="mt-1 grid gap-0.5 text-xs">
+                      <p className="text-soft">{firstCommentCount(firstCommentDraft, current.platform)}</p>
+                      {firstCommentLiveHints.map((hint) => (
+                        <p key={hint} className="font-semibold text-status-wait">
+                          {hint}
+                        </p>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </section>
+            ) : null}
 
             {validation ? (
               <section aria-label="Copy guardrail check" className="border-t border-line pt-3">

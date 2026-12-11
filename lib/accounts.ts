@@ -83,9 +83,15 @@ export const CONNECT_CALLBACKS = {
 export type ConnectCallback = keyof typeof CONNECT_CALLBACKS;
 
 /** The kinds of post GeekAPI publishes (PostTypes.Publishable). An article and a video script are copied out instead. */
-export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "short_video", "graphic"] as const;
+export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "carousel_images", "short_video", "graphic"] as const;
 
 export const isPublishable = (postType: string) => (PUBLISHABLE_POST_TYPES as readonly string[]).includes(postType);
+
+/** Whether this platform supports chained first comments after the main post publishes. */
+export const supportsFirstComment = (platform: string) => platform === "linkedin" || platform === "facebook";
+
+/** Whether this post is an Instagram multi-image carousel (2 to 10 JPEG slides). */
+export const isInstagramCarousel = (postType: string, platform: string) => postType === "carousel_images" && platform === "instagram";
 
 /**
  * Why a draft for this place is never scheduled, in GeekAPI's own words (PostPlatforms.CopiedOut), or null when it may be. A graphic on
