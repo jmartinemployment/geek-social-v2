@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 
 /**
  * The site's footer, on every page: geekatyourspot.com's own footer, reused as it is for now (Jeff, 5 Dec 2026). Its pages live on
@@ -55,8 +56,8 @@ const SOCIAL = [
 ] as const;
 
 const LEGAL_LINKS = [
-  { label: "Privacy Policy", href: "/privacy-policy" },
-  { label: "Terms of Service", href: "/terms-and-conditions" },
+  { label: "Privacy Policy", href: "/privacy" },
+  { label: "Terms of Service", href: "/terms" },
 ] as const;
 
 function HubGroup({ group }: { group: (typeof HUB_GROUPS)[number] }) {
@@ -112,9 +113,9 @@ function Legal() {
       <p className="m-0 inline-block text-center text-xs">All rights reserved</p>
       {LEGAL_LINKS.map((link) => (
         <p key={link.href} className="m-0 inline-block text-center text-xs">
-          <a href={`${SITE}${link.href}`} className="text-inherit no-underline transition-colors hover:text-white">
+          <Link href={link.href} className="text-inherit no-underline transition-colors hover:text-white">
             {link.label}
-          </a>
+          </Link>
         </p>
       ))}
     </>

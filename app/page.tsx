@@ -1,23 +1,60 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import Link from "next/link";
 import { SiteNavbar } from "@/components/SiteNavbar";
+import { readSession } from "@/lib/session";
 
-const TITLE = (
-  <>
-    One source. <span className="text-[#C83803]">Every channel.</span>
-  </>
-);
+export const metadata: Metadata = {
+  title: "Geek-Social by Geek @ Your Spot LLC",
+  description:
+    "Multi-channel social publishing, Brand Brain copy governance, team approvals, and scheduled distribution for LinkedIn, Facebook Pages, Instagram Professional, and YouTube.",
+};
 
-const SUMMARY =
-  "Geek-Social-v2 turns a page, a piece of writing or a video into a long-form article, a LinkedIn post, a LinkedIn carousel and a " +
-  "video script, or Shorts cut from your video. Agents write each piece; code checks every limit, quote and link before a draft " +
-  "reaches your planner.";
+const PLATFORMS = [
+  {
+    name: "LinkedIn Pages & Profiles",
+    summary:
+      "Publish company Page updates, personal profile posts, native PDF document carousels, graphics, and chained first comments with deterministic UTM tracking.",
+  },
+  {
+    name: "Facebook Pages",
+    summary:
+      "Connect business Pages through Facebook Login for Business to publish text posts, graphics, Reels, and chained first comments after human approval.",
+  },
+  {
+    name: "Instagram Professional",
+    summary:
+      "Publish verified JPEG graphics, Reels, and 2 to 10 slide multi-image carousels with pre-publish format, aspect ratio, and daily quota checks.",
+  },
+  {
+    name: "YouTube",
+    summary:
+      "Upload Shorts and scheduled videos with explicit made-for-kids and altered-content disclosures, custom thumbnails, and shared daily quota protection.",
+  },
+] as const;
 
-/**
- * Sign in and sign up, as the hero's buttons: the style guide's primary button, and an outlined one beside it. They are plain links,
- * not <Link>: each is a route that sends the browser on to GeekOAuth, which a prefetch cannot follow.
- */
-function WayIn() {
+const CAPABILITIES = [
+  {
+    heading: "Brand Brain and copy guardrails",
+    detail:
+      "Every workspace keeps its canonical brand voice, lexicon rules, and approved product facts in one place. Deterministic code verifies copy limits, links, and policy rules before a post can be approved or sent.",
+  },
+  {
+    heading: "Human approval and role controls",
+    detail:
+      "Workspace owners, admins, editors, reviewers, and external client review links govern drafts through explicit review states. Editing an approved draft immediately invalidates approval and cancels pending sends.",
+  },
+  {
+    heading: "Verified native scheduling",
+    detail:
+      "Each scheduled post passes pre-flight media checks and content-hash verification immediately before dispatch. Tokens are sealed with key-versioned AES-256-GCM encryption bound to the workspace and account.",
+  },
+] as const;
+
+function SignedOutActions() {
   return (
-    <div className="flex flex-wrap gap-3 pt-6">
+    <div className="flex flex-wrap items-center gap-3 pt-6">
       <a href="/api/auth/login" className="btn btn-primary">
         Sign in
       </a>
@@ -28,35 +65,111 @@ function WayIn() {
   );
 }
 
+async function HomeActions() {
+  const session = await readSession(await cookies());
+  if (session) {
+    return (
+      <div className="flex flex-wrap items-center gap-3 pt-6">
+        <Link href="/dashboard" className="btn btn-primary">
+          Go to Dashboard
+        </Link>
+        <Link href="/planner" className="btn border border-white/40 text-white hover:bg-white/10">
+          Open Planner
+        </Link>
+      </div>
+    );
+  }
+  return <SignedOutActions />;
+}
+
 /**
- * The public front door, the site's marketing space, drawn to the Geek @ Your Spot style guide: the white navbar, a navy hero filling
- * the screen with a Sora heading and Figtree text, and the site's footer (from the root layout). The hero is written twice, a phone block and a desktop block,
- * as the guide's sections are. The app's pages are behind sign-in (lib/site-areas.ts) and listed on the dashboard the navbar leads to; this is
- * not.
+ * The public front door for Geek-Social by Geek @ Your Spot LLC.
+ * Always serves HTTP 200 without redirecting to sign-in so visitors and platform verification crawlers
+ * (Google, Meta, LinkedIn) can read the product overview, supported platforms, and legal policy links.
  */
 export default function Home() {
   return (
     <div className="flex flex-1 flex-col font-(family-name:--font-figtree)">
       <SiteNavbar />
-      <main className="flex-1">
-        <section className="min-h-screen bg-[#0B162A] lg:hidden">
-          <div className="container grid min-h-screen grid-cols-1 place-items-center">
-            <div className="col-span-full">
-              <h1 className="font-(family-name:--font-sora) text-[9vw] font-black leading-[0.95] text-white shadow-text sm:text-6xl md:text-7xl">{TITLE}</h1>
-              <p className="pt-3 text-xl text-white shadow-text">{SUMMARY}</p>
-              <WayIn />
+      <main className="flex-1 bg-ground">
+        <section className="bg-navy text-white">
+          <div className="container py-16 lg:py-24">
+            <div className="max-w-3xl">
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/75">
+                Geek-Social by Geek @ Your Spot LLC
+              </p>
+              <h1 className="mt-3 font-(family-name:--font-sora) text-4xl font-black leading-[1.02] text-white sm:text-5xl lg:text-6xl">
+                One source. <span className="text-[#C83803]">Every channel.</span>
+              </h1>
+              <p className="mt-5 text-lg leading-relaxed text-white/90 sm:text-xl">
+                Geek-Social helps teams turn source material into channel-ready posts for LinkedIn, Facebook Pages,
+                Instagram Professional, and YouTube. Brand rules, media specifications, and human approvals verify every
+                draft before anything is scheduled or published.
+              </p>
+              <Suspense fallback={<SignedOutActions />}>
+                <HomeActions />
+              </Suspense>
+              <p className="mt-6 text-sm text-white/80">
+                Legal and data handling:{" "}
+                <Link href="/privacy" className="font-semibold text-white underline underline-offset-4 hover:text-[#f6b199]">
+                  Privacy Policy
+                </Link>{" "}
+                &middot;{" "}
+                <Link href="/terms" className="font-semibold text-white underline underline-offset-4 hover:text-[#f6b199]">
+                  Terms of Service
+                </Link>
+              </p>
             </div>
           </div>
         </section>
 
-        <section className="hidden min-h-screen bg-[#0B162A] lg:block">
-          <div className="container grid min-h-screen grid-cols-12 place-items-center gap-x-4">
-            <div className="col-span-7">
-              <h1 className="font-(family-name:--font-sora) text-[4rem] font-black leading-[0.95] text-white shadow-text">{TITLE}</h1>
-              <p className="pt-3 text-2xl text-white shadow-text">{SUMMARY}</p>
-              <WayIn />
+        <section aria-labelledby="supported-platforms" className="container py-12 lg:py-16">
+          <div className="border border-line bg-white">
+            <div className="bg-navy px-6 py-4 text-white">
+              <h2 id="supported-platforms" className="font-heading text-xl font-extrabold">
+                Supported platforms
+              </h2>
             </div>
-            <div className="col-span-5" />
+            <div className="grid gap-px bg-line sm:grid-cols-2">
+              {PLATFORMS.map((platform) => (
+                <div key={platform.name} className="bg-white p-6">
+                  <h3 className="font-heading text-lg font-bold text-navy">{platform.name}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-soft">{platform.summary}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="platform-capabilities" className="container pb-16">
+          <div className="border border-line bg-white">
+            <div className="bg-navy px-6 py-4 text-white">
+              <h2 id="platform-capabilities" className="font-heading text-xl font-extrabold">
+                How Geek-Social works
+              </h2>
+            </div>
+            <div className="grid gap-px bg-line lg:grid-cols-3">
+              {CAPABILITIES.map((item) => (
+                <div key={item.heading} className="bg-white p-6">
+                  <h3 className="font-heading text-base font-bold text-navy">{item.heading}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-soft">{item.detail}</p>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-[#fafbfd] px-6 py-4 text-sm text-soft">
+              <p className="m-0">
+                Operated by <strong className="font-semibold text-navy">Geek @ Your Spot LLC</strong>. Every post and
+                reply requires explicit human approval before publishing.
+              </p>
+              <div className="flex flex-wrap gap-4 font-semibold">
+                <Link href="/privacy" className="text-brand-ocean-blue underline-offset-2 hover:underline">
+                  Privacy Policy
+                </Link>
+                <Link href="/terms" className="text-brand-ocean-blue underline-offset-2 hover:underline">
+                  Terms of Service
+                </Link>
+              </div>
+            </div>
           </div>
         </section>
       </main>

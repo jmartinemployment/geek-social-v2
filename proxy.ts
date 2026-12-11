@@ -56,8 +56,8 @@ function signedOut(request: NextRequest, isApi: boolean, returnTo: string, clear
 }
 
 export const config = {
-  // Only paths that need a session. Static assets, the auth routes, the home page and the signed-out page must not trigger a
-  // renewal: /api/auth/callback in particular sets the session cookies itself.
+  // Only paths that need a session. Static assets, the auth routes, public pages (/, /privacy, /terms), external review links,
+  // and the signed-out page must not trigger a sign-in redirect or renewal: /api/auth/callback sets the session cookies itself.
   matcher: [
     "/welcome/:path*",
     "/dashboard/:path*",

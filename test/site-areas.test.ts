@@ -4,28 +4,54 @@ import { test } from "node:test";
 import robots from "@/app/robots";
 import nextConfig from "@/next.config";
 import { config } from "@/proxy";
-import { NOT_FOR_CRAWLERS, SIGNED_IN_AREAS } from "@/lib/site-areas";
+import { NOT_FOR_CRAWLERS, PUBLIC_CRAWLABLE_PAGES, SIGNED_IN_AREAS } from "@/lib/site-areas";
 
 const pageMatchers = config.matcher.filter((path) => !path.startsWith("/api/"));
 
 test("the areas behind sign-in are exactly the pages the proxy asks a session for", () => {
   assert.deepEqual([...pageMatchers].sort(), SIGNED_IN_AREAS.map((area) => `${area}/:path*`).sort());
+  for (const publicPage of PUBLIC_CRAWLABLE_PAGES) {
+    assert.ok(!config.matcher.some((matcher) => matcher === publicPage || matcher === `${publicPage}/:path*`), publicPage);
+  }
 });
 
-test("crawlers are kept out of the app, its API and the signed-out page, and nowhere else", () => {
+test("crawlers including Googlebot, facebookexternalhit, and meta-externalagent can crawl public pages and are kept out of app areas", () => {
   const rules = robots().rules;
-  assert.ok(!Array.isArray(rules));
-  assert.equal(rules.allow, "/");
-  const closed = rules.disallow as string[];
-  for (const area of NOT_FOR_CRAWLERS) {
-    assert.ok(closed.includes(`${area}$`) && closed.includes(`${area}/`), area);
+  assert.ok(Array.isArray(rules), "robots rules include wildcard and explicit verification crawlers");
+
+  const wildcard = rules.find((rule) => rule.userAgent === "*");
+  assert.ok(wildcard, "wildcard user-agent rule is present");
+
+  const verifiers = rules.find(
+    (rule) =>
+      Array.isArray(rule.userAgent) &&
+      rule.userAgent.includes("Googlebot") &&
+      rule.userAgent.includes("facebookexternalhit") &&
+      rule.userAgent.includes("meta-externalagent"),
+  );
+  assert.ok(verifiers, "Googlebot, facebookexternalhit, and meta-externalagent are explicitly allowed");
+
+  for (const rule of [wildcard, verifiers]) {
+    const allowed = Array.isArray(rule.allow) ? rule.allow : [rule.allow];
+    for (const publicPage of PUBLIC_CRAWLABLE_PAGES) {
+      assert.ok(allowed.includes(publicPage), `${publicPage} is explicitly allowed`);
+    }
+    const closed = rule.disallow as string[];
+    for (const area of NOT_FOR_CRAWLERS) {
+      assert.ok(closed.includes(`${area}$`) && closed.includes(`${area}/`), area);
+    }
+    for (const publicPage of PUBLIC_CRAWLABLE_PAGES) {
+      assert.ok(!closed.includes(publicPage) && !closed.includes(`${publicPage}$`), `${publicPage} stays open`);
+    }
+    assert.ok(closed.every((entry) => NOT_FOR_CRAWLERS.some((area) => entry === `${area}$` || entry === `${area}/`)));
   }
-  assert.ok(!closed.includes("/"), "the home page and the marketing pages stay open");
-  assert.ok(closed.every((rule) => NOT_FOR_CRAWLERS.some((area) => rule === `${area}$` || rule === `${area}/`)));
 });
 
 test("noindex is said on the same areas and not on the public pages", async () => {
   const headers = await nextConfig.headers!();
   assert.deepEqual(headers.map((rule) => rule.source).sort(), NOT_FOR_CRAWLERS.map((area) => `${area}/:path*`).sort());
   assert.ok(!headers.some((rule) => rule.source === "/:path*" || rule.source === "/"), "no rule covers the whole site");
+  for (const publicPage of PUBLIC_CRAWLABLE_PAGES) {
+    assert.ok(!headers.some((rule) => rule.source === publicPage || rule.source === `${publicPage}/:path*`), publicPage);
+  }
 });

@@ -6,14 +6,16 @@ import { SiteFooter } from "@/components/SiteFooter";
 
 afterEach(cleanup);
 
-test("the footer is geekatyourspot.com's, and every link in it goes to geekatyourspot.com or its social pages", () => {
+test("the footer links geekatyourspot.com, its social pages, and Geek-Social's same-domain legal pages", () => {
   render(<SiteFooter />);
 
   const hrefs = screen.getAllByRole("link").map((link) => link.getAttribute("href") ?? "");
   assert.ok(hrefs.length > 0);
   for (const href of hrefs) {
     assert.ok(
-      href.startsWith("https://geekatyourspot.com") ||
+      href === "/privacy" ||
+        href === "/terms" ||
+        href.startsWith("https://geekatyourspot.com") ||
         href.startsWith("https://www.facebook.com/") ||
         href.startsWith("https://www.linkedin.com/") ||
         href.startsWith("https://www.instagram.com/"),
@@ -21,7 +23,7 @@ test("the footer is geekatyourspot.com's, and every link in it goes to geekatyou
     );
   }
   assert.ok(hrefs.includes("https://geekatyourspot.com/blog"));
-  assert.ok(hrefs.includes("https://geekatyourspot.com/privacy-policy"));
-  assert.ok(hrefs.includes("https://geekatyourspot.com/terms-and-conditions"));
+  assert.ok(hrefs.includes("/privacy"));
+  assert.ok(hrefs.includes("/terms"));
   assert.equal(screen.getAllByText(/© 2026 Geek @ Your Spot LLC/).length, 2, "the phone and desktop blocks each carry it");
 });

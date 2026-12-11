@@ -1,8 +1,9 @@
 import type { NextConfig } from "next";
 import { NOT_FOR_CRAWLERS } from "./lib/site-areas";
 
-// The app behind sign-in, its API and the signed-out page are never indexed, before launch or after. The home page and the
-// marketing pages carry no such header: they are for search engines. app/robots.ts closes the same areas to crawlers.
+// The app behind sign-in, its API, external review links, and the signed-out page are never indexed, before launch or after.
+// Public pages (/, /privacy, /terms) carry no X-Robots-Tag header so Google, Meta, and LinkedIn verification crawlers read them.
+// app/robots.ts closes the same areas to crawlers.
 const NOINDEX = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
 
 const nextConfig: NextConfig = {
