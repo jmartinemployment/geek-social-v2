@@ -9,6 +9,13 @@ import {
   refreshPostMetricsAnswerSchema,
   type AnalyticsWindow,
 } from "@/lib/geekapi/publishing/analytics-types";
+import {
+  inboxResyncAnswerSchema,
+  inboxSavedReplySchema,
+  inboxThreadDetailSchema,
+  inboxThreadSchema,
+  type InboxThreadFilter,
+} from "@/lib/geekapi/publishing/inbox-types";
 import type { ClientReviewLink, CreatedReviewLinkView } from "@/lib/geekapi/review-types";
 import type {
   AccountsView,
@@ -179,5 +186,61 @@ export function publishingApi(send: Send) {
       readChecked(await send(`/api/publishing/analytics/lineage?days=${encodeURIComponent(days)}`), lineageAnalyticsReportSchema, "your repurposing lineage"),
     refreshPostMetrics: async (postId: string) =>
       readChecked(await send(`${posts}/${id(postId)}/metrics/refresh`, { method: "POST" }), refreshPostMetricsAnswerSchema, "the refreshed post metrics"),
+
+    /** Unified geek_publishing social inbox routes. */
+    inboxThreads: async (filter: InboxThreadFilter = {}, limit = 100) => {
+      const qs = new URLSearchParams({ limit: String(limit) });
+      if (filter.status) qs.set("status", filter.status);
+      if (filter.platform) qs.set("platform", filter.platform);
+      if (filter.assignedToUserId) qs.set("assignedToUserId", filter.assignedToUserId);
+      if (filter.slaBreachedOnly) qs.set("slaBreachedOnly", "true");
+      return readChecked(await send(`/api/publishing/inbox/threads?${qs.toString()}`), z.array(inboxThreadSchema), "your inbox threads");
+    },
+    inboxThreadDetail: async (threadId: string) =>
+      readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}`), inboxThreadDetailSchema, "the inbox thread"),
+    assignInboxThread: async (threadId: string, assignedToUserId: string | null) =>
+      readChecked(
+        await send(`/api/publishing/inbox/threads/${id(threadId)}/assign`, {
+          method: "PUT",
+          body: JSON.stringify({ assignedToUserId }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        inboxThreadSchema,
+        "the updated assignment",
+      ),
+    updateInboxThreadStatus: async (threadId: string, status: string) =>
+      readChecked(
+        await send(`/api/publishing/inbox/threads/${id(threadId)}/status`, {
+          method: "PUT",
+          body: JSON.stringify({ status }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        inboxThreadSchema,
+        "the updated thread status",
+      ),
+    acquireInboxLock: async (threadId: string, leaseSeconds = 120) =>
+      readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}/lock`, json({ leaseSeconds })), inboxThreadSchema, "the thread lock"),
+    releaseInboxLock: async (threadId: string) =>
+      readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}/lock`, { method: "DELETE" }), inboxThreadSchema, "the unlocked thread"),
+    sendInboxReply: async (threadId: string, bodyText: string) =>
+      readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}/reply`, json({ bodyText })), inboxThreadDetailSchema, "the sent reply"),
+    resyncInboxAccount: async (accountId: string) =>
+      readChecked(await send(`/api/publishing/inbox/accounts/${id(accountId)}/resync`, { method: "POST" }), inboxResyncAnswerSchema, "the account resync"),
+    inboxSavedReplies: async () =>
+      readChecked(await send("/api/publishing/inbox/saved-replies"), z.array(inboxSavedReplySchema), "your saved replies"),
+    createInboxSavedReply: async (title: string, bodyText: string) =>
+      readChecked(await send("/api/publishing/inbox/saved-replies", json({ title, bodyText })), inboxSavedReplySchema, "the saved reply"),
+    updateInboxSavedReply: async (replyId: string, title: string, bodyText: string) =>
+      readChecked(
+        await send(`/api/publishing/inbox/saved-replies/${id(replyId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ title, bodyText }),
+          headers: { "Content-Type": "application/json" },
+        }),
+        inboxSavedReplySchema,
+        "the updated saved reply",
+      ),
+    deleteInboxSavedReply: async (replyId: string) =>
+      readAnswer<boolean>(await send(`/api/publishing/inbox/saved-replies/${id(replyId)}`, { method: "DELETE" })),
   };
 }
