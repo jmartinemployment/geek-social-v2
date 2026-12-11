@@ -158,6 +158,9 @@ test("IdeaQueueClient renders digest stats, filter tabs, evidence links, and pro
   });
 
   // Send to Repurposing -> promotes and navigates to /post/{runId}
+  await waitFor(() => {
+    assert.equal((screen.getByRole("button", { name: "Send to Repurposing" }) as HTMLButtonElement).disabled, false);
+  });
   fireEvent.click(screen.getByRole("button", { name: "Send to Repurposing" }));
   await waitFor(() => {
     assert.deepEqual(promotedIds, ["idea-1"]);

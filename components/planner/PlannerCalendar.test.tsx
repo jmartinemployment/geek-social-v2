@@ -1022,3 +1022,30 @@ test("a revival GeekAPI refuses puts the missed draft back as it was, and says G
     restore();
   }
 });
+
+test("picking a scheduled graphic post on the calendar renders its ad creative lazily with an error fallback", () => {
+  const graphicDraft = campaign("draft-ad-1", "facebook", "A", "2026-12-05T15:00:00Z", {
+    mediaId: "media-ad-99",
+    title: "Q1 IT Checklist",
+  });
+  const graphicPost: Post = {
+    ...POSTS[0],
+    id: "post-ad-1",
+    draftId: "draft-ad-1",
+    postType: "graphic",
+    platform: "facebook",
+    title: "Q1 IT Checklist",
+    mediaId: "media-ad-99",
+    scheduledFor: "2026-12-05T15:00:00Z",
+    status: "scheduled",
+  };
+  render(calendar([graphicPost], ACCOUNTS, [graphicDraft], NO_APPROVAL));
+  fireEvent.click(within(month()).getByRole("button", { name: /Q1 IT Checklist/ }));
+  const detail = screen.getByRole("region", { name: "The post picked" });
+  const img = within(detail).getByRole("img");
+  assert.equal(img.getAttribute("src"), "/api/drafts/draft-ad-1/graphic.jpg?file=media-ad-99");
+  assert.equal(img.getAttribute("loading"), "lazy");
+  fireEvent.error(img);
+  assert.equal(within(detail).queryByRole("img"), null);
+  within(detail).getByText("Ad graphic not available on media server");
+});

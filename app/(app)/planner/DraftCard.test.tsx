@@ -230,3 +230,17 @@ test("a post the network was still processing says so, and can be sent now", () 
   screen.getByText("Send it now?");
   screen.getByRole("button", { name: "Send it" });
 });
+
+test("a graphic draft loads its image lazily and shows a clean placeholder when mediaId is missing or image load fails", () => {
+  shown(draft({}));
+  const img = screen.getByRole("img");
+  assert.equal(img.getAttribute("loading"), "lazy");
+  fireEvent.error(img);
+  assert.equal(screen.queryByRole("img"), null);
+  screen.getByText("Ad graphic not available on media server");
+
+  cleanup();
+  shown(draft({ mediaId: null }));
+  assert.equal(screen.queryByRole("img"), null);
+  screen.getByText("Ad graphic not available on media server");
+});

@@ -53,7 +53,8 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
   const [scheduleAccount, setScheduleAccount] = useState<string | null>(null);
   const underWay = posts.some((post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status));
   const hashtags = draft.postType === "authority_post" ? readStored(hashtagsSchema, draft.hashtags, "Its hashtags") : null;
-  const graphicAddress = draft.postType === "graphic" ? graphicOf(draft) : null;
+  const isGraphic = draft.postType === "graphic";
+  const graphicAddress = isGraphic && draft.mediaId ? graphicOf(draft) : null;
 
   async function copy() {
     setCopying(true);
@@ -94,7 +95,7 @@ export function DraftCard({ draft, posts, scheduling }: { draft: AgentRunDraft; 
 
   return (
     <article id={`draft-${draft.id}`} className="scroll-mt-20 space-y-3 border border-line bg-white p-4 target:border-2 target:border-orange">
-      <WordsShown words={draft} graphicAddress={graphicAddress} />
+      <WordsShown key={graphicAddress ?? draft.id} words={draft} graphicAddress={graphicAddress} missingGraphic={isGraphic && !draft.mediaId} />
 
       {posts.length > 0 ? (
         <section className="space-y-2 rounded-md bg-muted p-3">
@@ -205,7 +206,16 @@ function LinkShown({ words }: { words: Words }) {
  * the draft's own file; a post whose draft is not listed shows none), its words (an ad's laid out to copy), a LinkedIn post's tags, and
  * its link.
  */
-function WordsShown({ words, graphicAddress }: { words: Words; graphicAddress: string | null }) {
+function WordsShown({
+  words,
+  graphicAddress,
+  missingGraphic = false,
+}: {
+  words: Words;
+  graphicAddress: string | null;
+  missingGraphic?: boolean;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
   const hashtags = words.postType === "authority_post" ? readStored(hashtagsSchema, words.hashtags, "Its hashtags") : null;
   const slides = words.postType === "carousel_pdf" ? readStored(slidesSchema, words.carouselSlides, "Its slides") : null;
   const ad = copiedOut(words.platform) !== null;
@@ -221,15 +231,22 @@ function WordsShown({ words, graphicAddress }: { words: Words; graphicAddress: s
         {ad ? <span className="text-xs font-semibold text-soft">{paidAd ? "The ad, copied out" : "Copied out, not posted from here"}</span> : null}
       </header>
       {words.title ? <p className="text-sm font-semibold">{words.title}</p> : null}
-      {graphicAddress ? (
-        <Image
-          src={graphicAddress}
-          alt={`${paidAd ? "The paid ad's file" : "The ad"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
-          width={1080}
-          height={1080}
-          unoptimized
-          className="h-auto w-full border border-line"
-        />
+      {graphicAddress && !imageFailed ? (
+        <div onErrorCapture={() => setImageFailed(true)}>
+          <Image
+            src={graphicAddress}
+            alt={`${paidAd ? "The paid ad's file" : "The ad"} for ${platformWords(words.platform)}${words.title ? `: ${words.title}` : ""}`}
+            width={1080}
+            height={1080}
+            loading="lazy"
+            unoptimized
+            className="h-auto w-full rounded-lg border border-line"
+          />
+        </div>
+      ) : missingGraphic || (graphicAddress && imageFailed) ? (
+        <div className="flex min-h-36 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center text-sm text-soft">
+          Ad graphic not available on media server
+        </div>
       ) : null}
 
       {slides ? (

@@ -871,7 +871,13 @@ export function PlannerCalendar({
         </h2>
         <div className="grid gap-3 px-5 py-4 text-sm">
           {picked ? (
-            <PickedPost post={picked} account={accountName(picked)} runId={picked.draftId ? (runOfDraft[picked.draftId] ?? null) : null} />
+            <PickedPost
+              key={picked.id}
+              post={picked}
+              matchedDraft={picked.draftId ? (drafts.find((d) => d.id === picked.draftId) ?? null) : null}
+              account={accountName(picked)}
+              runId={picked.draftId ? (runOfDraft[picked.draftId] ?? null) : null}
+            />
           ) : (
             <p className="text-soft">Pick a post on the calendar to see where and when it goes out, or why it did not.</p>
           )}
@@ -1185,10 +1191,44 @@ function DraftBadge({ draft, zone, pastDue = false }: { draft: AgentRunDraft; zo
   );
 }
 
-function PickedPost({ post, account, runId }: { post: Post; account: string; runId: string | null }) {
+function PickedPost({
+  post,
+  matchedDraft,
+  account,
+  runId,
+}: {
+  post: Post;
+  matchedDraft: AgentRunDraft | null;
+  account: string;
+  runId: string | null;
+}) {
+  const [imageFailed, setImageFailed] = useState(false);
   const address = publishedAddress(post.platform, post.platformPostId);
+  const isGraphicWithDraft = post.postType === "graphic" && Boolean(post.draftId);
+  const mediaId = matchedDraft?.mediaId ?? post.mediaId ?? null;
+  const graphicAddress = isGraphicWithDraft && post.draftId && mediaId ? graphicOf({ id: post.draftId, mediaId }) : null;
+
   return (
     <>
+      {isGraphicWithDraft ? (
+        graphicAddress && !imageFailed ? (
+          <div onErrorCapture={() => setImageFailed(true)}>
+            <Image
+              src={graphicAddress}
+              alt={`The ad for ${platformWords(post.platform)}${post.title ? `: ${post.title}` : ""}`}
+              width={1080}
+              height={1080}
+              loading="lazy"
+              unoptimized
+              className="h-auto w-full rounded-lg border border-line object-cover"
+            />
+          </div>
+        ) : (
+          <div className="flex min-h-32 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-center text-xs text-soft">
+            Ad graphic not available on media server
+          </div>
+        )
+      ) : null}
       <p className="flex flex-wrap items-center gap-2">
         <b>{account}</b>
         <Badge tone={STATUS_TONE[post.status] ?? "neutral"}>{postStatusWords(post.status)}</Badge>
