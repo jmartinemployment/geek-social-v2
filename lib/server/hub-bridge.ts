@@ -1,6 +1,8 @@
 import "server-only";
 import { HttpTransportType, HubConnection, HubConnectionBuilder, LogLevel } from "@microsoft/signalr";
+import { refusalFrom } from "@/lib/api-error";
 import { errorText } from "@/lib/errors";
+import { videoLiveTicketSchema } from "@/lib/geekapi/video/types";
 
 /**
  * The server's own SignalR connection to one of GeekAPI's hubs, opened with the signed-in person's access token so the
@@ -70,7 +72,53 @@ export interface BridgeHandlers {
   onGiveUp: (reason: string) => void;
 }
 
-export function createHubBridge(accessToken: () => string, handlers: BridgeHandlers, hubUrl: string): HubConnection {
+/**
+ * Mints a fresh single-use `/hubs/video-realtime` connection ticket from GeekAPI using the signed-in person's
+ * Bearer access token. Carries `statusCode` and `Status code '<n>'` on HTTP refusals so `retryDecision` stops
+ * cleanly on 401/403 even if SignalR wraps the error during negotiation, without ever exposing tokens.
+ */
+export async function mintVideoHubTicket(
+  baseUrl: string,
+  accessToken: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string> {
+  const response = await fetchImpl(`${baseUrl}/api/geek-video/live/ticket`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: "{}",
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    const body = await response.text();
+    const refusal = refusalFrom(response.status, response.statusText, body);
+    throw Object.assign(new Error(`${refusal.message} (Status code '${response.status}')`), {
+      statusCode: response.status,
+    });
+  }
+
+  let raw: unknown;
+  try {
+    raw = await response.json();
+  } catch {
+    throw new Error("GeekAPI returned an invalid video live ticket payload.");
+  }
+
+  const parsed = videoLiveTicketSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error("GeekAPI returned an invalid video live ticket payload.");
+  }
+  return parsed.data.ticket;
+}
+
+export function createHubBridge(
+  accessToken: () => string | Promise<string>,
+  handlers: BridgeHandlers,
+  hubUrl: string,
+): HubConnection {
   return new HubConnectionBuilder()
     .withUrl(hubUrl, {
       transport: HttpTransportType.WebSockets,

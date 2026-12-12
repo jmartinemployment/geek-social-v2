@@ -6,11 +6,12 @@ import { ApiError, failed, type Outcome } from "@/lib/api-error";
 import { verifySession } from "@/lib/dal";
 import { publishingApi } from "@/lib/geekapi/publishing/api";
 import { runsApi } from "@/lib/geekapi/runs/api";
+import { videoApi } from "@/lib/geekapi/video/api";
 import { workspaceApi, type WorkspaceView } from "@/lib/geekapi/workspace";
 
-/** GeekAPI's three areas this app calls: the workspace, Content Creator's runs and drafts, and Publishing's posts and accounts. */
+/** GeekAPI's areas this app calls: the workspace, Content Creator's runs and drafts, Publishing's posts and accounts, and Geek-Video. */
 function geekApi(send: Send) {
-  return { ...workspaceApi(send), ...runsApi(send), ...publishingApi(send) };
+  return { ...workspaceApi(send), ...runsApi(send), ...publishingApi(send), ...videoApi(send) };
 }
 
 export type GeekApi = ReturnType<typeof geekApi>;

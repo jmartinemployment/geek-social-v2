@@ -6,7 +6,7 @@ import { SectionIcon } from "@/components/NavIcons";
 import { APP_SECTIONS } from "@/lib/app-sections";
 
 const NAV_GROUPS = [
-  { label: "Create & Publish", hrefs: ["/post", "/planner", "/queues"] as readonly string[] },
+  { label: "Create & Publish", hrefs: ["/post", "/videos", "/planner", "/queues"] as readonly string[] },
   { label: "Engage & Insights", hrefs: ["/analytics", "/inbox", "/ideas"] as readonly string[] },
   { label: "Brand & Assets", hrefs: ["/brand", "/team", "/library", "/uploads", "/ctas"] as readonly string[] },
   { label: "Connections", hrefs: ["/accounts"] as readonly string[] },

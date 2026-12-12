@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { HUB_JOINS, HUB_MESSAGES, HUB_NAMES, formatEvent, readReason } from "@/lib/live-protocol";
 
-test("the hubs' messages are the ones GeekAPI's AgentRunNotifier and PublishingNotifier send", () => {
+test("the hubs' messages are the ones GeekAPI's AgentRunNotifier, PublishingNotifier and VideoLiveEvents send", () => {
   assert.deepEqual(
     [...HUB_MESSAGES],
     [
@@ -22,12 +22,22 @@ test("the hubs' messages are the ones GeekAPI's AgentRunNotifier and PublishingN
       "IdeasUpdated",
       "StrategyReportUpdated",
       "SmartQueueUpdated",
+      "ProjectUpdated",
+      "StoryboardUpdated",
+      "JobQueued",
+      "JobClaimed",
+      "JobProgress",
+      "JobCompleted",
+      "JobFailed",
+      "JobCancelled",
+      "ShortsPlanned",
+      "Resync",
     ],
   );
 });
 
-test("the runs' hub is joined by asking for the caller's own workspace, and Publishing's joins by itself", () => {
-  assert.deepEqual([...HUB_NAMES], ["agentRuns", "publishing"]);
+test("the runs' hub is joined by asking for the caller's own workspace, while Publishing and Video join by themselves", () => {
+  assert.deepEqual([...HUB_NAMES], ["agentRuns", "publishing", "video"]);
   assert.deepEqual(HUB_JOINS, { agentRuns: "JoinAgentRuns" });
 });
 

@@ -33,6 +33,13 @@ export function SectionIcon({ href, className }: { href: string; className?: str
           <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
         </svg>
       );
+    case "/videos":
+      return (
+        <svg {...p}>
+          <rect x="2" y="5" width="14" height="14" rx="2" />
+          <path d="m16 10 6-3v10l-6-3Z" />
+        </svg>
+      );
     case "/planner":
       return (
         <svg {...p}>

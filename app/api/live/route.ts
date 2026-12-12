@@ -3,13 +3,14 @@ import { NextRequest } from "next/server";
 import { apiConfig } from "@/lib/env";
 import { errorText } from "@/lib/errors";
 import { HUBS, HUB_JOINS, HUB_NAMES, RECONNECT_MS, RENEW_LEAD_MS, formatEvent, formatRetry, type HubName } from "@/lib/live-protocol";
-import { createHubBridge, joinRefusal, retryDecision } from "@/lib/server/hub-bridge";
+import { createHubBridge, joinRefusal, mintVideoHubTicket, retryDecision } from "@/lib/server/hub-bridge";
 import { readSession } from "@/lib/session";
 
 /**
  * Live updates for the browser, without a token in the browser. This route holds a SignalR connection to each of GeekAPI's
- * hubs on the server (Content Creator's runs, drafts and media on /hubs/workflow-realtime, posts on /hubs/publishing), with
- * the person's access token from the encrypted session cookie, and forwards each hub message down one Server-Sent Events
+ * hubs on the server (Content Creator's runs, drafts and media on /hubs/workflow-realtime, posts on /hubs/publishing, and
+ * Geek-Video projects and render jobs on /hubs/video-realtime using fresh single-use tickets minted from
+ * POST /api/geek-video/live/ticket on every connect and reconnect), and forwards each hub message down one Server-Sent Events
  * stream. The browser opens an EventSource, which sends its HttpOnly cookie and receives events. A hub that is joined by
  * asking (HUB_JOINS) is joined on every connect and reconnect, and a refused join ends the stream with GeekAPI's reason. The
  * stream says `live` only while every hub is connected and joined, so a screen never reads a half-connected stream as whole.
@@ -66,7 +67,7 @@ export async function GET(request: NextRequest) {
       const hubs = HUB_NAMES.map((name) => ({
         name,
         connection: createHubBridge(
-          () => accessToken,
+          name === "video" ? () => mintVideoHubTicket(apiConfig.baseUrl, accessToken) : () => accessToken,
           {
             onAttemptFailed: (reason) => send("reconnecting", { reason }),
             onGiveUp: (reason) => void finish({ event: "off", data: { reason } }),
@@ -115,7 +116,7 @@ export async function GET(request: NextRequest) {
       });
 
       for (const { name, connection } of hubs) {
-        for (const message of HUBS[name]) connection.on(message, (body: unknown) => send(message, body));
+        for (const message of HUBS[name]) connection.on(message, (body: unknown) => send(message, body ?? {}));
         connection.onreconnecting((err) => {
           joined.delete(name);
           send("reconnecting", { reason: err ? errorText(err) : null });

@@ -9,6 +9,8 @@ import { NOT_FOR_CRAWLERS, PUBLIC_CRAWLABLE_PAGES, SIGNED_IN_AREAS } from "@/lib
 const pageMatchers = config.matcher.filter((path) => !path.startsWith("/api/"));
 
 test("the areas behind sign-in are exactly the pages the proxy asks a session for", () => {
+  assert.ok(SIGNED_IN_AREAS.includes("/videos"), "/videos is protected behind sign-in");
+  assert.ok(config.matcher.includes("/api/videos/:path*"), "/api/videos is protected behind sign-in");
   assert.deepEqual([...pageMatchers].sort(), SIGNED_IN_AREAS.map((area) => `${area}/:path*`).sort());
   for (const publicPage of PUBLIC_CRAWLABLE_PAGES) {
     assert.ok(!config.matcher.some((matcher) => matcher === publicPage || matcher === `${publicPage}/:path*`), publicPage);

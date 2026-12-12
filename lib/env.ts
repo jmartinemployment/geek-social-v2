@@ -91,9 +91,10 @@ export const oauthConfig = {
 
 export const apiConfig = {
   baseUrl: env.GEEK_API_URL,
-  /** GeekAPI's hubs the live bridge holds: Content Creator's runs, drafts and stored media, and Publishing's posts. */
+  /** GeekAPI's hubs the live bridge holds: Content Creator's runs, drafts and stored media, Publishing's posts, and Geek-Video's projects and renders. */
   hubUrls: {
     agentRuns: `${env.GEEK_API_URL}/hubs/workflow-realtime`,
     publishing: `${env.GEEK_API_URL}/hubs/publishing`,
+    video: `${env.GEEK_API_URL}/hubs/video-realtime`,
   },
 } as const;

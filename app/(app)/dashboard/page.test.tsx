@@ -13,6 +13,7 @@ test("the dashboard lists every section of the app, in order, each a link to its
     screen.getAllByRole("link").map((link) => [link.querySelector("span")?.textContent, link.getAttribute("href")]),
     [
       ["Post", "/post"],
+      ["Videos", "/videos"],
       ["Calendar", "/planner"],
       ["Smart Queues", "/queues"],
       ["Analytics", "/analytics"],

@@ -15,11 +15,13 @@ export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
 /**
  * Each hub's messages, forwarded unchanged; each carries ids and states only. /hubs/workflow-realtime sends Content Creator's
  * run progress, the uploads the server stored, the files AI made (a run's Shorts, a carousel's PDF) and every change to a draft
- * (AgentRunNotifier); /hubs/publishing sends every change to a post (PublishingNotifier).
+ * (AgentRunNotifier); /hubs/publishing sends every change to a post (PublishingNotifier); /hubs/video-realtime sends Geek-Video
+ * project, storyboard, render job and shorts updates (VideoLiveEvents).
  */
 export const HUBS = {
   agentRuns: ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved"],
   publishing: ["PostUpdated", "PostRemoved", "MetricsUpdated", "AccountUpdated", "InboxThreadUpdated", "InboxLockChanged", "InboxSlaBreached", "InboxTriageUpdated", "IdeasUpdated", "StrategyReportUpdated", "SmartQueueUpdated"],
+  video: ["ProjectUpdated", "StoryboardUpdated", "JobQueued", "JobClaimed", "JobProgress", "JobCompleted", "JobFailed", "JobCancelled", "ShortsPlanned", "Resync"],
 } as const;
 export type HubName = keyof typeof HUBS;
 export const HUB_NAMES = Object.keys(HUBS) as HubName[];
@@ -28,11 +30,11 @@ export const HUB_NAMES = Object.keys(HUBS) as HubName[];
  * The hub method a connection calls before it hears anything, on every connect and every reconnect (a reconnect is a new
  * connection, with no groups). /hubs/workflow-realtime also serves Content Creator's own jobs, so a connection joins its
  * workspace's runs by asking; GeekAPI finds the workspace from the token and refuses a caller without one. /hubs/publishing
- * joins the caller's workspace by itself.
+ * joins the caller's workspace by itself, and /hubs/video-realtime joins workspace:{id} automatically upon ticket redemption.
  */
 export const HUB_JOINS: Partial<Record<HubName, string>> = { agentRuns: "JoinAgentRuns" };
 
-export const HUB_MESSAGES = [...HUBS.agentRuns, ...HUBS.publishing] as const;
+export const HUB_MESSAGES = [...HUBS.agentRuns, ...HUBS.publishing, ...HUBS.video] as const;
 export type HubMessageName = (typeof HUB_MESSAGES)[number];
 
 export interface AgentRunUpdatedMessage {
@@ -99,6 +101,20 @@ export interface MediaMadeMessage {
   mediaId: string;
   kind: "video" | "image" | "pdf";
   origin: "ai";
+}
+/** One sequenced live event from /hubs/video-realtime (IDs and states only, never copy text). */
+export interface VideoLiveEventMessage {
+  seq: number;
+  name: string;
+  workspaceId: string;
+  projectId: string | null;
+  shortId: string | null;
+  jobId: string | null;
+  status: string | null;
+  progressPct: number | null;
+  outputMediaId: string | null;
+  localProjectPath: string | null;
+  errorMessage: string | null;
 }
 
 /**

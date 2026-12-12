@@ -1,7 +1,7 @@
 import "@/test/set-env";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseEnvironment } from "@/lib/env";
+import { apiConfig, parseEnvironment } from "@/lib/env";
 
 const valid = {
   OAUTH_ISSUER_URL: "https://auth.geekatyourspot.com/",
@@ -44,4 +44,8 @@ test("every wrong variable is named at once, and no value is printed", () => {
     assert.match(message, /OAUTH_CLIENT_ID/);
     assert.ok(!message.includes("short-secret-value"));
   }
+});
+
+test("apiConfig.hubUrls registers the video-realtime hub under GeekAPI's origin", () => {
+  assert.equal(apiConfig.hubUrls.video, `${apiConfig.baseUrl}/hubs/video-realtime`);
 });

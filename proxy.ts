@@ -62,6 +62,7 @@ export const config = {
     "/welcome/:path*",
     "/dashboard/:path*",
     "/post/:path*",
+    "/videos/:path*",
     "/planner/:path*",
     "/queues/:path*",
     "/analytics/:path*",
@@ -80,5 +81,6 @@ export const config = {
     "/api/runs/:path*",
     "/api/drafts/:path*",
     "/api/library/:path*",
+    "/api/videos/:path*",
   ],
 };

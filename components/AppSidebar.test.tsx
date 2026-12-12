@@ -20,6 +20,8 @@ function marked(path: string | null): string[] {
 }
 
 test("the sidebar lists every section in order and marks the one the page is in", () => {
+  assert.deepEqual(marked("/videos"), ["Videos"]);
+  assert.deepEqual(marked("/videos/proj-1"), ["Videos"]);
   assert.deepEqual(marked("/planner"), ["Calendar"]);
   assert.deepEqual(marked("/library/settings"), ["Media Library"]);
   assert.deepEqual(marked("/accounts"), ["Accounts"]);

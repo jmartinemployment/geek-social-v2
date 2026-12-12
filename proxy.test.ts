@@ -48,10 +48,22 @@ test("a network's return to a /connect callback with no session goes to sign-in 
 });
 
 test("an API request with no session gets a 401 and its message, not a redirect", async () => {
-  const { proxy } = await import("./proxy");
+  const { proxy, config } = await import("./proxy");
   const res = await proxy(new NextRequest(`${APP}/api/live`));
   assert.equal(res.status, 401);
   assert.match(((await res.json()) as { error: string }).error, /sign-in has ended/);
+
+  const videosApiRes = await proxy(new NextRequest(`${APP}/api/videos/media/media-1`));
+  assert.equal(videosApiRes.status, 401);
+  assert.ok(config.matcher.includes("/videos/:path*"));
+  assert.ok(config.matcher.includes("/api/videos/:path*"));
+});
+
+test("a /videos page request with no session redirects to sign-in remembering its path", async () => {
+  const { proxy } = await import("./proxy");
+  const res = await proxy(new NextRequest(`${APP}/videos/proj-1?tab=storyboard`));
+  assert.equal(res.status, 307);
+  assert.equal(res.headers.get("location"), `${APP}/api/auth/login?returnTo=${encodeURIComponent("/videos/proj-1?tab=storyboard")}`);
 });
 
 test("a session with plenty of life left passes straight through", async () => {
