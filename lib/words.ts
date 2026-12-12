@@ -137,7 +137,7 @@ export function formatPublishingRefusal(error: string | null | undefined): strin
   if (!error) return "GeekAPI recorded no reason.";
   const trimmed = error.trim();
   if (trimmed.includes("PLATFORM_DAILY_QUOTA_REACHED")) {
-    return `YouTube daily quota reached for the shared Google Cloud project. Schedule this Short for tomorrow (after midnight Pacific Time). (${trimmed})`;
+    return `YouTube daily quota reached for the shared Google Cloud project. Schedule this video for tomorrow (after midnight Pacific Time). (${trimmed})`;
   }
   if (trimmed.includes("QUOTA_EXCEEDED")) {
     return `Instagram 24-hour publishing limit reached for this account. Try again once the rolling 24-hour window opens. (${trimmed})`;

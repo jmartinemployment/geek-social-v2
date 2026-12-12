@@ -13,7 +13,7 @@ import {
   isInstagramCarousel,
   isPublishable,
   isReel,
-  isYouTubeShort,
+  isYouTubeVideo,
   networkOf,
   publishedAddress,
   scheduleProblem,
@@ -36,6 +36,51 @@ import {
 
 /** Whether posts can be scheduled now: the workspace's accounts, or why there are none to offer. */
 export type Scheduling = { ok: true; accounts: SocialAccount[] } | { ok: false; reason: string };
+
+/** Action signature used by ScheduleDraft to schedule a post (injectable in unit tests). */
+export type SchedulePostFn = typeof schedulePost;
+
+/** Structured metadata extracted from a draft's `renderPreflightJson` for Video Studio long-form and Short drafts. */
+export interface DraftPreflightMeta {
+  firstCommentText: string | null;
+  youTubePrivacy: YouTubeSettings["privacy"] | "";
+  youTubeMadeForKids: boolean | null;
+  youTubeAlteredContent: boolean | null;
+}
+
+/** Reads optional first-comment and YouTube disclosure metadata from `draft.renderPreflightJson` without guessing defaults. */
+export function readDraftPreflightMeta(raw: unknown): DraftPreflightMeta {
+  let obj: Record<string, unknown> | null = null;
+  if (typeof raw === "string") {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>;
+      }
+    } catch {
+      obj = null;
+    }
+  } else if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>;
+  }
+  if (!obj) {
+    return { firstCommentText: null, youTubePrivacy: "", youTubeMadeForKids: null, youTubeAlteredContent: null };
+  }
+  const firstCommentRaw = typeof obj.firstCommentText === "string" ? obj.firstCommentText.trim() : "";
+  const privacyRaw = obj.youtubePrivacy ?? obj.youTubePrivacy;
+  const youTubePrivacy: YouTubeSettings["privacy"] | "" =
+    privacyRaw === "public" || privacyRaw === "unlisted" || privacyRaw === "private" ? privacyRaw : "";
+  const kidsRaw = obj.youtubeMadeForKids ?? obj.youTubeMadeForKids;
+  const youTubeMadeForKids = typeof kidsRaw === "boolean" ? kidsRaw : null;
+  const alteredRaw = obj.youtubeAlteredContent ?? obj.youTubeAlteredContent;
+  const youTubeAlteredContent = typeof alteredRaw === "boolean" ? alteredRaw : null;
+  return {
+    firstCommentText: firstCommentRaw.length > 0 ? firstCommentRaw : null,
+    youTubePrivacy,
+    youTubeMadeForKids,
+    youTubeAlteredContent,
+  };
+}
 
 type Answer = boolean | null;
 
@@ -133,7 +178,7 @@ export function PostLine({ post, scheduling, onPickTime }: { post: Post; schedul
   } else if (post.status === "publishing") {
     line = <p className="text-sm text-muted-foreground">Being sent through {through} now.</p>;
   } else if (post.status === "published") {
-    const address = publishedAddress(post.platform, post.platformPostId);
+    const address = publishedAddress(post.platform, post.platformPostId, post.postType);
     line = (
       <p className="text-sm text-green-800">
         Published <Time value={post.publishedAt} /> through {through}.{" "}
@@ -237,6 +282,7 @@ export function ScheduleDraft({
   open: openHere,
   onOpenChange,
   accountId,
+  onSchedulePost = schedulePost,
 }: {
   draft: AgentRunDraft;
   posts: Post[];
@@ -244,6 +290,7 @@ export function ScheduleDraft({
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   accountId?: string | null;
+  onSchedulePost?: SchedulePostFn;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openHere ?? ownOpen;
@@ -252,7 +299,18 @@ export function ScheduleDraft({
   if (notPosted) return <p className="text-sm text-soft">{notPosted}</p>;
   if (!isPublishable(draft.postType)) return null;
   if (!scheduling.ok) return <p className="text-xs text-muted-foreground">{scheduling.reason}</p>;
-  if (open) return <ScheduleForm draft={draft} posts={posts} accounts={scheduling.accounts} firstAccountId={accountId ?? null} onDone={() => setOpen(false)} />;
+  if (open) {
+    return (
+      <ScheduleForm
+        draft={draft}
+        posts={posts}
+        accounts={scheduling.accounts}
+        firstAccountId={accountId ?? null}
+        onDone={() => setOpen(false)}
+        onSchedulePost={onSchedulePost}
+      />
+    );
+  }
   return (
     <button type="button" className={buttonClass.primary} onClick={() => setOpen(true)}>
       {posts.length === 0 ? "Schedule" : "Schedule again"}
@@ -266,12 +324,14 @@ function ScheduleForm({
   accounts,
   firstAccountId,
   onDone,
+  onSchedulePost,
 }: {
   draft: AgentRunDraft;
   posts: Post[];
   accounts: SocialAccount[];
   firstAccountId: string | null;
   onDone: () => void;
+  onSchedulePost: SchedulePostFn;
 }) {
   const toast = useToast();
   const candidates = accounts.filter((a) => networkOf(a.platform) === draft.platform);
@@ -279,17 +339,25 @@ function ScheduleForm({
   // A draft has one post under way per account; GeekAPI refuses a second, so such an account is not offered.
   const taken = new Set(posts.filter(isUnderWay).map((post) => post.accountId));
   const usable = connected.filter((a) => !taken.has(a.id));
+  const youTube = isYouTubeVideo(draft.postType, draft.platform);
+  const allowFirstComment = supportsFirstComment(draft.platform);
+  const preflightMeta = readDraftPreflightMeta(draft.renderPreflightJson);
+  const prefilledFirstComment = allowFirstComment ? (preflightMeta.firstCommentText ?? "") : "";
+  const awaitingYouTubeUrl = draft.awaitingYouTubeUrl === true;
+
   const [accountId, setAccountId] = useState(usable.find((a) => a.id === firstAccountId)?.id ?? usable[0]?.id ?? "");
   const [local, setLocal] = useState("");
-  const [privacy, setPrivacy] = useState<YouTubeSettings["privacy"] | "">("");
-  const [madeForKids, setMadeForKids] = useState<Answer>(null);
-  const [alteredContent, setAlteredContent] = useState<Answer>(null);
-  const [firstComment, setFirstComment] = useState("");
+  const [privacy, setPrivacy] = useState<YouTubeSettings["privacy"] | "">(() => (youTube ? preflightMeta.youTubePrivacy : ""));
+  const [madeForKids, setMadeForKids] = useState<Answer>(() => (youTube ? preflightMeta.youTubeMadeForKids : null));
+  const [alteredContent, setAlteredContent] = useState<Answer>(() => (youTube ? preflightMeta.youTubeAlteredContent : null));
+  const [editedFirstComment, setEditedFirstComment] = useState<string | null>(null);
+  const [allowWithoutYouTubeUrl, setAllowWithoutYouTubeUrl] = useState(false);
   const [utmCampaign, setUtmCampaign] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
-  const youTube = isYouTubeShort(draft.postType, draft.platform);
-  const allowFirstComment = supportsFirstComment(draft.platform);
+
+  const firstComment = editedFirstComment ?? prefilledFirstComment;
+  const blockedByYouTubeUrl = awaitingYouTubeUrl && !allowWithoutYouTubeUrl;
   const igCarousel = isInstagramCarousel(draft.postType, draft.platform);
   const commentHints = allowFirstComment ? firstCommentHints(firstComment, draft.platform) : [];
   const utmPreview = buildUtmPreview(draft.linkUrl, draft.platform, draft.id, utmCampaign.trim() ? { campaign: utmCampaign.trim() } : null);
@@ -317,6 +385,11 @@ function ScheduleForm({
   const submit = () =>
     run(async () => {
       setProblem(null);
+      if (blockedByYouTubeUrl) {
+        return setProblem(
+          "This draft is waiting for the parent YouTube video URL. Publish the YouTube video first, or confirm scheduling without the YouTube link.",
+        );
+      }
       const chosen = usable.find((a) => a.id === accountId);
       if (!chosen) return setProblem("Choose the account to send it through.");
       const timeProblem = scheduleProblem(local, Date.now(), { reel: isReel(draft.postType, draft.platform), accessEndsAt: accessEndsAt(chosen) });
@@ -325,6 +398,9 @@ function ScheduleForm({
       if (!at) return setProblem("Choose a date and a time.");
 
       const request: ScheduleRequest = { draftId: draft.id, accountId, scheduledFor: at.toISOString() };
+      if (awaitingYouTubeUrl && allowWithoutYouTubeUrl) {
+        request.allowWithoutYouTubeUrl = true;
+      }
       if (youTube) {
         if (privacy === "") return setProblem("Say who can watch the video on YouTube.");
         if (madeForKids === null) return setProblem("Say whether the video is made for kids.");
@@ -345,7 +421,7 @@ function ScheduleForm({
         if (!removed.ok) return setProblem(formatPublishingRefusal(removed.error));
       }
 
-      const answer = await schedulePost(request);
+      const answer = await onSchedulePost(request);
       if (!answer.ok) return setProblem(formatPublishingRefusal(answer.error));
       toast.success("Scheduled. The post keeps the draft's words as they are now.");
       onDone();
@@ -353,6 +429,30 @@ function ScheduleForm({
 
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
+      {awaitingYouTubeUrl ? (
+        <div className="space-y-2 rounded-lg border border-status-wait/30 border-l-[3px] border-l-status-wait bg-status-wait-bg px-3.5 py-3 text-sm text-[#744200]">
+          <p className="m-0 leading-relaxed">
+            This draft is waiting for the parent YouTube video to publish so the YouTube URL can be injected automatically.{" "}
+            {draft.sourceVideoProjectId ? (
+              <Link
+                href={`/videos/${encodeURIComponent(draft.sourceVideoProjectId)}`}
+                className="font-semibold text-brand-ocean-blue underline"
+              >
+                Open source video
+              </Link>
+            ) : null}
+          </p>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-navy">
+            <input
+              type="checkbox"
+              checked={allowWithoutYouTubeUrl}
+              onChange={(event) => setAllowWithoutYouTubeUrl(event.target.checked)}
+              className="size-4 rounded border-slate-400"
+            />
+            <span>Schedule without YouTube link</span>
+          </label>
+        </div>
+      ) : null}
       <div className="space-y-1">
         <label htmlFor={`account-${draft.id}`} className={labelClass}>
           Account
@@ -389,7 +489,7 @@ function ScheduleForm({
             maxLength={3000}
             className={fieldClass}
             value={firstComment}
-            onChange={(event) => setFirstComment(event.target.value)}
+            onChange={(event) => setEditedFirstComment(event.target.value)}
             placeholder="Posted automatically right after the main post publishes"
           />
           <div className="grid gap-0.5 text-xs">
@@ -450,7 +550,7 @@ function ScheduleForm({
 
       {problem ? <ErrorNote message={problem} /> : null}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonClass.primary} disabled={busy} onClick={submit}>
+        <button type="button" className={buttonClass.primary} disabled={busy || blockedByYouTubeUrl} onClick={submit}>
           {busy ? "Scheduling…" : "Schedule"}
         </button>
         <button type="button" className={buttonClass.secondary} disabled={busy} onClick={onDone}>

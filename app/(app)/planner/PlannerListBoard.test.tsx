@@ -77,3 +77,44 @@ test("PlannerListBoard lets the user jump straight into Edit from a compact row"
   assert.equal((screen.getByLabelText("Title") as HTMLInputElement).value, "Spreadsheet chaos");
   screen.getByRole("button", { name: "Save changes" });
 });
+
+test("PlannerListBoard displays Awaiting YouTube URL badge on compact rows and filters by awaiting_youtube_url status", () => {
+  const awaitingShort = makeDraft(1, {
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Blocked Short draft",
+    mediaId: "short-mp4-1",
+    sourceVideoProjectId: "vid-proj-11",
+    awaitingYouTubeUrl: true,
+  });
+  const readyShort = makeDraft(2, {
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Ready Short draft",
+    mediaId: "short-mp4-2",
+    sourceVideoProjectId: "vid-proj-11",
+    awaitingYouTubeUrl: false,
+  });
+
+  render(
+    <ToastProvider>
+      <PlannerListBoard drafts={[awaitingShort, readyShort]} postsByDraft={{}} scheduling={SCHEDULING} empty="No drafts." />
+    </ToastProvider>,
+  );
+
+  // Both drafts appear initially, with exactly one Awaiting YouTube URL badge in the compact list.
+  screen.getByText("Blocked Short draft");
+  screen.getByText("Ready Short draft");
+  assert.equal(screen.getAllByText("Awaiting YouTube URL").length, 2); // 1 badge + 1 select option
+
+  // Selecting the awaiting_youtube_url filter narrows results to blocked Short drafts only.
+  fireEvent.change(screen.getByRole("combobox", { name: "Filter by status" }), {
+    target: { value: "awaiting_youtube_url" },
+  });
+  screen.getByText("Blocked Short draft");
+  assert.equal(screen.queryByText("Ready Short draft"), null);
+
+  // Expanding the blocked compact row reveals the full DraftCard with its Source video link.
+  fireEvent.click(screen.getByRole("button", { name: "Schedule / Details" }));
+  assert.equal(screen.getByRole("link", { name: "Source video" }).getAttribute("href"), "/videos/vid-proj-11");
+});

@@ -84,7 +84,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
     return (
       <>
         <h1 className="sr-only">Calendar</h1>
-        <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"]} />
+        <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved", "ProjectUpdated"]} />
         {!drafts.ok ? (
           <div className="px-4 pt-4 sm:px-6">
             <ReadFailed what="Your drafts, which name each post's run and hold the daily drafts to approve," error={drafts.error} />
@@ -194,7 +194,7 @@ function Board({
 
   return (
     <>
-      <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved"]} />
+      <LiveRefresh events={["DraftUpdated", "DraftRemoved", "PostUpdated", "PostRemoved", "ProjectUpdated"]} />
       {!accounts.ok && accounts.error.code !== "not_configured" ? <ReadFailed what="Your accounts" error={accounts.error} /> : null}
       {drafts.value.length > 0 ? (
         <p className="text-sm text-soft">

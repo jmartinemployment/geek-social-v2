@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { copyText, DraftCard } from "@/app/(app)/planner/DraftCard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ToastProvider } from "@/components/Toaster";
-import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
+import type { Post, ScheduleRequest, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
 
 afterEach(cleanup);
@@ -31,6 +31,22 @@ const account = (platform: string): SocialAccount => ({
 });
 
 const SCHEDULING: Scheduling = { ok: true, accounts: [account("facebook"), account("instagram"), account("linkedin_organization")] };
+const VIDEO_SCHEDULING: Scheduling = {
+  ok: true,
+  accounts: [
+    account("youtube"),
+    account("linkedin_organization"),
+    account("facebook"),
+    account("instagram"),
+    account("google_business"),
+  ],
+};
+
+function futureLocal(minutesAhead = 90): string {
+  const target = new Date(Date.now() + minutesAhead * 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}`;
+}
 
 const draft = (change: Partial<AgentRunDraft>): AgentRunDraft => ({
   id: "draft-1",
@@ -335,4 +351,401 @@ test("a daily or campaign draft can be edited inline from the list and saves via
       },
     },
   ]);
+});
+
+test("an awaiting_youtube_url Short draft shows its badge, Source video link, no broken graphic placeholder, and blocks scheduling until overridden", async () => {
+  const scheduled: ScheduleRequest[] = [];
+  const shortDraft = draft({
+    id: "draft-short-li",
+    runId: null,
+    method: "video_short",
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Stop chasing invoices",
+    bodyText: "Small businesses save hours every week with one checklist.",
+    mediaId: "media-short-mp4",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-42",
+    awaitingYouTubeUrl: true,
+    renderPreflightJson: { videoShortId: "short-1" },
+  });
+
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={shortDraft}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  screen.getByText("Awaiting YouTube URL");
+  assert.equal(screen.getByRole("link", { name: "Source video" }).getAttribute("href"), "/videos/vid-proj-42");
+  assert.equal(screen.queryByRole("img"), null);
+  assert.equal(screen.queryByText("Ad graphic not available on media server"), null);
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  screen.getByText(/waiting for the parent YouTube video to publish/i);
+  assert.equal(screen.getByRole("link", { name: "Open source video" }).getAttribute("href"), "/videos/vid-proj-42");
+
+  const overrideCheckbox = screen.getByRole("checkbox", { name: "Schedule without YouTube link" }) as HTMLInputElement;
+  assert.equal(overrideCheckbox.checked, false);
+
+  const submitButton = screen.getByRole("button", { name: "Schedule" }) as HTMLButtonElement;
+  assert.equal(submitButton.disabled, true);
+
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  fireEvent.click(overrideCheckbox);
+  assert.equal(overrideCheckbox.checked, true);
+  assert.equal(submitButton.disabled, false);
+
+  await act(async () => {
+    fireEvent.click(submitButton);
+  });
+
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].draftId, "draft-short-li");
+  assert.equal(scheduled[0].accountId, "acc-linkedin_organization");
+  assert.equal(scheduled[0].allowWithoutYouTubeUrl, true);
+});
+
+test("live refresh flipping awaitingYouTubeUrl to false automatically unlocks scheduling and populates unedited firstCommentText", async () => {
+  const scheduled: ScheduleRequest[] = [];
+  const waitingDraft = draft({
+    id: "draft-short-live",
+    runId: null,
+    method: "video_short",
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Close the books faster",
+    bodyText: "One habit keeps month-end clean for small businesses.",
+    mediaId: "media-short-live",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-77",
+    awaitingYouTubeUrl: true,
+    renderPreflightJson: { videoShortId: "short-live" },
+  });
+
+  const { rerender } = render(
+    <ToastProvider>
+      <DraftCard
+        draft={waitingDraft}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  assert.equal((screen.getByRole("button", { name: "Schedule" }) as HTMLButtonElement).disabled, true);
+  assert.equal((screen.getByLabelText("First comment (optional)") as HTMLTextAreaElement).value, "");
+
+  const unlockedDraft: AgentRunDraft = {
+    ...waitingDraft,
+    awaitingYouTubeUrl: false,
+    renderPreflightJson: {
+      videoShortId: "short-live",
+      firstCommentText: "Watch the full walkthrough: https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    },
+  };
+
+  rerender(
+    <ToastProvider>
+      <DraftCard
+        draft={unlockedDraft}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  assert.equal(screen.queryByText("Awaiting YouTube URL"), null);
+  assert.equal(screen.queryByRole("checkbox", { name: "Schedule without YouTube link" }), null);
+  assert.equal((screen.getByRole("button", { name: "Schedule" }) as HTMLButtonElement).disabled, false);
+  screen.getByText(/Planned first comment:/);
+  assert.equal(
+    (screen.getByLabelText("First comment (optional)") as HTMLTextAreaElement).value,
+    "Watch the full walkthrough: https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  );
+
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  });
+
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].allowWithoutYouTubeUrl, undefined);
+  assert.equal(scheduled[0].firstCommentText, "Watch the full walkthrough: https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+});
+
+test("live refresh preserves a manually edited firstComment when awaitingYouTubeUrl clears", () => {
+  const waitingDraft = draft({
+    id: "draft-short-manual",
+    runId: null,
+    method: "video_short",
+    platform: "facebook",
+    postType: "short_video",
+    title: "Manual comment edit",
+    bodyText: "Quick tip for small businesses.",
+    mediaId: "media-short-fb",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-88",
+    awaitingYouTubeUrl: true,
+    renderPreflightJson: { videoShortId: "short-fb" },
+  });
+
+  const { rerender } = render(
+    <ToastProvider>
+      <DraftCard draft={waitingDraft} posts={[]} scheduling={VIDEO_SCHEDULING} />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  const commentBox = screen.getByLabelText("First comment (optional)") as HTMLTextAreaElement;
+  fireEvent.change(commentBox, { target: { value: "My custom operator comment" } });
+
+  rerender(
+    <ToastProvider>
+      <DraftCard
+        draft={{
+          ...waitingDraft,
+          awaitingYouTubeUrl: false,
+          renderPreflightJson: {
+            videoShortId: "short-fb",
+            firstCommentText: "Auto-injected YouTube link: https://www.youtube.com/watch?v=xyz98765432",
+          },
+        }}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+      />
+    </ToastProvider>,
+  );
+
+  assert.equal((screen.getByLabelText("First comment (optional)") as HTMLTextAreaElement).value, "My custom operator comment");
+});
+
+test("YouTube video_long_form draft pre-populates explicit disclosures, submits them, and renders a /watch?v= published link", async () => {
+  const scheduled: ScheduleRequest[] = [];
+  const longFormDraft = draft({
+    id: "draft-yt-long",
+    runId: null,
+    method: "video_long_form",
+    platform: "youtube",
+    postType: "video_long_form",
+    title: "Complete Cash Flow Guide",
+    bodyText: "Step-by-step walkthrough for small businesses.",
+    mediaId: "media-long-mp4",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-99",
+    renderPreflightJson: {
+      youtubePrivacy: "unlisted",
+      youtubeMadeForKids: false,
+      youtubeAlteredContent: true,
+    },
+  });
+
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={longFormDraft}
+        posts={[
+          post({
+            id: "post-yt-published",
+            draftId: "draft-yt-long",
+            platform: "youtube",
+            postType: "video_long_form",
+            status: "published",
+            accountId: "acc-youtube",
+            platformPostId: "dQw4w9WgXcQ",
+            publishedAt: "2026-12-06T12:00:00Z",
+          }),
+        ]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  screen.getByText("Long-form video");
+  assert.equal(screen.getByRole("link", { name: "Source video" }).getAttribute("href"), "/videos/vid-proj-99");
+  assert.equal(screen.queryByRole("img"), null);
+  assert.equal(screen.queryByText("Ad graphic not available on media server"), null);
+  assert.equal(
+    screen.getByRole("link", { name: "See it on YouTube" }).getAttribute("href"),
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule again" }));
+  assert.equal((screen.getByRole("radio", { name: "Anyone with the link" }) as HTMLInputElement).checked, true);
+
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  });
+
+  assert.equal(scheduled.length, 1);
+  assert.deepEqual(scheduled[0].youTube, {
+    privacy: "unlisted",
+    madeForKids: false,
+    alteredContent: true,
+  });
+});
+
+test("YouTube video_long_form without prefilled disclosures requires explicit answers before scheduling", async () => {
+  const scheduled: ScheduleRequest[] = [];
+  const longFormDraft = draft({
+    id: "draft-yt-blank",
+    runId: null,
+    method: "video_long_form",
+    platform: "youtube",
+    postType: "video_long_form",
+    title: "Blank Disclosure Video",
+    bodyText: "Operator must confirm all three YouTube disclosures.",
+    mediaId: "media-long-2",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-100",
+    renderPreflightJson: null,
+  });
+
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={longFormDraft}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  assert.equal((screen.getByRole("radio", { name: "Everyone" }) as HTMLInputElement).checked, false);
+  assert.equal((screen.getByRole("radio", { name: "Anyone with the link" }) as HTMLInputElement).checked, false);
+  assert.equal((screen.getByRole("radio", { name: "Only you" }) as HTMLInputElement).checked, false);
+
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  });
+
+  assert.equal(scheduled.length, 0);
+  screen.getByText("Say who can watch the video on YouTube.");
+});
+
+test("LinkedIn short_video pre-populates firstCommentText and GBP graphic Short draft carries its YouTube linkUrl cleanly", async () => {
+  const scheduled: ScheduleRequest[] = [];
+  const linkedInShort = draft({
+    id: "draft-li-ready",
+    runId: null,
+    method: "video_short",
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Three checks before payroll",
+    bodyText: "Run these three checks before Friday.",
+    mediaId: "media-short-li",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-50",
+    awaitingYouTubeUrl: false,
+    renderPreflightJson: {
+      videoShortId: "short-50",
+      firstCommentText: "Full guide on YouTube: https://www.youtube.com/watch?v=abc123XYZ",
+    },
+  });
+
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={linkedInShort}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  screen.getByText(/Planned first comment:/);
+  screen.getByText("Full guide on YouTube: https://www.youtube.com/watch?v=abc123XYZ");
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  assert.equal(
+    (screen.getByLabelText("First comment (optional)") as HTMLTextAreaElement).value,
+    "Full guide on YouTube: https://www.youtube.com/watch?v=abc123XYZ",
+  );
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  });
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].firstCommentText, "Full guide on YouTube: https://www.youtube.com/watch?v=abc123XYZ");
+
+  cleanup();
+
+  const gbpShort = draft({
+    id: "draft-gbp-short",
+    runId: null,
+    method: "video_short",
+    platform: "google_business",
+    postType: "graphic",
+    title: "Watch the full guide",
+    bodyText: "See how small businesses avoid missed follow-ups.",
+    mediaId: "media-thumb-gbp",
+    linkUrl: "https://www.youtube.com/watch?v=abc123XYZ",
+    sourceVideoProjectId: "vid-proj-50",
+    awaitingYouTubeUrl: false,
+    renderPreflightJson: {
+      videoShortId: "short-50",
+      ctaActionType: "LEARN_MORE",
+    },
+  });
+
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={gbpShort}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  assert.equal(screen.getByRole("img").getAttribute("src"), "/api/drafts/draft-gbp-short/graphic.jpg?file=media-thumb-gbp");
+  assert.equal(
+    screen.getByRole("link", { name: "https://www.youtube.com/watch?v=abc123XYZ" }).getAttribute("href"),
+    "https://www.youtube.com/watch?v=abc123XYZ",
+  );
+  assert.equal(screen.getByRole("link", { name: "Source video" }).getAttribute("href"), "/videos/vid-proj-50");
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  });
+  assert.equal(scheduled.length, 2);
+  assert.equal(scheduled[1].draftId, "draft-gbp-short");
+  assert.equal(scheduled[1].accountId, "acc-google_business");
 });

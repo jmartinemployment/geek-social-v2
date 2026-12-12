@@ -23,7 +23,7 @@ const STATUS_TONE: Record<string, BadgeTone> = {
 };
 
 type ListViewMode = "compact" | "cards";
-type StatusFilter = "all" | "scheduled" | "unscheduled" | "copied_out";
+type StatusFilter = "all" | "scheduled" | "unscheduled" | "awaiting_youtube_url" | "copied_out";
 
 const isCopiedOutDraft = (draft: AgentRunDraft) =>
   draft.postType === "article" || draft.postType === "short_script" || copiedOut(draft.platform) !== null;
@@ -76,6 +76,7 @@ export function PlannerListBoard({
       const linked = postsByDraft[draft.id] ?? [];
       if (statusFilter === "scheduled" && linked.length === 0) return false;
       if (statusFilter === "unscheduled" && (linked.length > 0 || isCopiedOutDraft(draft))) return false;
+      if (statusFilter === "awaiting_youtube_url" && draft.awaitingYouTubeUrl !== true) return false;
       if (statusFilter === "copied_out" && !isCopiedOutDraft(draft)) return false;
       if (needle) {
         const hay = `${draft.title ?? ""} ${draft.bodyText} ${platformWords(draft.platform)} ${postTypeWords(draft.postType)}`.toLowerCase();
@@ -135,6 +136,7 @@ export function PlannerListBoard({
         >
           <option value="all">All drafts</option>
           <option value="unscheduled">Not scheduled</option>
+          <option value="awaiting_youtube_url">Awaiting YouTube URL</option>
           <option value="scheduled">Has scheduled or sent posts</option>
           <option value="copied_out">Copied out</option>
         </select>
@@ -311,6 +313,7 @@ function CompactDraftRow({
             <Badge tone="neutral">{platformWords(draft.platform)}</Badge>
             <span className="text-xs font-semibold text-soft">{postTypeWords(draft.postType)}</span>
             {draft.plannedFor ? <span className="text-xs text-soft">· {draft.plannedFor}</span> : null}
+            {draft.awaitingYouTubeUrl ? <Badge tone="warn">Awaiting YouTube URL</Badge> : null}
             {copied ? <Badge tone="neutral">Copied out</Badge> : null}
             {posts.map((post) => (
               <Badge key={post.id} tone={STATUS_TONE[post.status] ?? "neutral"}>

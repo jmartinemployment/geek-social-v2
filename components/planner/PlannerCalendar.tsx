@@ -1285,7 +1285,7 @@ function PickedPost({
   runId: string | null;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const address = publishedAddress(post.platform, post.platformPostId);
+  const address = publishedAddress(post.platform, post.platformPostId, post.postType);
   const isGraphicWithDraft = post.postType === "graphic" && Boolean(post.draftId);
   const mediaId = matchedDraft?.mediaId ?? post.mediaId ?? null;
   const graphicAddress = isGraphicWithDraft && post.draftId && mediaId ? graphicOf({ id: post.draftId, mediaId }) : null;

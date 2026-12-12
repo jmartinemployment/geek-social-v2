@@ -5,11 +5,17 @@ import Image from "next/image";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { deleteDraft, editDraftWords, updateDraft, type EditWordsResult } from "@/app/(app)/planner/actions";
-import { PostLine, ScheduleDraft, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
+import {
+  PostLine,
+  ScheduleDraft,
+  readDraftPreflightMeta,
+  type SchedulePostFn,
+  type Scheduling,
+} from "@/app/(app)/planner/ScheduleControls";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, buttonClass, counted, fieldClass, labelClass } from "@/components/ui";
-import { copiedOut } from "@/lib/accounts";
+import { copiedOut, supportsFirstComment } from "@/lib/accounts";
 import { copyHints, countWords, editRefusal, editsPicture, headlineOf } from "@/lib/draft-edit";
 import { errorText } from "@/lib/errors";
 import { hashtagsSchema, readStored, slidesSchema } from "@/lib/geekapi/runs/outputs";
@@ -74,6 +80,7 @@ export function DraftCard({
   initialEditing = false,
   onEditWords = editDraftWords,
   onUpdateDraft = updateDraft,
+  onSchedulePost,
 }: {
   draft: AgentRunDraft;
   posts: Post[];
@@ -81,6 +88,7 @@ export function DraftCard({
   initialEditing?: boolean;
   onEditWords?: (draftId: string, words: DraftWords) => Promise<EditWordsResult>;
   onUpdateDraft?: (draftId: string, edit: DraftEdit) => Promise<EditWordsResult>;
+  onSchedulePost?: SchedulePostFn;
 }) {
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
@@ -100,6 +108,9 @@ export function DraftCard({
   const isPlanned = (PLANNED_METHODS as readonly string[]).includes(draft.method);
   const isGraphic = draft.postType === "graphic";
   const graphicAddress = isGraphic && draft.mediaId ? graphicOf(draft) : null;
+  const preflightMeta = readDraftPreflightMeta(draft.renderPreflightJson);
+  const plannedFirstComment = supportsFirstComment(draft.platform) ? preflightMeta.firstCommentText : null;
+  const awaitingYouTubeUrl = draft.awaitingYouTubeUrl === true;
 
   const [draftTitle, setDraftTitle] = useState(() => (isPlanned ? headlineOf(draft) : (draft.title ?? "")));
   const [draftCallout, setDraftCallout] = useState(() => draft.callout ?? "");
@@ -193,7 +204,14 @@ export function DraftCard({
 
   return (
     <article id={`draft-${draft.id}`} className="scroll-mt-20 space-y-3 border border-line bg-white p-4 target:border-2 target:border-orange">
-      <WordsShown key={graphicAddress ?? draft.id} words={draft} graphicAddress={graphicAddress} missingGraphic={isGraphic && !draft.mediaId} />
+      <WordsShown
+        key={graphicAddress ?? draft.id}
+        words={draft}
+        graphicAddress={graphicAddress}
+        missingGraphic={isGraphic && !draft.mediaId}
+        awaitingYouTubeUrl={awaitingYouTubeUrl}
+        plannedFirstComment={plannedFirstComment}
+      />
 
       {editing ? (
         <section aria-label="Edit draft" className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
@@ -334,6 +352,7 @@ export function DraftCard({
           if (!open) setScheduleAccount(null);
         }}
         accountId={scheduleAccount}
+        onSchedulePost={onSchedulePost}
       />
       {problem ? <ErrorNote message={problem} /> : null}
 
@@ -344,6 +363,14 @@ export function DraftCard({
         {draft.runId ? (
           <Link href={`/post/${draft.runId}`} className="font-semibold text-brand-ocean-blue hover:underline">
             Its run
+          </Link>
+        ) : null}
+        {draft.sourceVideoProjectId ? (
+          <Link
+            href={`/videos/${encodeURIComponent(draft.sourceVideoProjectId)}`}
+            className="font-semibold text-brand-ocean-blue hover:underline"
+          >
+            Source video
           </Link>
         ) : null}
         <span className="ml-auto flex flex-wrap gap-2">
@@ -401,10 +428,15 @@ export function OrphanPost({ post, scheduling }: { post: Post; scheduling: Sched
 }
 
 /** Where a text post's or a graphic's link stands: the address, or why there is none on its place. */
-function LinkShown({ words }: { words: Words }) {
+function LinkShown({ words, awaitingYouTubeUrl = false }: { words: Words; awaitingYouTubeUrl?: boolean }) {
   if (!carriesLink(words.postType)) return null;
   if (words.platform === "instagram") return <p className="text-xs text-soft">Instagram links no caption: its link is the one in your bio.</p>;
-  if (!words.linkUrl) return <p className="text-xs text-soft">No link: its run set none on it.</p>;
+  if (!words.linkUrl) {
+    if (awaitingYouTubeUrl) {
+      return <p className="text-xs text-soft">Link will be added automatically once the parent YouTube video publishes.</p>;
+    }
+    return <p className="text-xs text-soft">No link: its run set none on it.</p>;
+  }
   return (
     <p className="text-sm">
       <span className="text-soft">{copiedOut(words.platform) ? "Points to: " : "Link: "}</span>
@@ -424,10 +456,14 @@ function WordsShown({
   words,
   graphicAddress,
   missingGraphic = false,
+  awaitingYouTubeUrl = false,
+  plannedFirstComment = null,
 }: {
   words: Words;
   graphicAddress: string | null;
   missingGraphic?: boolean;
+  awaitingYouTubeUrl?: boolean;
+  plannedFirstComment?: string | null;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
   const hashtags = words.postType === "authority_post" ? readStored(hashtagsSchema, words.hashtags, "Its hashtags") : null;
@@ -442,6 +478,7 @@ function WordsShown({
       <header className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-brand-maastricht-blue">{postTypeWords(words.postType)}</h3>
         <Badge tone="neutral">{platformWords(words.platform)}</Badge>
+        {awaitingYouTubeUrl ? <Badge tone="warn">Awaiting YouTube URL</Badge> : null}
         {ad ? <span className="text-xs font-semibold text-soft">{paidAd ? "The ad, copied out" : "Copied out, not posted from here"}</span> : null}
       </header>
       {words.title ? <p className="text-sm font-semibold">{words.title}</p> : null}
@@ -493,7 +530,13 @@ function WordsShown({
           <p className="text-sm text-red-700">{hashtags.error}</p>
         )
       ) : null}
-      <LinkShown words={words} />
+      <LinkShown words={words} awaitingYouTubeUrl={awaitingYouTubeUrl} />
+      {plannedFirstComment ? (
+        <p className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-soft">
+          <span className="font-semibold text-navy">Planned first comment:</span>{" "}
+          <span className="break-words">{plannedFirstComment}</span>
+        </p>
+      ) : null}
     </>
   );
 }
