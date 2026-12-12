@@ -21,7 +21,21 @@ export const LIVE_STREAM_MIN_VALIDITY_SECONDS = 330;
 export const HUBS = {
   agentRuns: ["AgentRunUpdated", "MediaStored", "MediaMade", "DraftUpdated", "DraftRemoved"],
   publishing: ["PostUpdated", "PostRemoved", "MetricsUpdated", "AccountUpdated", "InboxThreadUpdated", "InboxLockChanged", "InboxSlaBreached", "InboxTriageUpdated", "IdeasUpdated", "StrategyReportUpdated", "SmartQueueUpdated"],
-  video: ["ProjectUpdated", "StoryboardUpdated", "JobQueued", "JobClaimed", "JobProgress", "JobCompleted", "JobFailed", "JobCancelled", "ShortsPlanned", "Resync"],
+  video: [
+    "ProjectUpdated",
+    "ProjectRemoved",
+    "StoryboardUpdated",
+    "JobQueued",
+    "JobClaimed",
+    "JobProgress",
+    "JobCompleted",
+    "JobFailed",
+    "JobCancelled",
+    "ShortsPlanned",
+    "ShortUpdated",
+    "ShortRemoved",
+    "Resync",
+  ],
 } as const;
 export type HubName = keyof typeof HUBS;
 export const HUB_NAMES = Object.keys(HUBS) as HubName[];

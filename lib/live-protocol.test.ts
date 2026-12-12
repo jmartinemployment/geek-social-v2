@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { HUB_JOINS, HUB_MESSAGES, HUB_NAMES, formatEvent, readReason } from "@/lib/live-protocol";
+import { HUBS, HUB_JOINS, HUB_MESSAGES, HUB_NAMES, formatEvent, readReason } from "@/lib/live-protocol";
 
 test("the hubs' messages are the ones GeekAPI's AgentRunNotifier, PublishingNotifier and VideoLiveEvents send", () => {
   assert.deepEqual(
@@ -23,6 +23,7 @@ test("the hubs' messages are the ones GeekAPI's AgentRunNotifier, PublishingNoti
       "StrategyReportUpdated",
       "SmartQueueUpdated",
       "ProjectUpdated",
+      "ProjectRemoved",
       "StoryboardUpdated",
       "JobQueued",
       "JobClaimed",
@@ -31,9 +32,14 @@ test("the hubs' messages are the ones GeekAPI's AgentRunNotifier, PublishingNoti
       "JobFailed",
       "JobCancelled",
       "ShortsPlanned",
+      "ShortUpdated",
+      "ShortRemoved",
       "Resync",
     ],
   );
+  assert.ok((HUBS.video as readonly string[]).includes("ProjectRemoved"));
+  assert.ok((HUBS.video as readonly string[]).includes("ShortUpdated"));
+  assert.ok((HUBS.video as readonly string[]).includes("ShortRemoved"));
 });
 
 test("the runs' hub is joined by asking for the caller's own workspace, while Publishing and Video join by themselves", () => {
