@@ -138,6 +138,18 @@ test("unconfigured brand renders neutral empty defaults without hardcoded platfo
 
   assert.equal(document.body.textContent?.includes("Geek @ Your Spot"), false);
   assert.equal(document.body.textContent?.includes("Geek-Video"), false);
+
+  const inputs = [...document.querySelectorAll("input")];
+  for (const input of inputs) {
+    const combined = `${input.value} ${input.getAttribute("placeholder") ?? ""}`.toLowerCase();
+    for (const hex of ["#0b162a", "#c83803", "#a92f02"]) {
+      assert.equal(combined.includes(hex), false, `expected no hardcoded tenant color ${hex} in input`);
+    }
+  }
+  for (const label of ["Canvas color", "Accent color", "Accent hover color"]) {
+    assert.equal((screen.getByLabelText(label) as HTMLInputElement).getAttribute("placeholder"), "#RRGGBB");
+    assert.equal((screen.getByLabelText(`${label} swatch`) as HTMLInputElement).value, "#000000");
+  }
 });
 
 test("non-admin roles see read-only controls and no save button", () => {

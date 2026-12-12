@@ -18,7 +18,7 @@ import {
   type BadgeTone,
 } from "@/components/ui";
 import type { LiveEventName } from "@/components/LiveProvider";
-import { roleLabel } from "@/lib/geekapi/team-types";
+import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
 import {
   VIDEO_CONTENT_ANGLES,
   type ToolsPagesResponse,
@@ -95,11 +95,6 @@ function displayUrlPath(url: string): string {
   } catch {
     return url;
   }
-}
-
-function isReadOnlyRole(role: string): boolean {
-  const normalized = role.trim().toLowerCase();
-  return normalized === "client_guest" || normalized === "clientguest";
 }
 
 function ProjectCard({
@@ -241,7 +236,7 @@ export function VideosIndexClient({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const editable = !isReadOnlyRole(role);
+  const editable = canEditDrafts(role);
 
   const [pathPrefix, setPathPrefix] = useState(initialToolsPages.pathPrefix || "/tools/");
   const [searchQuery, setSearchQuery] = useState("");
@@ -275,8 +270,8 @@ export function VideosIndexClient({
   }, [loadedPages, searchQuery]);
 
   const selectedPage = useMemo(
-    () => loadedPages.find((page) => page.sitePageId === selectedPageId) ?? null,
-    [loadedPages, selectedPageId],
+    () => filteredPages.find((page) => page.sitePageId === selectedPageId) ?? null,
+    [filteredPages, selectedPageId],
   );
 
   const handleSelectPage = (page: VideoToolsPage) => {
@@ -309,6 +304,7 @@ export function VideosIndexClient({
         }
       } else {
         setSelectedPageId("");
+        setTitleOverride("");
       }
     });
   };
@@ -452,7 +448,7 @@ export function VideosIndexClient({
                 </Notice>
               ) : (
                 <div
-                  role="listbox"
+                  role="group"
                   aria-label="Crawled tool pages"
                   className="max-h-72 space-y-2 overflow-y-auto rounded-lg border border-line bg-ground p-2"
                 >

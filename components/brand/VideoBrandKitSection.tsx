@@ -26,6 +26,7 @@ export const VIDEO_BRAND_ASSET_SLOTS = [
 const KNOWN_ASSET_KEYS = new Set<string>(VIDEO_BRAND_ASSET_SLOTS.map((slot) => slot.key));
 const STANDARD_FPS_OPTIONS = [24, 30, 60] as const;
 const STANDARD_RESOLUTIONS = ["1920x1080", "2560x1440", "3840x2160", "1280x720"] as const;
+const NEUTRAL_COLOR_SWATCH = "#000000";
 
 export function VideoBrandKitSection({
   brand,
@@ -145,21 +146,18 @@ export function VideoBrandKitSection({
       label: "Canvas color",
       value: canvasColor,
       setValue: setCanvasColor,
-      fallbackSwatch: "#0B162A",
     },
     {
       id: "video-brand-accent-color",
       label: "Accent color",
       value: accentColor,
       setValue: setAccentColor,
-      fallbackSwatch: "#C83803",
     },
     {
       id: "video-brand-accent-hover-color",
       label: "Accent hover color",
       value: accentHoverColor,
       setValue: setAccentHoverColor,
-      fallbackSwatch: "#A92F02",
     },
   ];
 
@@ -286,8 +284,8 @@ export function VideoBrandKitSection({
             <div className="space-y-3 border-t border-line pt-5">
               <h3 className="font-heading text-sm font-bold text-navy">Theme tokens</h3>
               <div className="grid gap-4 md:grid-cols-3">
-                {colorFields.map(({ id, label, value, setValue, fallbackSwatch }) => {
-                  const swatchValue = isValidHexColor(value) ? value : fallbackSwatch;
+                {colorFields.map(({ id, label, value, setValue }) => {
+                  const swatchValue = isValidHexColor(value) ? value : NEUTRAL_COLOR_SWATCH;
                   return (
                     <div key={id} className="space-y-1">
                       <label htmlFor={id} className={labelClass}>
@@ -307,7 +305,7 @@ export function VideoBrandKitSection({
                           maxLength={7}
                           value={value}
                           onChange={(event) => setValue(event.currentTarget.value.toUpperCase())}
-                          placeholder={fallbackSwatch}
+                          placeholder="#RRGGBB"
                           className={`${fieldClass} font-mono`}
                         />
                       </div>

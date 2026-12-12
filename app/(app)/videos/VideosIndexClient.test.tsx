@@ -362,3 +362,57 @@ test("client guest sees read-only notice with create and delete controls hidden,
   const launcherAlert = screen.getByRole("alert");
   within(launcherAlert).getByText("No crawled tool pages are available yet.");
 });
+
+test("reviewer and unknown roles are read-only and cannot create or delete video projects", () => {
+  for (const role of ["reviewer", "observer"] as const) {
+    renderVideos({
+      role,
+      projects: [makeProject({ id: "proj-ro", sourceTitle: "Read Only Project" })],
+    });
+
+    screen.getByText(/read-only access/i);
+    assert.equal(screen.queryByRole("button", { name: "Create video project" }), null);
+    assert.equal(screen.queryByRole("button", { name: "Delete" }), null);
+    cleanup();
+  }
+});
+
+test("filtering out the selected page disables submission, empty server search clears stale title, and picker uses role group", async () => {
+  const created: CreateLongFormVideoInput[] = [];
+  renderVideos({
+    onCreateProject: async (input) => {
+      created.push(input);
+      return { ok: true, projectId: "proj-should-not-create" };
+    },
+    onSearchToolsPages: async (input) => ({
+      ok: true,
+      response: {
+        pathPrefix: input.pathPrefix ?? "/tools/",
+        totalCount: 0,
+        pages: [],
+      },
+    }),
+  });
+
+  // Picker container uses valid WAI-ARIA role="group" rather than role="listbox".
+  screen.getByRole("group", { name: "Crawled tool pages" });
+  assert.equal(screen.queryByRole("listbox", { name: "Crawled tool pages" }), null);
+
+  // Page one is initially selected; filtering to "headline" hides page one.
+  fireEvent.change(screen.getByLabelText("Filter crawled pages"), { target: { value: "headline" } });
+  const createButton = screen.getByRole("button", { name: "Create video project" }) as HTMLButtonElement;
+  assert.equal(createButton.disabled, true);
+  assert.equal(created.length, 0);
+
+  // Selecting the visible second page re-enables creation and updates the title.
+  fireEvent.click(screen.getByRole("button", { name: /Headline Scorer/ }));
+  assert.equal((screen.getByLabelText("Video title") as HTMLInputElement).value, "Headline Scorer");
+  assert.equal(createButton.disabled, false);
+
+  // An empty server search clears both selection and stale title override.
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Search pages" }));
+  });
+  assert.equal((screen.getByLabelText("Video title") as HTMLInputElement).value, "");
+  assert.equal(createButton.disabled, true);
+});
