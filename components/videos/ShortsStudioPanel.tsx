@@ -58,6 +58,7 @@ export interface ShortsStudioPanelProps {
   storyboard: VideoStoryboard | null;
   initialShorts: VideoShort[];
   initialJobs: RenderJob[];
+  jobsLoadError?: string | null;
   shortsLoadError?: string | null;
   role: string;
   demo?: boolean;
@@ -335,6 +336,7 @@ export function ShortsStudioPanel({
   storyboard,
   initialShorts,
   initialJobs,
+  jobsLoadError = null,
   shortsLoadError = null,
   role,
   demo = false,
@@ -365,6 +367,7 @@ export function ShortsStudioPanel({
   );
   const [prevPropShorts, setPrevPropShorts] = useState<VideoShort[]>(initialShorts);
   const [prevPropJobs, setPrevPropJobs] = useState<RenderJob[]>(initialJobs);
+  const [prevSyncedShorts, setPrevSyncedShorts] = useState<VideoShort[]>(initialShorts);
 
   const [planCaptionStyle, setPlanCaptionStyle] = useState<string>("word_highlight");
   const [replaceExistingPlanned, setReplaceExistingPlanned] = useState(false);
@@ -399,18 +402,27 @@ export function ShortsStudioPanel({
 
   if (initialJobs !== prevPropJobs) {
     setPrevPropJobs(initialJobs);
-    setJobs(
-      sortJobsNewestFirst(
-        initialJobs
-          .map(toShortJobDisplay)
-          .filter((item): item is ShortJobDisplay => item !== null),
-      ),
-    );
+    const transientEmptyJobsFailure =
+      initialJobs.length === 0 && jobs.length > 0 && Boolean(jobsLoadError);
+    if (!transientEmptyJobsFailure) {
+      setJobs(
+        sortJobsNewestFirst(
+          initialJobs
+            .map(toShortJobDisplay)
+            .filter((item): item is ShortJobDisplay => item !== null),
+        ),
+      );
+    }
+  }
+
+  if (shorts !== prevSyncedShorts) {
+    setPrevSyncedShorts(shorts);
+    setDraftsById((prev) => buildDraftMap(shorts, prev));
   }
 
   const hasDirtyShorts = useMemo(
-    () => Object.values(draftsById).some((draft) => draft.dirty),
-    [draftsById],
+    () => shorts.some((short) => Boolean(draftsById[short.id]?.dirty)),
+    [shorts, draftsById],
   );
 
   useEffect(() => {
@@ -664,25 +676,22 @@ export function ShortsStudioPanel({
 
   const handlePlanShorts = () => {
     if (!editable || planDisabledReason || planning) return;
+    const captionStyle = planCaptionStyle;
+    const shouldReplace = replaceExistingPlanned;
     startPlan(async () => {
       setPlanError(null);
       const result = await onPlanShorts(project.id, {
-        captionStyle: planCaptionStyle,
-        replaceExistingPlanned,
+        captionStyle,
+        replaceExistingPlanned: shouldReplace,
       });
       if (!result.ok) {
         setPlanError(result.error);
         return;
       }
-      const nextShorts = mergePlannedShorts(
-        shorts,
-        result.result.shorts,
-        replaceExistingPlanned,
-      );
-      setShorts(nextShorts);
-      setDraftsById((prev) => buildDraftMap(nextShorts, prev));
+      const incomingShorts = result.result.shorts;
+      setShorts((prev) => mergePlannedShorts(prev, incomingShorts, shouldReplace));
       toast.success(
-        `Planned ${counted(result.result.shorts.length, "native 9:16 Short")}.`,
+        `Planned ${counted(incomingShorts.length, "native 9:16 Short")}.`,
       );
     });
   };
@@ -712,7 +721,7 @@ export function ShortsStudioPanel({
       sceneIds: draft.sceneIds,
       cropMode: draft.cropMode,
       captionStyle: draft.captionStyle,
-      ctaText: draft.ctaText.trim() || null,
+      ctaText: draft.ctaText.trim(),
       expectedUpdatedAt: draft.baseUpdatedAt,
     };
 
@@ -1052,6 +1061,13 @@ export function ShortsStudioPanel({
                   ...cropOptions,
                   { value: draft.cropMode, label: draft.cropMode.replace(/_/g, " ") },
                 ];
+            const captionOptionsWithCurrent: ReadonlyArray<{ value: string; label: string }> =
+              CAPTION_STYLE_OPTIONS.some((option) => option.value === draft.captionStyle)
+                ? CAPTION_STYLE_OPTIONS
+                : [
+                    ...CAPTION_STYLE_OPTIONS,
+                    { value: draft.captionStyle, label: draft.captionStyle.replace(/_/g, " ") },
+                  ];
 
             const noScenesSelected =
               short.sourceMode === "native_scenes" && draft.sceneIds.length === 0;
@@ -1248,7 +1264,7 @@ export function ShortsStudioPanel({
                               disabled={!editable || isSavingThis}
                               className={fieldClass}
                             >
-                              {CAPTION_STYLE_OPTIONS.map((option) => (
+                              {captionOptionsWithCurrent.map((option) => (
                                 <option key={option.value} value={option.value}>
                                   {option.label}
                                 </option>

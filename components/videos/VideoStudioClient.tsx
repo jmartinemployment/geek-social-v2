@@ -337,6 +337,7 @@ export function VideoStudioClient({
           storyboard={storyboard}
           initialShorts={initialShorts}
           initialJobs={initialJobs}
+          jobsLoadError={jobsLoadError}
           shortsLoadError={shortsLoadError}
           role={role}
           demo={demo}

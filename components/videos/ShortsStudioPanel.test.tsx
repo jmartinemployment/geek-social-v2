@@ -200,6 +200,7 @@ function renderPanel(options: {
   storyboard?: VideoStoryboard | null;
   initialShorts?: VideoShort[];
   initialJobs?: RenderJob[];
+  jobsLoadError?: string | null;
   shortsLoadError?: string | null;
   role?: string;
   demo?: boolean;
@@ -266,6 +267,7 @@ function renderPanel(options: {
             }
             initialShorts={currentOptions.initialShorts ?? []}
             initialJobs={currentOptions.initialJobs ?? []}
+            jobsLoadError={currentOptions.jobsLoadError ?? null}
             shortsLoadError={currentOptions.shortsLoadError ?? null}
             role={currentOptions.role ?? "owner"}
             demo={currentOptions.demo ?? false}
@@ -949,4 +951,120 @@ test("wires ShortDraftsModal into each Short card when onCreateShortDrafts is pr
 
   const plannerLink = within(dialog).getByRole("link", { name: "Open Planner" });
   assert.equal(plannerLink.getAttribute("href"), "/planner?view=list");
+});
+
+test("clearing an existing Short CTA sends an empty string so the backend clears ctaText", async () => {
+  const savedCalls: UpdateVideoShortInput[] = [];
+
+  renderPanel({
+    initialShorts: [makeShort({ ctaText: "Try the free estimator" })],
+    onUpdateShort: async (_projectId, _shortId, input) => {
+      savedCalls.push(input);
+      return {
+        ok: true,
+        short: makeShort({
+          ctaText: input.ctaText?.trim() ? input.ctaText.trim() : null,
+          updatedAt: "2026-12-10T12:40:00Z",
+        }),
+      };
+    },
+  });
+
+  const card = screen.getByTestId(`short-card-${SHORT_A_ID}`);
+  const ctaInput = within(card).getByLabelText("Call to action (optional)") as HTMLInputElement;
+  assert.equal(ctaInput.value, "Try the free estimator");
+
+  fireEvent.change(ctaInput, { target: { value: "   " } });
+  await act(async () => {
+    fireEvent.click(within(card).getByRole("button", { name: "Save Short" }));
+  });
+
+  assert.equal(savedCalls.length, 1);
+  assert.equal(savedCalls[0].ctaText, "");
+  assert.equal((within(card).getByLabelText("Call to action (optional)") as HTMLInputElement).value, "");
+});
+
+test("preserves unknown custom captionStyle values in the Short caption style select", () => {
+  renderPanel({
+    initialShorts: [makeShort({ captionStyle: "bold_brand" })],
+  });
+
+  const card = screen.getByTestId(`short-card-${SHORT_A_ID}`);
+  const captionSelect = within(card).getByLabelText("Caption style") as HTMLSelectElement;
+  assert.equal(captionSelect.value, "bold_brand");
+  const optionValues = Array.from(captionSelect.options).map((opt) => opt.value);
+  assert.equal(optionValues.includes("bold_brand"), true);
+});
+
+test("handlePlanShorts uses functional state update so concurrent live JobCompleted events are not overwritten", async () => {
+  let resolvePlan!: (value: PlanShortsActionResult) => void;
+  const planPromise = new Promise<PlanShortsActionResult>((resolve) => {
+    resolvePlan = resolve;
+  });
+
+  const { emit } = renderPanel({
+    initialShorts: [makeShort({ id: SHORT_A_ID, title: "Rendering Short", status: "rendering" })],
+    onPlanShorts: () => planPromise,
+  });
+
+  // Kick off planning while Short A is still rendering.
+  fireEvent.click(screen.getByRole("button", { name: "Plan native 9:16 Shorts" }));
+
+  // Live JobCompleted arrives for Short A while onPlanShorts is in-flight.
+  act(() => {
+    emit("JobCompleted", {
+      projectId: PROJECT_ID,
+      shortId: SHORT_A_ID,
+      jobId: JOB_SHORT_A_ID,
+      jobType: "short_repurpose",
+      status: "ready",
+      progressPct: 100,
+      outputMediaId: SHORT_MEDIA_ID,
+    });
+  });
+
+  // Now resolve onPlanShorts returning a new planned Short B.
+  await act(async () => {
+    resolvePlan({
+      ok: true,
+      result: {
+        projectId: PROJECT_ID,
+        aspectRatio: "9:16",
+        scenePadMs: 300,
+        shorts: [makeShort({ id: SHORT_B_ID, title: "Newly Planned Short" })],
+      },
+    });
+    await planPromise;
+  });
+
+  // Short A must retain its live JobCompleted state (rendered + MP4 player) alongside Short B.
+  const cardA = screen.getByTestId(`short-card-${SHORT_A_ID}`);
+  within(cardA).getByText("Rendered");
+  assert.ok(cardA.querySelector("video"), "expected Short A to keep its live rendered video");
+
+  const cardB = screen.getByTestId(`short-card-${SHORT_B_ID}`);
+  assert.equal(
+    (within(cardB).getByLabelText("Short title") as HTMLInputElement).value,
+    "Newly Planned Short",
+  );
+});
+
+test("guards transient jobsLoadError during RSC refresh so active Short jobs are not wiped", () => {
+  const { rerenderWith } = renderPanel({
+    initialShorts: [makeShort({ id: SHORT_A_ID, status: "rendering" })],
+    initialJobs: [makeShortJob({ status: "exporting", progressPct: 55 })],
+  });
+
+  const card = screen.getByTestId(`short-card-${SHORT_A_ID}`);
+  assert.equal(within(card).getByRole("progressbar").getAttribute("aria-valuenow"), "55");
+
+  // Transient /jobs failure returns initialJobs: [] with jobsLoadError -> must keep active job visible.
+  rerenderWith({
+    initialShorts: [makeShort({ id: SHORT_A_ID, status: "rendering" })],
+    initialJobs: [],
+    jobsLoadError: "Transient 503 reading render jobs",
+  });
+
+  assert.equal(within(card).getByRole("progressbar").getAttribute("aria-valuenow"), "55");
+  within(card).getByText("Exporting");
 });

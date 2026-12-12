@@ -749,3 +749,52 @@ test("LinkedIn short_video pre-populates firstCommentText and GBP graphic Short 
   assert.equal(scheduled[1].draftId, "draft-gbp-short");
   assert.equal(scheduled[1].accountId, "acc-google_business");
 });
+
+test("clearing a pre-populated firstCommentText sends an explicit empty string in ScheduleRequest", async () => {
+  const scheduled: ScheduleRequest[] = [];
+  const linkedInShort = draft({
+    id: "draft-li-clear-comment",
+    runId: null,
+    method: "video_short",
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Clear prefilled first comment",
+    bodyText: "Small businesses can ship faster with one clean checklist.",
+    mediaId: "media-short-li-clear",
+    linkUrl: null,
+    sourceVideoProjectId: "vid-proj-51",
+    awaitingYouTubeUrl: false,
+    renderPreflightJson: {
+      videoShortId: "short-51",
+      firstCommentText: "Full guide on YouTube: https://www.youtube.com/watch?v=clear123456",
+    },
+  });
+
+  render(
+    <ToastProvider>
+      <DraftCard
+        draft={linkedInShort}
+        posts={[]}
+        scheduling={VIDEO_SCHEDULING}
+        onSchedulePost={async (request) => {
+          scheduled.push(request);
+          return { ok: true };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  const commentBox = screen.getByLabelText("First comment (optional)") as HTMLTextAreaElement;
+  assert.equal(commentBox.value, "Full guide on YouTube: https://www.youtube.com/watch?v=clear123456");
+
+  fireEvent.change(commentBox, { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("When, in your time zone"), { target: { value: futureLocal(90) } });
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Schedule" }));
+  });
+
+  assert.equal(scheduled.length, 1);
+  assert.equal(scheduled[0].draftId, "draft-li-clear-comment");
+  assert.equal(scheduled[0].firstCommentText, "");
+});

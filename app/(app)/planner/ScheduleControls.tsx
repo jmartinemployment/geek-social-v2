@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { deletePost, releasePost, schedulePost } from "@/app/(app)/planner/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
-import { Badge, ErrorNote, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
+import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
 import {
   accessEndsAt,
   copiedOut,
@@ -407,9 +407,13 @@ function ScheduleForm({
         if (alteredContent === null) return setProblem("Say whether the video has altered or synthetic content that looks real.");
         request.youTube = { privacy, madeForKids, alteredContent };
       }
-      if (allowFirstComment && firstComment.trim()) {
-        if (commentHints.length > 0) return setProblem(commentHints[0]);
-        request.firstCommentText = firstComment.trim();
+      if (allowFirstComment) {
+        if (firstComment.trim()) {
+          if (commentHints.length > 0) return setProblem(commentHints[0]);
+          request.firstCommentText = firstComment.trim();
+        } else if (editedFirstComment !== null && prefilledFirstComment) {
+          request.firstCommentText = "";
+        }
       }
       if (utmPreview && utmCampaign.trim()) {
         request.utmParams = { campaign: utmCampaign.trim() };
@@ -430,28 +434,30 @@ function ScheduleForm({
   return (
     <div className="space-y-3 rounded-md border border-border p-3">
       {awaitingYouTubeUrl ? (
-        <div className="space-y-2 rounded-lg border border-status-wait/30 border-l-[3px] border-l-status-wait bg-status-wait-bg px-3.5 py-3 text-sm text-[#744200]">
-          <p className="m-0 leading-relaxed">
-            This draft is waiting for the parent YouTube video to publish so the YouTube URL can be injected automatically.{" "}
-            {draft.sourceVideoProjectId ? (
-              <Link
-                href={`/videos/${encodeURIComponent(draft.sourceVideoProjectId)}`}
-                className="font-semibold text-brand-ocean-blue underline"
-              >
-                Open source video
-              </Link>
-            ) : null}
-          </p>
-          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-navy">
-            <input
-              type="checkbox"
-              checked={allowWithoutYouTubeUrl}
-              onChange={(event) => setAllowWithoutYouTubeUrl(event.target.checked)}
-              className="size-4 rounded border-slate-400"
-            />
-            <span>Schedule without YouTube link</span>
-          </label>
-        </div>
+        <Notice tone="warn">
+          <div className="space-y-2">
+            <p className="m-0">
+              This draft is waiting for the parent YouTube video to publish so the YouTube URL can be injected automatically.{" "}
+              {draft.sourceVideoProjectId ? (
+                <Link
+                  href={`/videos/${encodeURIComponent(draft.sourceVideoProjectId)}`}
+                  className="font-semibold text-brand-ocean-blue underline"
+                >
+                  Open source video
+                </Link>
+              ) : null}
+            </p>
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-navy">
+              <input
+                type="checkbox"
+                checked={allowWithoutYouTubeUrl}
+                onChange={(event) => setAllowWithoutYouTubeUrl(event.target.checked)}
+                className="size-4 rounded border-slate-400"
+              />
+              <span>Schedule without YouTube link</span>
+            </label>
+          </div>
+        </Notice>
       ) : null}
       <div className="space-y-1">
         <label htmlFor={`account-${draft.id}`} className={labelClass}>
