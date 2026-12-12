@@ -42,6 +42,7 @@ export async function generateStoryboardAction(
   try {
     const storyboard = await actionApi.generateVideoStoryboard(trimmed);
     revalidatePath(`/videos/${trimmed}`);
+    revalidatePath("/videos");
     return { ok: true, storyboard };
   } catch (err) {
     if (err instanceof ApiError) {
@@ -79,6 +80,7 @@ export async function saveStoryboardAction(
   try {
     const storyboard = await actionApi.saveVideoStoryboard(trimmed, payload);
     revalidatePath(`/videos/${trimmed}`);
+    revalidatePath("/videos");
     return { ok: true, storyboard };
   } catch (err) {
     if (err instanceof ApiError) {
@@ -215,6 +217,7 @@ export async function createYouTubeDraftAction(
   try {
     const draft = await actionApi.createYouTubeDraft(trimmed, input);
     revalidatePath(`/videos/${trimmed}`);
+    revalidatePath("/videos");
     revalidatePath("/planner");
     return { ok: true, draft };
   } catch (err) {

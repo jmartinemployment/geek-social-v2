@@ -364,7 +364,9 @@ export function StoryboardEditor({
   const [confirmRegenerate, setConfirmRegenerate] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(storyboardLoadError);
+  const [loadError, setLoadError] = useState<string | null>(
+    initialStoryboard === null ? storyboardLoadError : null,
+  );
   const [prevPropLoadError, setPrevPropLoadError] = useState<string | null>(storyboardLoadError);
   const [prevPropStoryboard, setPrevPropStoryboard] = useState<VideoStoryboard | null>(
     initialStoryboard,
@@ -373,6 +375,9 @@ export function StoryboardEditor({
   const [generating, startGenerate] = useTransition();
   const [saving, startSave] = useTransition();
   const [reloading, startReload] = useTransition();
+
+  const shouldTrackLoadError = !hasExistingStoryboard && !hasUnsavedChanges;
+  const blockedByLoadError = Boolean(loadError) && shouldTrackLoadError;
 
   const applyServerStoryboard = (board: VideoStoryboard) => {
     setSavedVersion(board.version);
@@ -397,7 +402,9 @@ export function StoryboardEditor({
 
   if (storyboardLoadError !== prevPropLoadError) {
     setPrevPropLoadError(storyboardLoadError);
-    setLoadError(storyboardLoadError);
+    if (!storyboardLoadError || shouldTrackLoadError) {
+      setLoadError(storyboardLoadError);
+    }
   }
 
   if (initialStoryboard !== prevPropStoryboard) {
@@ -406,7 +413,7 @@ export function StoryboardEditor({
       !hasUnsavedChanges &&
       !conflictMessage &&
       initialStoryboard &&
-      initialStoryboard.version !== savedVersion
+      (!hasExistingStoryboard || initialStoryboard.version > savedVersion)
     ) {
       applyServerStoryboard(initialStoryboard);
     }
@@ -543,7 +550,7 @@ export function StoryboardEditor({
   };
 
   const handleGenerateClick = () => {
-    if (!editable || loadError) return;
+    if (!editable || blockedByLoadError) return;
     if (hasExistingStoryboard && !confirmRegenerate) {
       setConfirmRegenerate(true);
       return;
@@ -553,7 +560,7 @@ export function StoryboardEditor({
 
   const handleSaveSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editable || loadError) return;
+    if (!editable || blockedByLoadError) return;
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -622,7 +629,6 @@ export function StoryboardEditor({
   const angleLabel = CONTENT_ANGLE_LABELS[project.contentAngle];
   const swatchValue = isValidHexColor(canvasColor) ? canvasColor : NEUTRAL_COLOR_SWATCH;
   const busy = generating || saving || reloading;
-  const blockedByLoadError = Boolean(loadError);
 
   return (
     <div className="space-y-6">
@@ -643,7 +649,7 @@ export function StoryboardEditor({
         </Notice>
       ) : null}
 
-      {loadError ? (
+      {blockedByLoadError && loadError ? (
         <ErrorNote message={loadError}>
           <div className="mt-3">
             <button
@@ -832,7 +838,7 @@ export function StoryboardEditor({
               ) : null}
             </div>
 
-            {!hasExistingStoryboard && !loadError ? (
+            {!hasExistingStoryboard && !blockedByLoadError ? (
               <Notice tone="info">
                 No storyboard has been saved for this project yet. Generate a grounded storyboard from the crawled source page or author your scenes manually below.
               </Notice>

@@ -101,7 +101,12 @@ export function VideoStudioClient({
 
   if (initialStoryboard !== prevPropStoryboard) {
     setPrevPropStoryboard(initialStoryboard);
-    setStoryboard(initialStoryboard);
+    if (
+      !(storyboard && initialStoryboard && initialStoryboard.version < storyboard.version) &&
+      !(storyboard && initialStoryboard === null && storyboardLoadError)
+    ) {
+      setStoryboard(initialStoryboard);
+    }
   }
 
   const handleProjectMediaReady = (patch: ProjectMediaPatch) => {

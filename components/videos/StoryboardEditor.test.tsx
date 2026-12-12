@@ -997,3 +997,114 @@ test("rerender with newer initialStoryboard updates idle or read-only editor whi
   screen.getByText("v2");
   screen.getByText("Unsaved changes");
 });
+
+test("out-of-order rerender with an older initialStoryboard version after local save does not downgrade editor", async () => {
+  const staleV2 = makeStoryboard({
+    title: "Stale Version Two Title",
+    description: "Older snapshot from in-flight refresh.",
+    version: 2,
+  });
+
+  const { rerenderWith } = renderEditor({
+    initialStoryboard: makeStoryboard({
+      title: "Original Version Two Title",
+      version: 2,
+    }),
+    role: "editor",
+    onSaveStoryboard: async (_projectId, payload) => ({
+      ok: true,
+      storyboard: makeStoryboard({
+        title: payload.title,
+        description: payload.description,
+        tags: payload.tags ?? [],
+        voiceId: payload.voiceId ?? "am_mark",
+        canvasColor: payload.canvasColor ?? "#14213D",
+        fps: payload.fps ?? 24,
+        scenes: payload.scenes ?? [],
+        version: 3,
+      }),
+    }),
+  });
+
+  fireEvent.change(screen.getByLabelText("YouTube title"), {
+    target: { value: "Freshly Saved Version Three Title" },
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Save storyboard" })[0]);
+  });
+
+  screen.getByText("v3");
+  assert.equal(
+    (screen.getByLabelText("YouTube title") as HTMLInputElement).value,
+    "Freshly Saved Version Three Title",
+  );
+  assert.equal(screen.queryByText("Unsaved changes"), null);
+
+  // Out-of-order in-flight router.refresh() resolves with a new v2 object reference.
+  rerenderWith({ initialStoryboard: staleV2, role: "editor" });
+
+  screen.getByText("v3");
+  assert.equal(
+    (screen.getByLabelText("YouTube title") as HTMLInputElement).value,
+    "Freshly Saved Version Three Title",
+  );
+  assert.equal(screen.queryByText("v2"), null);
+});
+
+test("transient background storyboardLoadError after storyboard is loaded and dirty does not lock out editor or discard edits", async () => {
+  const savedTitles: string[] = [];
+  const loadedBoard = makeStoryboard({
+    title: "Loaded Version Two Title",
+    version: 2,
+  });
+
+  const { rerenderWith } = renderEditor({
+    initialStoryboard: loadedBoard,
+    role: "editor",
+    onSaveStoryboard: async (_projectId, payload) => {
+      savedTitles.push(payload.title);
+      return {
+        ok: true,
+        storyboard: makeStoryboard({
+          title: payload.title,
+          description: payload.description,
+          tags: payload.tags ?? [],
+          scenes: payload.scenes ?? [],
+          version: payload.expectedVersion + 1,
+        }),
+      };
+    },
+  });
+
+  fireEvent.change(screen.getByLabelText("YouTube title"), {
+    target: { value: "Dirty Unsaved Operator Title" },
+  });
+  screen.getByText("Unsaved changes");
+
+  // Transient background refresh fails with storyboardLoadError while editor is loaded and dirty.
+  rerenderWith({
+    initialStoryboard: null,
+    storyboardLoadError: "Transient gateway timeout during background refresh.",
+    role: "editor",
+  });
+
+  // Editor must remain editable, edits preserved, no blocking load-error alert, Save enabled.
+  const titleInput = screen.getByLabelText("YouTube title") as HTMLInputElement;
+  assert.equal(titleInput.value, "Dirty Unsaved Operator Title");
+  assert.equal(titleInput.matches(":disabled"), false);
+  const saveButtons = screen.getAllByRole("button", { name: "Save storyboard" }) as HTMLButtonElement[];
+  assert.equal(saveButtons[0].disabled, false);
+  assert.equal(
+    screen.queryByText("Transient gateway timeout during background refresh."),
+    null,
+  );
+
+  // Operator can still save their dirty edits cleanly.
+  await act(async () => {
+    fireEvent.click(saveButtons[0]);
+  });
+
+  assert.deepEqual(savedTitles, ["Dirty Unsaved Operator Title"]);
+  screen.getByText("v3");
+});

@@ -55,9 +55,11 @@ export type VideoActionResult = { ok: true; message?: string } | { ok: false; er
 const VIDEO_LIVE_EVENTS: LiveEventName[] = [
   "ProjectUpdated",
   "ProjectRemoved",
+  "JobQueued",
+  "JobClaimed",
   "JobCompleted",
   "JobFailed",
-  "JobProgress",
+  "JobCancelled",
   "Resync",
 ];
 
@@ -88,6 +90,21 @@ export function formatDurationMs(durationMs: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+function safeHttpUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function displayUrlPath(url: string): string {
   try {
     const parsed = new URL(url);
@@ -113,6 +130,7 @@ function ProjectCard({
 
   const statusMeta = PROJECT_STATUS_META[project.status];
   const angleLabel = CONTENT_ANGLE_LABELS[project.contentAngle];
+  const safeYouTubeUrl = safeHttpUrl(project.youTubeUrl);
 
   const handleConfirmDelete = () =>
     startDelete(async () => {
@@ -137,11 +155,11 @@ function ProjectCard({
               <Badge tone="neutral">{formatDurationMs(project.durationMs)}</Badge>
             ) : null}
           </div>
-          {project.youTubeUrl ? (
+          {safeYouTubeUrl ? (
             <a
-              href={project.youTubeUrl}
+              href={safeYouTubeUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center rounded-full bg-status-good-bg px-2.5 py-0.5 text-xs font-semibold text-status-good ring-1 ring-inset ring-status-good/20 hover:underline"
             >
               Published on YouTube

@@ -291,10 +291,10 @@ export function YouTubeDraftModal({
                       </label>
                       <span
                         className={`font-mono text-xs ${
-                          title.length > YOUTUBE_TITLE_LIMIT ? "font-semibold text-status-bad" : "text-soft"
+                          titleTooLong ? "font-semibold text-status-bad" : "text-soft"
                         }`}
                       >
-                        {title.length}/{YOUTUBE_TITLE_LIMIT} characters
+                        {trimmedTitle.length}/{YOUTUBE_TITLE_LIMIT} characters
                       </span>
                     </div>
                     <input

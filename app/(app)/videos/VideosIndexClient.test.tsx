@@ -289,6 +289,7 @@ test("project list shows internal /videos/[id] link, status badge, angle badge, 
 
   const ytLink = within(renderedCard).getByRole("link", { name: "Published on YouTube" });
   assert.equal(ytLink.getAttribute("href"), "https://youtube.com/watch?v=abc123");
+  assert.equal(ytLink.getAttribute("rel"), "noopener noreferrer");
 
   const demoLink = screen.getByRole("link", { name: "Demo Prize Video" });
   assert.equal(demoLink.getAttribute("href"), "/videos/proj-demo");
@@ -322,21 +323,47 @@ test("deleting a video project requires two-step confirmation before calling onD
   assert.deepEqual(deleted, ["proj-del-1"]);
 });
 
-test("subscribes to video live events and refreshes router without polling", () => {
+test("blocks unsafe non-http(s) youTubeUrl hrefs on project cards", () => {
+  renderVideos({
+    projects: [
+      makeProject({
+        id: "proj-unsafe",
+        sourceTitle: "Unsafe Link Project",
+        youTubeUrl: "javascript:alert(1)",
+      }),
+    ],
+  });
+
+  screen.getByRole("link", { name: "Unsafe Link Project" });
+  assert.equal(
+    screen.queryByRole("link", { name: "Published on YouTube" }) === null,
+    true,
+    "expected unsafe javascript: youTubeUrl not to render a link",
+  );
+});
+
+test("subscribes to video live events without JobProgress heartbeat churn and refreshes router", () => {
   const { subscribedEvents, emitLive, getRefreshCount } = renderVideos();
 
   const events = subscribedEvents();
   for (const name of [
     "ProjectUpdated",
     "ProjectRemoved",
+    "JobQueued",
+    "JobClaimed",
     "JobCompleted",
     "JobFailed",
-    "JobProgress",
+    "JobCancelled",
     "Resync",
     "resync",
   ] as const) {
     assert.ok(events.includes(name), `expected live subscription for ${name}`);
   }
+  assert.equal(
+    events.includes("JobProgress"),
+    false,
+    "did not expect VideosIndexClient LiveRefresh to subscribe to JobProgress heartbeats",
+  );
 
   assert.equal(getRefreshCount(), 0);
   act(() => {

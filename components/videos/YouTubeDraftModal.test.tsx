@@ -309,6 +309,12 @@ test("disables submit with inline message when YouTube title exceeds 100 charact
   assert.equal(submitButton.disabled, true);
   within(dialog).getByText(/100 characters or fewer/i);
 
+  // Leading/trailing whitespace does not inflate the trimmed counter past 100.
+  fireEvent.change(titleInput, { target: { value: `  ${"A".repeat(100)}  ` } });
+  assert.equal(submitButton.disabled, false);
+  within(dialog).getByText("100/100 characters");
+  assert.equal(within(dialog).queryByText("104/100 characters"), null);
+
   // Exactly 100 characters re-enables submit.
   fireEvent.change(titleInput, { target: { value: "A".repeat(100) } });
   assert.equal(submitButton.disabled, false);
