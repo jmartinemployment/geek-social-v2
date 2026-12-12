@@ -60,6 +60,7 @@ export interface StoryboardEditorProps {
     payload: UpsertVideoStoryboardInput,
   ) => Promise<SaveStoryboardResult>;
   onReloadStoryboard: (projectId: string) => Promise<ReloadStoryboardResult>;
+  onStoryboardChange?: (storyboard: VideoStoryboard) => void;
 }
 
 const STUDIO_LIVE_EVENTS: LiveEventName[] = [
@@ -330,6 +331,7 @@ export function StoryboardEditor({
   onGenerateStoryboard,
   onSaveStoryboard,
   onReloadStoryboard,
+  onStoryboardChange,
 }: StoryboardEditorProps) {
   const editable = canEditDrafts(role);
   const toast = useToast();
@@ -540,6 +542,7 @@ export function StoryboardEditor({
         return;
       }
       applyServerStoryboard(result.storyboard);
+      onStoryboardChange?.(result.storyboard);
       toast.success("Grounded storyboard generated.");
     });
   };
@@ -588,6 +591,7 @@ export function StoryboardEditor({
       }
 
       applyServerStoryboard(result.storyboard);
+      onStoryboardChange?.(result.storyboard);
       if (result.storyboard.guardrailReport.errorCount > 0) {
         toast.info("Storyboard saved with blocker guardrail issues to resolve before rendering.");
       } else {
@@ -614,6 +618,7 @@ export function StoryboardEditor({
         return;
       }
       applyServerStoryboard(result.storyboard);
+      onStoryboardChange?.(result.storyboard);
       toast.info("Loaded the latest storyboard version.");
     });
   };

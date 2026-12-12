@@ -2,12 +2,16 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
+  cancelRenderJobAction,
+  createYouTubeDraftAction,
   generateStoryboardAction,
+  reExportVideoAction,
   reloadStoryboardAction,
+  renderLongFormAction,
   saveStoryboardAction,
 } from "@/app/(app)/videos/[id]/actions";
 import { ButtonLink, PageFrame, ReadFailed, Skeleton } from "@/components/ui";
-import { StoryboardEditor } from "@/components/videos/StoryboardEditor";
+import { VideoStudioClient } from "@/components/videos/VideoStudioClient";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
 export const metadata: Metadata = { title: "Video studio" };
@@ -20,7 +24,7 @@ export default function VideoProjectStudioPage({
   return (
     <PageFrame
       title="Video studio"
-      intro="Generate and edit grounded 16:9 storyboards with save-time Brand Brain guardrails and optimistic concurrency."
+      intro="Generate grounded 16:9 storyboards, monitor live render progress, preview and re-export MP4s, and prepare YouTube long-form drafts."
       actions={
         <ButtonLink href="/videos" tone="secondary">
           Back to videos
@@ -43,9 +47,10 @@ async function VideoProjectStudioBody({
   const workspace = await requireWorkspace();
   if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
 
-  const [projectRes, storyboardRes, brandRes, mediaRes] = await Promise.all([
+  const [projectRes, storyboardRes, jobsRes, brandRes, mediaRes] = await Promise.all([
     outcome(() => renderApi.videoProject(id)),
     outcome(() => renderApi.videoStoryboard(id)),
+    outcome(() => renderApi.videoProjectJobs(id)),
     outcome(() => renderApi.videoBrand()),
     outcome(() => renderApi.media()),
   ]);
@@ -64,6 +69,9 @@ async function VideoProjectStudioBody({
   const storyboardLoadError =
     storyboardRes.ok || storyboardNotFound ? null : storyboardRes.error.message;
 
+  const initialJobs = jobsRes.ok ? jobsRes.value : [];
+  const jobsLoadError = jobsRes.ok ? null : jobsRes.error.message;
+
   const brand = brandRes.ok ? brandRes.value : null;
   const workspaceMedia = mediaRes.ok
     ? mediaRes.value.media.filter(
@@ -73,19 +81,23 @@ async function VideoProjectStudioBody({
     : [];
 
   return (
-    <div className="space-y-6">
-      <StoryboardEditor
-        project={projectRes.value}
-        initialStoryboard={initialStoryboard}
-        brand={brand}
-        workspaceMedia={workspaceMedia}
-        role={workspace.value.role ?? "owner"}
-        demo={workspace.value.workspace.demo}
-        storyboardLoadError={storyboardLoadError}
-        onGenerateStoryboard={generateStoryboardAction}
-        onSaveStoryboard={saveStoryboardAction}
-        onReloadStoryboard={reloadStoryboardAction}
-      />
-    </div>
+    <VideoStudioClient
+      initialProject={projectRes.value}
+      initialStoryboard={initialStoryboard}
+      initialJobs={initialJobs}
+      brand={brand}
+      workspaceMedia={workspaceMedia}
+      role={workspace.value.role ?? "owner"}
+      demo={workspace.value.workspace.demo}
+      storyboardLoadError={storyboardLoadError}
+      jobsLoadError={jobsLoadError}
+      onGenerateStoryboard={generateStoryboardAction}
+      onSaveStoryboard={saveStoryboardAction}
+      onReloadStoryboard={reloadStoryboardAction}
+      onRenderLongForm={renderLongFormAction}
+      onReExport={reExportVideoAction}
+      onCancelJob={cancelRenderJobAction}
+      onCreateYouTubeDraft={createYouTubeDraftAction}
+    />
   );
 }
