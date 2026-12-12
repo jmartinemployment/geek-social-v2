@@ -331,3 +331,27 @@ test("a draft's headline is read when GeekAPI sends it, and a draft without one,
   assert.equal("headline" in absent, false);
   assert.deepEqual([empty.headline, empty.callout], [null, ""]);
 });
+
+test("a draft accepts sourceVideoProjectId and awaitingYouTubeUrl when valid, and refuses invalid values with the field named", async () => {
+  const [linked, cleared, omitted] = await runsApi(
+    answering([
+      { ...DRAFT, linkUrl: null, sourceVideoProjectId: "vp-1", awaitingYouTubeUrl: true },
+      { ...DRAFT, linkUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", sourceVideoProjectId: null, awaitingYouTubeUrl: false },
+      { ...DRAFT, linkUrl: null },
+    ]),
+  ).drafts();
+
+  assert.deepEqual([linked.sourceVideoProjectId, linked.awaitingYouTubeUrl], ["vp-1", true]);
+  assert.deepEqual([cleared.sourceVideoProjectId, cleared.awaitingYouTubeUrl], [null, false]);
+  assert.equal("sourceVideoProjectId" in omitted, false);
+  assert.equal("awaitingYouTubeUrl" in omitted, false);
+
+  await assert.rejects(
+    runsApi(answering([{ ...DRAFT, linkUrl: null, sourceVideoProjectId: "" }])).drafts(),
+    refusedNaming("0.sourceVideoProjectId"),
+  );
+  await assert.rejects(
+    runsApi(answering([{ ...DRAFT, linkUrl: null, awaitingYouTubeUrl: "yes" }])).drafts(),
+    refusedNaming("0.awaitingYouTubeUrl"),
+  );
+});

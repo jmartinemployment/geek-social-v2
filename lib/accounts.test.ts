@@ -3,11 +3,15 @@ import { test } from "node:test";
 import {
   ACCOUNT_PLATFORMS,
   CONNECT_CALLBACKS,
+  CONNECT_WORDS,
+  PUBLISHABLE_POST_TYPES,
   accessEndsAt,
   copiedOut,
   instantOf,
   isAccountPlatform,
   isPublishable,
+  isYouTubeShort,
+  isYouTubeVideo,
   networkOf,
   publishedAddress,
   scheduleProblem,
@@ -66,11 +70,33 @@ test("a datetime-local value is the instant it names in this time zone", () => {
 test("a published post's address comes from its network's id only where the id gives one", () => {
   assert.equal(publishedAddress("linkedin", "urn:li:share:7"), "https://www.linkedin.com/feed/update/urn:li:share:7/");
   assert.equal(publishedAddress("youtube", "dQw4w9WgXcQ"), "https://www.youtube.com/shorts/dQw4w9WgXcQ");
+  assert.equal(publishedAddress("youtube", "dQw4w9WgXcQ", "short_video"), "https://www.youtube.com/shorts/dQw4w9WgXcQ");
+  assert.equal(publishedAddress("youtube", "dQw4w9WgXcQ", "video_long_form"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
   assert.equal(publishedAddress("facebook", "1234567890"), "https://www.facebook.com/reel/1234567890");
   assert.equal(publishedAddress("instagram", "17900000000000001"), null);
   assert.equal(publishedAddress("linkedin", "javascript:alert(1)"), null);
   assert.equal(publishedAddress("youtube", "../evil"), null);
+  assert.equal(publishedAddress("youtube", "../evil", "video_long_form"), null);
   assert.equal(publishedAddress("linkedin", null), null);
+});
+
+test("video_long_form is publishable, isYouTubeVideo covers Shorts and long-form videos, and connect copy names video support cleanly", () => {
+  assert.ok((PUBLISHABLE_POST_TYPES as readonly string[]).includes("video_long_form"));
+  assert.equal(isPublishable("video_long_form"), true);
+  assert.equal(isYouTubeVideo("short_video", "youtube"), true);
+  assert.equal(isYouTubeVideo("video_long_form", "youtube"), true);
+  assert.equal(isYouTubeVideo("video_long_form", "linkedin"), false);
+  assert.equal(isYouTubeVideo("authority_post", "youtube"), false);
+  assert.equal(isYouTubeShort("short_video", "youtube"), true);
+  assert.equal(isYouTubeShort("video_long_form", "youtube"), false);
+
+  assert.match(CONNECT_WORDS.linkedin_organization.explains, /Shorts/);
+  assert.match(CONNECT_WORDS.linkedin_member.explains, /Shorts/);
+  assert.match(CONNECT_WORDS.youtube.explains, /long-form videos/);
+  for (const platform of ACCOUNT_PLATFORMS) {
+    assert.equal(CONNECT_WORDS[platform].explains.includes("\u2014"), false);
+    assert.equal(CONNECT_WORDS[platform].explains.includes("\u2013"), false);
+  }
 });
 
 test("a graphic is published like a text post, Google Business Profile is publishable, and ad places are refused in GeekAPI's own words", () => {

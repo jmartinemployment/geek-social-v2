@@ -171,6 +171,10 @@ export interface AgentRunDraft {
   carouselSpecJson?: unknown;
   /** Deterministic render preflight report (contrast, overflow, byte size, staged slide IDs). */
   renderPreflightJson?: unknown;
+  /** Video Studio project id when this draft was created from a Video Studio long-form render or Short. */
+  sourceVideoProjectId?: string | null;
+  /** True while a repurposed Short draft is waiting for its parent YouTube video URL before scheduling. */
+  awaitingYouTubeUrl?: boolean;
 }
 
 /** POST api/geek-content-creator/drafts/{id}/carousel/edit. */

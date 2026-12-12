@@ -64,7 +64,7 @@ export interface Post {
   platformPostId: string | null;
   /** When Meta was asked to prepare a Reel. */
   preparedAt: string | null;
-  /** A YouTube Short's answers, given when it is scheduled. */
+  /** A YouTube Short or Long-Form video's answers, given when it is scheduled. */
   youTubePrivacy: string | null;
   youTubeMadeForKids: boolean | null;
   youTubeAlteredContent: boolean | null;
@@ -90,14 +90,14 @@ export interface Post {
   mediaPreflightJson?: MediaPreflightReport | null;
 }
 
-/** A YouTube Short's three answers, asked when it is scheduled and never assumed. */
+/** A YouTube Short or Long-Form video's three answers, asked when it is scheduled and never assumed. */
 export interface YouTubeSettings {
   privacy: "public" | "unlisted" | "private";
   madeForKids: boolean;
   alteredContent: boolean;
 }
 
-/** POST api/publishing/posts. `youTube` only, and always, for a YouTube Short. */
+/** POST api/publishing/posts. `youTube` only, and always, for a YouTube Short or Long-Form video. */
 export interface ScheduleRequest {
   draftId: string;
   accountId: string;
@@ -106,6 +106,8 @@ export interface ScheduleRequest {
   youTube?: YouTubeSettings;
   firstCommentText?: string | null;
   utmParams?: UtmParams | null;
+  /** When true, overrides the awaiting_youtube_url schedule guard for repurposed Short drafts. */
+  allowWithoutYouTubeUrl?: boolean;
 }
 
 /** One connected account as GeekAPI shows it: never its tokens. */

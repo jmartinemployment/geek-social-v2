@@ -99,6 +99,8 @@ export const draftSchema = z.object({
   validationContentHash: z.string().nullish(),
   carouselSpecJson: z.unknown().optional(),
   renderPreflightJson: z.unknown().optional(),
+  sourceVideoProjectId: z.string().min(1).nullish(),
+  awaitingYouTubeUrl: z.boolean().optional(),
 }) satisfies z.ZodType<AgentRunDraft>;
 
 /** A daily plan as far as this app reads it: the hour its drafts publish at, in its time zone. */

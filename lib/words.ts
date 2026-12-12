@@ -115,6 +115,7 @@ export const postTypeWords = lookup(
     carousel_pdf: "LinkedIn carousel",
     carousel_images: "Instagram carousel",
     short_video: "Short",
+    video_long_form: "Long-form video",
     short_script: "Video script",
     graphic: "Ad",
   },
@@ -143,6 +144,10 @@ export function formatPublishingRefusal(error: string | null | undefined): strin
   }
   if (trimmed.includes("CONTENT_HASH_MISMATCH")) {
     return "Post content changed after approval and failed pre-publish hash verification. Review and re-approve before scheduling again.";
+  }
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("awaiting_youtube_url") || lower.includes("waiting for the parent youtube video url")) {
+    return "Waiting for the parent YouTube video URL before scheduling. Publish the YouTube video first, or confirm scheduling without the YouTube link.";
   }
   if (trimmed.includes("COPY_GUARDRAIL_BLOCKED")) {
     return trimmed;

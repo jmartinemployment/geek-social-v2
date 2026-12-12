@@ -36,12 +36,12 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
   linkedin_organization: {
     button: "Connect a LinkedIn Page",
     host: "LinkedIn",
-    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Text posts, ads and carousels go out as the Page.",
+    explains: "Sends you to LinkedIn to sign in as a Page administrator, then back here. Text posts, ads, carousels and Shorts go out as the Page.",
   },
   linkedin_member: {
     button: "Connect your LinkedIn profile",
     host: "LinkedIn",
-    explains: "Sends you to LinkedIn to sign in, then back here. Text posts, ads and carousels go out as you.",
+    explains: "Sends you to LinkedIn to sign in, then back here. Text posts, ads, carousels and Shorts go out as you.",
   },
   facebook: {
     button: "Connect a Facebook Page",
@@ -57,7 +57,7 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
   youtube: {
     button: "Connect a YouTube channel",
     host: "Google",
-    explains: "Sends you to Google to sign in with the account that owns the channel, then back here. Shorts go out to the channel.",
+    explains: "Sends you to Google to sign in with the account that owns the channel, then back here. Shorts and long-form videos go out to the channel.",
   },
   google_business: {
     button: "Connect a Google Business Profile",
@@ -83,7 +83,7 @@ export const CONNECT_CALLBACKS = {
 export type ConnectCallback = keyof typeof CONNECT_CALLBACKS;
 
 /** The kinds of post GeekAPI publishes (PostTypes.Publishable). An article and a video script are copied out instead. */
-export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "carousel_images", "short_video", "graphic"] as const;
+export const PUBLISHABLE_POST_TYPES = ["authority_post", "carousel_pdf", "carousel_images", "short_video", "video_long_form", "graphic"] as const;
 
 export const isPublishable = (postType: string) => (PUBLISHABLE_POST_TYPES as readonly string[]).includes(postType);
 
@@ -118,6 +118,10 @@ export const isReel = (postType: string, platform: string) => postType === "shor
 
 /** A Short for YouTube: scheduling it asks the three questions YouTube needs answered. */
 export const isYouTubeShort = (postType: string, platform: string) => postType === "short_video" && platform === "youtube";
+
+/** A Short or long-form video for YouTube: scheduling it asks the three questions YouTube needs answered. */
+export const isYouTubeVideo = (postType: string, platform: string) =>
+  (postType === "short_video" || postType === "video_long_form") && platform === "youtube";
 
 /** A datetime-local value ("2026-12-14T09:00") as the instant it names in this browser's time zone, or null when it names none. */
 export function instantOf(local: string): Date | null {
@@ -156,13 +160,20 @@ export const accessEndsAt = (account: { canRenew: boolean; accessExpiresAt: stri
  * Where a published post can be seen, from the network's id for it, or null where the id alone does not give an address
  * (Instagram's media id is not its address).
  */
-export function publishedAddress(platform: string, platformPostId: string | null | undefined): string | null {
+export function publishedAddress(
+  platform: string,
+  platformPostId: string | null | undefined,
+  postType?: string | null,
+): string | null {
   if (!platformPostId) return null;
   switch (platform) {
     case "linkedin":
       return platformPostId.startsWith("urn:li:") ? `https://www.linkedin.com/feed/update/${platformPostId}/` : null;
     case "youtube":
-      return /^[A-Za-z0-9_-]{6,20}$/.test(platformPostId) ? `https://www.youtube.com/shorts/${platformPostId}` : null;
+      if (!/^[A-Za-z0-9_-]{6,20}$/.test(platformPostId)) return null;
+      return postType === "video_long_form"
+        ? `https://www.youtube.com/watch?v=${platformPostId}`
+        : `https://www.youtube.com/shorts/${platformPostId}`;
     case "facebook":
       return /^\d+$/.test(platformPostId) ? `https://www.facebook.com/reel/${platformPostId}` : null;
     default:

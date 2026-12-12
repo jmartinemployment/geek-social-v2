@@ -80,3 +80,58 @@ test("an answer with a status this app does not read is refused with the field n
     return true;
   });
 });
+
+test("scheduling a draft forwards allowWithoutYouTubeUrl when provided", async () => {
+  const sent: { path: string; method: string | undefined; body: unknown }[] = [];
+  const scheduledPost = {
+    id: "post-1",
+    workspaceId: "ws-1",
+    draftId: "draft-1",
+    platform: "linkedin",
+    postType: "short_video",
+    title: "Short hook",
+    bodyText: "Watch the full walkthrough.",
+    mediaId: "media-1",
+    carouselSlides: null,
+    hashtags: null,
+    status: "scheduled",
+    scheduledFor: "2026-12-15T14:00:00Z",
+    publishedAt: null,
+    errorMessage: null,
+    failureKind: null,
+    createdAt: "2026-12-12T10:00:00Z",
+    updatedAt: "2026-12-12T10:00:00Z",
+    accountId: "acc-1",
+    platformPostId: null,
+    preparedAt: null,
+    youTubePrivacy: null,
+    youTubeMadeForKids: null,
+    youTubeAlteredContent: null,
+    linkUrl: null,
+  };
+  const api = publishingApi(async (path, init) => {
+    sent.push({ path, method: init?.method, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    return new Response(JSON.stringify(scheduledPost), { status: 200 });
+  });
+
+  const result = await api.schedule({
+    draftId: "draft-1",
+    accountId: "acc-1",
+    scheduledFor: "2026-12-15T14:00:00Z",
+    allowWithoutYouTubeUrl: true,
+  });
+
+  assert.equal(result.id, "post-1");
+  assert.deepEqual(sent, [
+    {
+      path: "/api/publishing/posts",
+      method: "POST",
+      body: {
+        draftId: "draft-1",
+        accountId: "acc-1",
+        scheduledFor: "2026-12-15T14:00:00Z",
+        allowWithoutYouTubeUrl: true,
+      },
+    },
+  ]);
+});

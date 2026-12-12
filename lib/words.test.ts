@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   accountPlatformWords,
   agentWords,
+  formatPublishingRefusal,
   kindWords,
   pageTypeWords,
   placeWords,
@@ -69,4 +70,18 @@ test("a daily draft's place, kind and review state have their words, and a draft
   assert.equal(reviewStateWords("held"), "Unrecognised review state (held)");
   assert.equal(reviewStateOf({}), "approved");
   assert.equal(reviewStateOf({ reviewState: "waiting" }), "waiting");
+});
+
+test("video_long_form has its post type words and awaiting_youtube_url refusals format clearly without em or en dashes", () => {
+  assert.equal(postTypeWords("video_long_form"), "Long-form video");
+
+  const fromCode = formatPublishingRefusal("awaiting_youtube_url");
+  const fromSentence = formatPublishingRefusal(
+    "This draft is waiting for the parent YouTube video URL before it can be scheduled. Publish the YouTube video first or pass allowWithoutYouTubeUrl: true.",
+  );
+  assert.equal(fromCode, fromSentence);
+  assert.match(fromCode, /parent YouTube video URL/i);
+  assert.match(fromCode, /Publish the YouTube video first/i);
+  assert.equal(fromCode.includes("\u2014"), false);
+  assert.equal(fromCode.includes("\u2013"), false);
 });
