@@ -9,11 +9,13 @@ import { ToastProvider } from "@/components/Toaster";
 import type { RenderJobActionResult } from "@/components/videos/RenderProgressPanel";
 import {
   ShortsStudioPanel,
+  type CreateShortDraftsActionResult,
   type DeleteShortActionResult,
   type PlanShortsActionResult,
   type UpdateShortActionResult,
 } from "@/components/videos/ShortsStudioPanel";
 import type {
+  CreateShortDraftsInput,
   PlanVideoShortsInput,
   RenderJob,
   UpdateVideoShortInput,
@@ -214,6 +216,11 @@ function renderPanel(options: {
     scenePadMs?: number,
   ) => Promise<RenderJobActionResult>;
   onCancelJob?: (projectId: string, jobId: string) => Promise<RenderJobActionResult>;
+  onCreateShortDrafts?: (
+    projectId: string,
+    shortId: string,
+    input?: CreateShortDraftsInput,
+  ) => Promise<CreateShortDraftsActionResult>;
   renderSendToPlannerButton?: (short: VideoShort) => React.ReactNode;
 } = {}) {
   let refreshCount = 0;
@@ -306,6 +313,7 @@ function renderPanel(options: {
                 job: makeShortJob({ status: "cancelled" }),
               }))
             }
+            onCreateShortDrafts={currentOptions.onCreateShortDrafts}
             renderSendToPlannerButton={currentOptions.renderSendToPlannerButton}
           />
         </ToastProvider>
@@ -879,4 +887,66 @@ test("cancels an active Short render job and displays failed Short job errors in
 
   const alert = within(card).getByRole("alert");
   within(alert).getByText("Worker ran out of disk space while exporting 9:16 MP4.");
+});
+
+test("wires ShortDraftsModal into each Short card when onCreateShortDrafts is provided", async () => {
+  const createdCalls: Array<{
+    projectId: string;
+    shortId: string;
+    input?: CreateShortDraftsInput;
+  }> = [];
+
+  renderPanel({
+    initialShorts: [
+      makeShort({
+        id: SHORT_A_ID,
+        status: "rendered",
+        outputMediaId: SHORT_MEDIA_ID,
+        thumbnailMediaId: SHORT_THUMB_ID,
+      }),
+    ],
+    onCreateShortDrafts: async (projectId, shortId, input) => {
+      createdCalls.push({ projectId, shortId, input });
+      return {
+        ok: true,
+        drafts: [
+          {
+            id: "draft-1",
+            workspaceId: WORKSPACE_ID,
+            runId: null,
+            method: "geek_video",
+            platform: "linkedin",
+            postType: "short_video",
+            title: "Fast Invoice Quotes",
+            bodyText: "Watch the full walkthrough.",
+            mediaId: SHORT_MEDIA_ID,
+            createdAt: "2026-12-10T12:15:00Z",
+            updatedAt: "2026-12-10T12:15:00Z",
+            linkUrl: null,
+            sourceVideoProjectId: PROJECT_ID,
+            awaitingYouTubeUrl: true,
+          },
+        ],
+      };
+    },
+  });
+
+  const card = screen.getByTestId(`short-card-${SHORT_A_ID}`);
+  fireEvent.click(within(card).getByRole("button", { name: "Send to Planner" }));
+
+  const dialog = screen.getByRole("dialog");
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create 4 Planner drafts" }));
+  });
+
+  assert.equal(createdCalls.length, 1);
+  assert.equal(createdCalls[0].projectId, PROJECT_ID);
+  assert.equal(createdCalls[0].shortId, SHORT_A_ID);
+  assert.deepEqual(createdCalls[0].input, {
+    platforms: ["linkedin", "facebook", "instagram", "google_business"],
+    ctaText: "Try the free estimator",
+  });
+
+  const plannerLink = within(dialog).getByRole("link", { name: "Open Planner" });
+  assert.equal(plannerLink.getAttribute("href"), "/planner?view=list");
 });

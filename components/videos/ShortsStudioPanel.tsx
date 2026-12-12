@@ -18,6 +18,10 @@ import {
   type BadgeTone,
 } from "@/components/ui";
 import type { RenderJobActionResult } from "@/components/videos/RenderProgressPanel";
+import {
+  ShortDraftsModal,
+  type CreateShortDraftsActionResult,
+} from "@/components/videos/ShortDraftsModal";
 import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
 import {
   RENDER_JOB_STATUSES,
@@ -28,13 +32,14 @@ import {
   type RenderJob,
   type RenderJobStatus,
   type UpdateVideoShortInput,
-  type VideoDraft,
   type VideoProject,
   type VideoShort,
   type VideoShortCropMode,
   type VideoShortStatus,
   type VideoStoryboard,
 } from "@/lib/geekapi/video/types";
+
+export type { CreateShortDraftsActionResult };
 
 export type PlanShortsActionResult =
   | { ok: true; result: PlannedShortsResult }
@@ -46,10 +51,6 @@ export type UpdateShortActionResult =
 
 export type DeleteShortActionResult =
   | { ok: true; deleted: boolean }
-  | { ok: false; error: string; code?: string | null; status?: number };
-
-export type CreateShortDraftsActionResult =
-  | { ok: true; drafts: VideoDraft[] }
   | { ok: false; error: string; code?: string | null; status?: number };
 
 export interface ShortsStudioPanelProps {
@@ -342,6 +343,7 @@ export function ShortsStudioPanel({
   onDeleteShort,
   onRenderShort,
   onCancelJob,
+  onCreateShortDrafts,
   renderSendToPlannerButton,
   onShortsChange,
   onDirtyChange,
@@ -1096,7 +1098,17 @@ export function ShortsStudioPanel({
                         {short.sourceMode === "video_crop" ? "Video crop" : "Native 9:16 scenes"}
                       </Badge>
                       {draft.dirty ? <Badge tone="warn">Unsaved changes</Badge> : null}
-                      {renderSendToPlannerButton ? renderSendToPlannerButton(short) : null}
+                      {renderSendToPlannerButton ? (
+                        renderSendToPlannerButton(short)
+                      ) : onCreateShortDrafts ? (
+                        <ShortDraftsModal
+                          project={project}
+                          short={short}
+                          role={role}
+                          demo={demoBlocked}
+                          onCreateShortDrafts={onCreateShortDrafts}
+                        />
+                      ) : null}
                     </div>
                   }
                   help={
