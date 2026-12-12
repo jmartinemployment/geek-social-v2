@@ -515,6 +515,7 @@ export function StoryboardEditor({
     setActionError(null);
     setLoadError(null);
     setConfirmRegenerate(false);
+    setSceneVisualDrafts({});
   };
 
   if (storyboardLoadError !== prevPropLoadError) {
@@ -853,6 +854,12 @@ export function StoryboardEditor({
       setUpdatedAt(result.visual.updatedAt);
       updateSceneVisualDraft(scene.sceneId, { open: false, error: null });
       toast.success("Mascot scene art generated.");
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "Could not generate mascot scene art. Please try again.";
+      updateSceneVisualDraft(scene.sceneId, { error: message });
     } finally {
       setGeneratingSceneId(null);
     }
@@ -860,17 +867,15 @@ export function StoryboardEditor({
 
   const handleToggleThumbnailDrawer = () => {
     if (!editable || demoBlocked || !onGenerateThumbnail) return;
-    setThumbnailDrawerOpen((prev) => {
-      if (prev) {
-        setThumbnailError(null);
-        return false;
-      }
-      setThumbnailOverlayTitle((current) =>
-        current.trim().length > 0 ? current : title.trim() || project.sourceTitle,
-      );
-      setThumbnailError(null);
-      return true;
-    });
+    setThumbnailError(null);
+    if (thumbnailDrawerOpen) {
+      setThumbnailDrawerOpen(false);
+      return;
+    }
+    if (thumbnailOverlayTitle.trim().length === 0) {
+      setThumbnailOverlayTitle(title.trim() || project.sourceTitle);
+    }
+    setThumbnailDrawerOpen(true);
   };
 
   const handleGenerateThumbnail = async () => {
@@ -920,6 +925,12 @@ export function StoryboardEditor({
       setThumbnailDrawerOpen(false);
       setThumbnailError(null);
       toast.success("YouTube thumbnail generated.");
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim()
+          ? err.message
+          : "Could not generate the YouTube thumbnail. Please try again.";
+      setThumbnailError(message);
     } finally {
       setGeneratingThumbnail(false);
     }

@@ -1426,3 +1426,103 @@ test("StoryboardEditor generates a 1280x720 thumbnail and notifies onThumbnailGe
     `/api/videos/media/${NEW_THUMB_ID}`,
   );
 });
+
+test("StoryboardEditor catches rejected scene art and thumbnail promises, shows inline ErrorNote, and clears spinners", async () => {
+  renderEditor({
+    initialStoryboard: makeStoryboard(),
+    onGenerateSceneVisual: async () => {
+      throw new Error("Network drop while generating scene art.");
+    },
+    onGenerateThumbnail: async () => {
+      throw new Error("Upstream connection reset while generating thumbnail.");
+    },
+  });
+
+  // 1) Rejected scene art promise surfaces inline ErrorNote and restores button state.
+  const scene1Card = screen.getByTestId("scene-card-0");
+  fireEvent.click(within(scene1Card).getByRole("button", { name: "Generate mascot scene art" }));
+  const sceneDrawer = within(scene1Card).getByTestId("scene-visual-drawer-scene-1");
+
+  await act(async () => {
+    fireEvent.click(within(sceneDrawer).getByRole("button", { name: "Generate scene art" }));
+  });
+
+  within(sceneDrawer).getByText("Network drop while generating scene art.");
+  const retrySceneBtn = within(sceneDrawer).getByRole("button", {
+    name: "Generate scene art",
+  }) as HTMLButtonElement;
+  assert.equal(retrySceneBtn.disabled, false);
+
+  // 2) Rejected thumbnail promise surfaces inline ErrorNote and restores button state.
+  fireEvent.click(screen.getByRole("button", { name: "Generate thumbnail" }));
+  const thumbDrawer = screen.getByTestId("thumbnail-generator-drawer");
+
+  await act(async () => {
+    fireEvent.click(within(thumbDrawer).getByRole("button", { name: "Create thumbnail" }));
+  });
+
+  within(thumbDrawer).getByText("Upstream connection reset while generating thumbnail.");
+  const retryThumbBtn = within(thumbDrawer).getByRole("button", {
+    name: "Create thumbnail",
+  }) as HTMLButtonElement;
+  assert.equal(retryThumbBtn.disabled, false);
+});
+
+test("StoryboardEditor resets cached scene visual drafts when reloading a storyboard", async () => {
+  renderEditor({
+    initialStoryboard: makeStoryboard({ version: 2 }),
+    onGenerateSceneVisual: async () => ({ ok: false, error: "not called" }),
+    onReloadStoryboard: async () => ({
+      ok: true,
+      storyboard: makeStoryboard({
+        version: 3,
+        scenes: [
+          {
+            sceneId: "scene-1",
+            chapterTitle: "Fresh Reloaded Hook",
+            narrationText: "Fresh narration.",
+            visualPreset: "logo_intro",
+            layers: [],
+            titleOverlay: "Fresh Reloaded Overlay",
+            generatedVisualMediaId: null,
+            shortCandidate: false,
+            shortHookHint: null,
+            estimatedDurationMs: 5000,
+          },
+        ],
+      }),
+    }),
+    onSaveStoryboard: async () => ({
+      ok: false,
+      conflict: true,
+      error: "Version mismatch.",
+      code: "conflict",
+      status: 409,
+    }),
+  });
+
+  const scene1Card = screen.getByTestId("scene-card-0");
+  fireEvent.click(within(scene1Card).getByRole("button", { name: "Generate mascot scene art" }));
+  const drawer = within(scene1Card).getByTestId("scene-visual-drawer-scene-1");
+  fireEvent.change(within(drawer).getByLabelText("Creative prompt"), {
+    target: { value: "Stale prompt from version two." },
+  });
+
+  // Trigger a conflict and reload latest storyboard -> scene visual draft must reset cleanly.
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Save storyboard" })[0]);
+  });
+  const conflictBanner = screen.getByTestId("storyboard-conflict-banner");
+  await act(async () => {
+    fireEvent.click(within(conflictBanner).getByRole("button", { name: "Reload latest" }));
+  });
+
+  assert.equal(within(scene1Card).queryByTestId("scene-visual-drawer-scene-1"), null);
+  fireEvent.click(within(scene1Card).getByRole("button", { name: "Generate mascot scene art" }));
+  const freshDrawer = within(scene1Card).getByTestId("scene-visual-drawer-scene-1");
+  assert.equal((within(freshDrawer).getByLabelText("Creative prompt") as HTMLTextAreaElement).value, "");
+  assert.equal(
+    (within(freshDrawer).getByLabelText("Scene overlay title") as HTMLInputElement).value,
+    "Fresh Reloaded Overlay",
+  );
+});
