@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import type { LiveEventName } from "@/components/LiveProvider";
+import { LiveRefresh } from "@/components/LiveRefresh";
 import { Panel } from "@/components/ui";
 import {
   RenderProgressPanel,
@@ -51,6 +53,16 @@ export interface VideoStudioClientProps {
     input: CreateYouTubeDraftInput,
   ) => Promise<CreateYouTubeDraftActionResult>;
 }
+
+const STUDIO_REFRESH_EVENTS: LiveEventName[] = [
+  "StoryboardUpdated",
+  "ProjectUpdated",
+  "ProjectRemoved",
+  "JobCompleted",
+  "JobFailed",
+  "JobCancelled",
+  "Resync",
+];
 
 /**
  * Coordinates live studio state between StoryboardEditor, RenderProgressPanel, and
@@ -103,6 +115,15 @@ export function VideoStudioClient({
 
   return (
     <div className="space-y-6">
+      <LiveRefresh
+        events={STUDIO_REFRESH_EVENTS}
+        matches={(body) => {
+          if (!body || typeof body !== "object" || !("projectId" in body)) return true;
+          const incomingId = (body as { projectId?: unknown }).projectId;
+          return typeof incomingId === "string" && incomingId === project.id;
+        }}
+      />
+
       <RenderProgressPanel
         project={project}
         storyboard={storyboard}
@@ -110,6 +131,7 @@ export function VideoStudioClient({
         jobsLoadError={jobsLoadError}
         role={role}
         demo={demo}
+        disableLiveRefresh
         onRenderLongForm={onRenderLongForm}
         onReExport={onReExport}
         onCancelJob={onCancelJob}
@@ -139,6 +161,7 @@ export function VideoStudioClient({
         workspaceMedia={workspaceMedia}
         role={role}
         demo={demo}
+        disableLiveRefresh
         storyboardLoadError={storyboardLoadError}
         onGenerateStoryboard={onGenerateStoryboard}
         onSaveStoryboard={onSaveStoryboard}

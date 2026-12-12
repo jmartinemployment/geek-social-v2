@@ -425,3 +425,20 @@ test("shorts planning, CRUD, render, YouTube draft, short drafts, and live ticke
 
   await assert.rejects(recorder({ ticket: "" }).api.videoLiveTicket(), refusedNaming("ticket"));
 });
+
+test("videoMediaUrl fetches signed media address from /api/geek-video/media/{mediaId}/url and validates shape", async () => {
+  const payload = {
+    mediaId: MEDIA_ID,
+    url: "https://geek-media.geekatyourspot.com/m/aaa.bbb.ccc",
+    expiresAt: "2026-12-12T19:50:00Z",
+  };
+  const ok = recorder(payload);
+  const result = await ok.api.videoMediaUrl(MEDIA_ID);
+  assert.deepEqual(result, payload);
+  assert.equal(ok.calls[0]?.path, `/api/geek-video/media/${MEDIA_ID}/url`);
+
+  await assert.rejects(
+    recorder({ ...payload, expiresAt: "not-a-date" }).api.videoMediaUrl(MEDIA_ID),
+    refusedNaming("expiresAt"),
+  );
+});

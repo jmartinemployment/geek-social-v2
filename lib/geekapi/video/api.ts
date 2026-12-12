@@ -9,6 +9,7 @@ import {
   toolsPagesResponseSchema,
   videoDraftSchema,
   videoLiveTicketSchema,
+  videoMediaFetchUrlSchema,
   videoProjectSchema,
   videoShortSchema,
   videoStoryboardSchema,
@@ -148,5 +149,11 @@ export function videoApi(send: Send) {
 
     videoLiveTicket: async () =>
       readChecked(await send(`${base}/live/ticket`, json({})), videoLiveTicketSchema, "the video live ticket"),
+    videoMediaUrl: async (mediaId: string) =>
+      readChecked(
+        await send(`${base}/media/${id(mediaId)}/url`),
+        videoMediaFetchUrlSchema,
+        "the video media address",
+      ),
   };
 }

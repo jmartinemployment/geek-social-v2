@@ -551,3 +551,107 @@ test("reviewer and client_guest roles see read-only status without render, cance
     cleanup();
   }
 });
+
+test("ignores live events with null projectId, validates ProjectUpdated status, and excludes preview_frame jobs from active stepper and long-form media", () => {
+  const readyPatches: Array<{
+    status?: VideoProject["status"];
+    longFormMediaId?: string | null;
+    localProjectPath?: string | null;
+  }> = [];
+
+  const PREVIEW_JOB_ID = "88888888-8888-4888-8888-888888888888";
+  const PREVIEW_PNG_ID = "99999999-9999-4999-8999-999999999999";
+
+  const { emitLive } = renderPanel({
+    project: makeProject({ status: "storyboard_ready", longFormMediaId: null }),
+    initialJobs: [
+      makeJob({
+        id: PREVIEW_JOB_ID,
+        jobType: "preview_frame",
+        status: "exporting",
+        progressPct: 45,
+      }),
+    ],
+    onProjectMediaReady: (patch) => {
+      readyPatches.push(patch);
+    },
+  });
+
+  // preview_frame job must not appear in the long-form active stepper.
+  assert.equal(screen.queryByRole("progressbar"), null);
+
+  // Event with null projectId must never mutate this project.
+  act(() => {
+    emitLive("JobCompleted", {
+      seq: 10,
+      name: "JobCompleted",
+      workspaceId: WORKSPACE_ID,
+      projectId: null,
+      shortId: null,
+      jobId: JOB_ID,
+      status: "ready",
+      progressPct: 100,
+      outputMediaId: VIDEO_MEDIA_ID,
+      localProjectPath: "/Volumes/Seagate/concat/other/project.concat",
+      errorMessage: null,
+    });
+  });
+  assert.equal(document.querySelector("video"), null);
+  assert.equal(readyPatches.length, 0);
+
+  // Completing a preview_frame job must never overwrite longFormMediaId or unlock YouTube draft.
+  act(() => {
+    emitLive("JobCompleted", {
+      seq: 11,
+      name: "JobCompleted",
+      workspaceId: WORKSPACE_ID,
+      projectId: PROJECT_ID,
+      shortId: null,
+      jobId: PREVIEW_JOB_ID,
+      status: "ready",
+      progressPct: 100,
+      outputMediaId: PREVIEW_PNG_ID,
+      localProjectPath: null,
+      errorMessage: null,
+    });
+  });
+  assert.equal(document.querySelector("video"), null);
+  assert.equal(readyPatches.length, 0);
+
+  // ProjectUpdated with unknown status is ignored.
+  act(() => {
+    emitLive("ProjectUpdated", {
+      seq: 12,
+      name: "ProjectUpdated",
+      workspaceId: WORKSPACE_ID,
+      projectId: PROJECT_ID,
+      shortId: null,
+      jobId: null,
+      status: "not_a_real_status",
+      progressPct: null,
+      outputMediaId: null,
+      localProjectPath: null,
+      errorMessage: null,
+    });
+  });
+  assert.equal(screen.queryByTestId("demo-preview-banner"), null);
+
+  // ProjectUpdated with valid VIDEO_PROJECT_STATUSES updates live project status.
+  act(() => {
+    emitLive("ProjectUpdated", {
+      seq: 13,
+      name: "ProjectUpdated",
+      workspaceId: WORKSPACE_ID,
+      projectId: PROJECT_ID,
+      shortId: null,
+      jobId: null,
+      status: "demo_preview_only",
+      progressPct: null,
+      outputMediaId: null,
+      localProjectPath: null,
+      errorMessage: null,
+    });
+  });
+  screen.getByTestId("demo-preview-banner");
+  assert.equal(readyPatches.at(-1)?.status, "demo_preview_only");
+});

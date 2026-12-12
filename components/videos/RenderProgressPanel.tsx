@@ -19,6 +19,7 @@ import { formatDurationMs } from "@/app/(app)/videos/VideosIndexClient";
 import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
 import {
   RENDER_JOB_STATUSES,
+  VIDEO_PROJECT_STATUSES,
   type RenderJob,
   type RenderJobStatus,
   type RenderJobType,
@@ -49,6 +50,7 @@ export interface RenderProgressPanelProps {
   onCancelJob: (projectId: string, jobId: string) => Promise<RenderJobActionResult>;
   onProjectMediaReady?: (patch: ProjectMediaPatch) => void;
   headerActions?: React.ReactNode;
+  disableLiveRefresh?: boolean;
 }
 
 interface JobDisplayItem {
@@ -70,6 +72,7 @@ interface ParsedVideoEvent {
   projectId: string | null;
   shortId: string | null;
   jobId: string | null;
+  jobType: string | null;
   status: string | null;
   progressPct: number | null;
   outputMediaId: string | null;
@@ -87,6 +90,7 @@ const ACTIVE_JOB_STATUSES = new Set<RenderJobStatus>([
 ]);
 
 const KNOWN_JOB_STATUSES = new Set<string>(RENDER_JOB_STATUSES);
+const KNOWN_PROJECT_STATUSES = new Set<string>(VIDEO_PROJECT_STATUSES);
 
 const RENDER_STAGES: ReadonlyArray<{ key: RenderJobStatus; label: string }> = [
   { key: "queued", label: "Queued" },
@@ -159,6 +163,7 @@ function parseVideoEvent(body: unknown): ParsedVideoEvent | null {
     projectId: str(record.projectId),
     shortId: str(record.shortId),
     jobId: str(record.jobId),
+    jobType: str(record.jobType),
     status: str(record.status),
     progressPct: num(record.progressPct),
     outputMediaId: str(record.outputMediaId),
@@ -169,6 +174,10 @@ function parseVideoEvent(body: unknown): ParsedVideoEvent | null {
 
 function isRenderJobStatus(value: string | null): value is RenderJobStatus {
   return value !== null && KNOWN_JOB_STATUSES.has(value);
+}
+
+function isVideoProjectStatus(value: string | null): value is VideoProjectStatus {
+  return value !== null && KNOWN_PROJECT_STATUSES.has(value);
 }
 
 function defaultStatusForEvent(eventName: LiveEventName): RenderJobStatus | null {
@@ -200,6 +209,7 @@ export function RenderProgressPanel({
   onCancelJob,
   onProjectMediaReady,
   headerActions,
+  disableLiveRefresh = false,
 }: RenderProgressPanelProps) {
   const editable = canEditDrafts(role);
   const toast = useToast();
@@ -230,12 +240,15 @@ export function RenderProgressPanel({
   const applyJobEvent = useCallback(
     (eventName: LiveEventName, rawBody: unknown) => {
       const parsed = parseVideoEvent(rawBody);
-      if (!parsed) return;
-      if (parsed.projectId && parsed.projectId !== liveProject.id) return;
+      if (!parsed || !parsed.projectId || parsed.projectId !== liveProject.id) return;
 
       const resolvedStatus: RenderJobStatus | null = isRenderJobStatus(parsed.status)
         ? parsed.status
         : defaultStatusForEvent(eventName);
+
+      const matchedJob = parsed.jobId ? jobs.find((item) => item.id === parsed.jobId) : undefined;
+      const isPreviewFrame =
+        matchedJob?.jobType === "preview_frame" || parsed.jobType === "preview_frame";
 
       if (parsed.jobId && resolvedStatus) {
         const nowIso = new Date().toISOString();
@@ -271,9 +284,18 @@ export function RenderProgressPanel({
             return next;
           }
 
+          const syntheticJobType: RenderJobType =
+            parsed.jobType === "preview_frame"
+              ? "preview_frame"
+              : parsed.jobType === "re_export"
+                ? "re_export"
+                : parsed.shortId
+                  ? "short_repurpose"
+                  : "long_form";
+
           const synthetic: JobDisplayItem = {
             id: parsed.jobId!,
-            jobType: parsed.shortId ? "short_repurpose" : "long_form",
+            jobType: syntheticJobType,
             videoShortId: parsed.shortId,
             status: resolvedStatus,
             progressPct:
@@ -299,7 +321,7 @@ export function RenderProgressPanel({
         });
       }
 
-      if (eventName === "JobCompleted" && !parsed.shortId) {
+      if (eventName === "JobCompleted" && !parsed.shortId && !isPreviewFrame) {
         const patch: ProjectMediaPatch = {
           status: "rendered",
           ...(parsed.outputMediaId ? { longFormMediaId: parsed.outputMediaId } : {}),
@@ -314,15 +336,25 @@ export function RenderProgressPanel({
         onProjectMediaReady?.(patch);
       }
 
-      if (eventName === "ProjectUpdated" && parsed.status) {
-        setLiveProject((prev) => ({
-          ...prev,
-          longFormMediaId: parsed.outputMediaId ?? prev.longFormMediaId,
-          localProjectPath: parsed.localProjectPath ?? prev.localProjectPath,
-        }));
+      if (eventName === "ProjectUpdated") {
+        const nextStatus = isVideoProjectStatus(parsed.status) ? parsed.status : undefined;
+        if (nextStatus || parsed.outputMediaId || parsed.localProjectPath) {
+          const patch: ProjectMediaPatch = {
+            ...(nextStatus ? { status: nextStatus } : {}),
+            ...(parsed.outputMediaId ? { longFormMediaId: parsed.outputMediaId } : {}),
+            ...(parsed.localProjectPath ? { localProjectPath: parsed.localProjectPath } : {}),
+          };
+          setLiveProject((prev) => ({
+            ...prev,
+            ...(nextStatus ? { status: nextStatus } : {}),
+            longFormMediaId: parsed.outputMediaId ?? prev.longFormMediaId,
+            localProjectPath: parsed.localProjectPath ?? prev.localProjectPath,
+          }));
+          onProjectMediaReady?.(patch);
+        }
       }
     },
-    [liveProject.id, onProjectMediaReady],
+    [jobs, liveProject.id, onProjectMediaReady],
   );
 
   useLiveEvent("JobQueued", (body) => applyJobEvent("JobQueued", body));
@@ -334,7 +366,7 @@ export function RenderProgressPanel({
   useLiveEvent("ProjectUpdated", (body) => applyJobEvent("ProjectUpdated", body));
 
   const projectJobs = useMemo(
-    () => jobs.filter((job) => job.videoShortId === null),
+    () => jobs.filter((job) => job.videoShortId === null && job.jobType !== "preview_frame"),
     [jobs],
   );
 
@@ -487,14 +519,16 @@ export function RenderProgressPanel({
       }
       help="Render progress streams live from your workspace realtime hub with zero polling."
     >
-      <LiveRefresh
-        events={REFRESH_EVENTS}
-        matches={(body) => {
-          const parsed = parseVideoEvent(body);
-          if (!parsed?.projectId) return true;
-          return parsed.projectId === liveProject.id;
-        }}
-      />
+      {disableLiveRefresh ? null : (
+        <LiveRefresh
+          events={REFRESH_EVENTS}
+          matches={(body) => {
+            if (!body || typeof body !== "object" || !("projectId" in body)) return true;
+            const parsed = parseVideoEvent(body);
+            return Boolean(parsed?.projectId && parsed.projectId === liveProject.id);
+          }}
+        />
+      )}
 
       <div className="space-y-5">
         {demoBlocked ? (

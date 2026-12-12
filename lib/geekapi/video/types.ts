@@ -368,6 +368,13 @@ export const videoLiveTicketSchema = z.object({
 });
 export type VideoLiveTicket = z.infer<typeof videoLiveTicketSchema>;
 
+export const videoMediaFetchUrlSchema = z.object({
+  mediaId: uuidStringSchema,
+  url: z.string().min(1),
+  expiresAt: isoTimestampSchema,
+});
+export type VideoMediaFetchUrl = z.infer<typeof videoMediaFetchUrlSchema>;
+
 // ----- Request Input Types -----
 
 export interface UpsertTenantBrandInput {

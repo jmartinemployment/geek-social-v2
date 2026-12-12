@@ -275,3 +275,41 @@ test("hides create button for read-only roles and disables trigger in demo works
   const trigger = screen.getByRole("button", { name: "Create YouTube draft" }) as HTMLButtonElement;
   assert.equal(trigger.disabled, true);
 });
+
+test("disables submit with inline message when YouTube title exceeds 100 characters and blocks unsafe youTubeUrl hrefs", () => {
+  // Unsafe javascript: URL must not render an anchor link.
+  renderModal({
+    project: makeProject({ youTubeUrl: "javascript:alert(1)" }),
+  });
+  assert.equal(screen.queryByRole("link", { name: "Published on YouTube" }), null);
+  cleanup();
+
+  // Safe https: URL renders Published on YouTube link.
+  renderModal({
+    project: makeProject({ youTubeUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ" }),
+  });
+  const ytLink = screen.getByRole("link", { name: "Published on YouTube" });
+  assert.equal(ytLink.getAttribute("href"), "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
+
+  fireEvent.click(screen.getByRole("button", { name: "Create YouTube draft" }));
+  const dialog = screen.getByRole("dialog");
+
+  fireEvent.click(within(dialog).getByLabelText("Public"));
+  fireEvent.click(within(dialog).getByLabelText("No, not made for kids"));
+  fireEvent.click(within(dialog).getByLabelText("No, no synthetic or altered content"));
+
+  const titleInput = within(dialog).getByLabelText(/YouTube title/i) as HTMLInputElement;
+  const submitButton = within(dialog).getByRole("button", {
+    name: "Create YouTube draft",
+  }) as HTMLButtonElement;
+  assert.equal(submitButton.disabled, false);
+
+  // 101-character title disables submit and displays clear inline message.
+  fireEvent.change(titleInput, { target: { value: "A".repeat(101) } });
+  assert.equal(submitButton.disabled, true);
+  within(dialog).getByText(/100 characters or fewer/i);
+
+  // Exactly 100 characters re-enables submit.
+  fireEvent.change(titleInput, { target: { value: "A".repeat(100) } });
+  assert.equal(submitButton.disabled, false);
+});

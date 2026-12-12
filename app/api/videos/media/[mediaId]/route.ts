@@ -7,9 +7,10 @@ const UUID_PATTERN =
 
 /**
  * Authenticated media playback redirect for rendered long-form MP4s and thumbnails.
- * Looks up the workspace's short-lived signed `geek-media` fetch address via GeekAPI
- * and issues a 302 redirect (`Cache-Control: no-store`) so HTML5 `<video>` handles
- * byte-range seeking directly without buffering large MP4 files in Next.js memory.
+ * Calls GeekAPI's tenant-scoped `GET /api/geek-video/media/{mediaId}/url` endpoint,
+ * validates the returned `geek-media` fetch address, and issues a 302 redirect
+ * (`Cache-Control: no-store`) so HTML5 `<video>` handles HTTP byte-range seeking
+ * directly without buffering large MP4 files in Next.js memory.
  */
 export async function GET(
   _request: Request,
@@ -25,20 +26,8 @@ export async function GET(
   }
 
   try {
-    const unsaved = await routeApi.unsavedMedia();
-    const target = trimmed.toLowerCase();
-    const match = unsaved.media.find((item) => item.mediaId.toLowerCase() === target);
-    if (!match) {
-      return Response.json(
-        {
-          error: "This media file is not available on staging for your workspace.",
-          code: "not_found",
-        },
-        { status: 404, headers: { "cache-control": "no-store" } },
-      );
-    }
-
-    if (!isMediaFetch(match.fetchUrl)) {
+    const media = await routeApi.videoMediaUrl(trimmed);
+    if (!isMediaFetch(media.url)) {
       return Response.json(
         {
           error: "The media server returned an unexpected fetch address.",
@@ -51,7 +40,7 @@ export async function GET(
     return new Response(null, {
       status: 302,
       headers: {
-        location: match.fetchUrl,
+        location: media.url,
         "cache-control": "no-store",
       },
     });

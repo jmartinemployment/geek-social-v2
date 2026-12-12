@@ -38,6 +38,21 @@ export interface YouTubeDraftModalProps {
 
 const YOUTUBE_TITLE_LIMIT = 100;
 
+function safeHttpUrl(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function parseTagsInput(raw: string): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -77,6 +92,7 @@ export function YouTubeDraftModal({
   const demoBlocked = demo || project.status === "demo_preview_only";
   const hasRenderedVideo = Boolean(project.longFormMediaId);
   const existingDraftId = createdDraft?.id ?? project.youTubeDraftId ?? null;
+  const safeYouTubeUrl = safeHttpUrl(project.youTubeUrl);
 
   const triggerDisabledReason = useMemo(() => {
     if (demoBlocked) {
@@ -117,8 +133,12 @@ export function YouTubeDraftModal({
     setOpen(false);
   };
 
+  const trimmedTitle = title.trim();
+  const titleTooLong = trimmedTitle.length > YOUTUBE_TITLE_LIMIT;
+
   const canSubmit =
-    title.trim().length > 0 &&
+    trimmedTitle.length > 0 &&
+    !titleTooLong &&
     privacy !== "" &&
     madeForKids !== null &&
     alteredContent !== null &&
@@ -126,13 +146,22 @@ export function YouTubeDraftModal({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (privacy === "" || madeForKids === null || alteredContent === null || !title.trim() || submitting) return;
+    if (
+      privacy === "" ||
+      madeForKids === null ||
+      alteredContent === null ||
+      !trimmedTitle ||
+      titleTooLong ||
+      submitting
+    ) {
+      return;
+    }
 
     const payload: CreateYouTubeDraftInput = {
       privacy,
       madeForKids,
       alteredContent,
-      title: title.trim(),
+      title: trimmedTitle,
       description,
       tags: parseTagsInput(tagsText),
       ...(project.thumbnailMediaId ? { thumbnailMediaId: project.thumbnailMediaId } : {}),
@@ -172,11 +201,11 @@ export function YouTubeDraftModal({
           </Link>
         ) : null}
 
-        {project.youTubeUrl ? (
+        {safeYouTubeUrl ? (
           <a
-            href={project.youTubeUrl}
+            href={safeYouTubeUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex items-center rounded-full bg-status-good-bg px-2.5 py-0.5 text-xs font-semibold text-status-good ring-1 ring-inset ring-status-good/20 hover:underline"
           >
             Published on YouTube
@@ -274,8 +303,14 @@ export function YouTubeDraftModal({
                       value={title}
                       onChange={(event) => setTitle(event.currentTarget.value)}
                       disabled={submitting}
+                      aria-invalid={titleTooLong || undefined}
                       className={fieldClass}
                     />
+                    {titleTooLong ? (
+                      <p className="m-0 text-xs font-medium text-status-bad">
+                        YouTube titles must be {YOUTUBE_TITLE_LIMIT} characters or fewer.
+                      </p>
+                    ) : null}
                   </div>
 
                   <div className="space-y-1.5">

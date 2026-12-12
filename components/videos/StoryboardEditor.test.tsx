@@ -714,23 +714,19 @@ test("empty new storyboard without brand kit contains zero hardcoded tenant name
   }
 });
 
-test("subscribes to video realtime events via LiveRefresh without polling and refreshes on matching project events", () => {
+test("subscribes only to storyboard-scoped live events via LiveRefresh without refreshing on JobProgress heartbeats", () => {
   const { subscribedEvents, emitLive, getRefreshCount } = renderEditor();
 
   const events = subscribedEvents();
-  for (const name of [
-    "ProjectUpdated",
-    "StoryboardUpdated",
-    "JobQueued",
-    "JobClaimed",
-    "JobProgress",
-    "JobCompleted",
-    "JobFailed",
-    "JobCancelled",
-    "Resync",
-    "resync",
-  ] as const) {
+  for (const name of ["StoryboardUpdated", "Resync", "resync"] as const) {
     assert.ok(events.includes(name), `expected live subscription for ${name}`);
+  }
+  for (const excluded of ["JobQueued", "JobClaimed", "JobProgress"] as const) {
+    assert.equal(
+      events.includes(excluded),
+      false,
+      `did not expect StoryboardEditor LiveRefresh to subscribe to ${excluded}`,
+    );
   }
 
   // Unrelated project event does not trigger refresh.

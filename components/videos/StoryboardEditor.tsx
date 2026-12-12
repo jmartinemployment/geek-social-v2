@@ -61,17 +61,11 @@ export interface StoryboardEditorProps {
   ) => Promise<SaveStoryboardResult>;
   onReloadStoryboard: (projectId: string) => Promise<ReloadStoryboardResult>;
   onStoryboardChange?: (storyboard: VideoStoryboard) => void;
+  disableLiveRefresh?: boolean;
 }
 
-const STUDIO_LIVE_EVENTS: LiveEventName[] = [
-  "ProjectUpdated",
+const STORYBOARD_LIVE_EVENTS: LiveEventName[] = [
   "StoryboardUpdated",
-  "JobQueued",
-  "JobClaimed",
-  "JobProgress",
-  "JobCompleted",
-  "JobFailed",
-  "JobCancelled",
   "Resync",
 ];
 
@@ -332,6 +326,7 @@ export function StoryboardEditor({
   onSaveStoryboard,
   onReloadStoryboard,
   onStoryboardChange,
+  disableLiveRefresh = false,
 }: StoryboardEditorProps) {
   const editable = canEditDrafts(role);
   const toast = useToast();
@@ -631,14 +626,16 @@ export function StoryboardEditor({
 
   return (
     <div className="space-y-6">
-      <LiveRefresh
-        events={STUDIO_LIVE_EVENTS}
-        matches={(body) => {
-          if (!body || typeof body !== "object" || !("projectId" in body)) return true;
-          const incomingId = (body as { projectId?: unknown }).projectId;
-          return !incomingId || incomingId === project.id;
-        }}
-      />
+      {disableLiveRefresh ? null : (
+        <LiveRefresh
+          events={STORYBOARD_LIVE_EVENTS}
+          matches={(body) => {
+            if (!body || typeof body !== "object" || !("projectId" in body)) return true;
+            const incomingId = (body as { projectId?: unknown }).projectId;
+            return typeof incomingId === "string" && incomingId === project.id;
+          }}
+        />
+      )}
 
       {demo ? (
         <Notice tone="info">
