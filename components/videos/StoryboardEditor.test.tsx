@@ -216,26 +216,28 @@ function renderEditor(options: {
     reconnect: () => {},
   };
 
-  const view = render(
+  const buildTree = (currentOptions: typeof options) => (
     <AppRouterContext.Provider value={router}>
       <LiveContext.Provider value={live}>
         <ToastProvider>
           <StoryboardEditor
-            project={options.project ?? makeProject()}
+            project={currentOptions.project ?? makeProject()}
             initialStoryboard={
-              options.initialStoryboard === undefined ? makeStoryboard() : options.initialStoryboard
+              currentOptions.initialStoryboard === undefined
+                ? makeStoryboard()
+                : currentOptions.initialStoryboard
             }
-            brand={options.brand === undefined ? makeBrand() : options.brand}
-            workspaceMedia={options.workspaceMedia ?? WORKSPACE_MEDIA}
-            role={options.role ?? "owner"}
-            demo={options.demo ?? false}
-            storyboardLoadError={options.storyboardLoadError ?? null}
+            brand={currentOptions.brand === undefined ? makeBrand() : currentOptions.brand}
+            workspaceMedia={currentOptions.workspaceMedia ?? WORKSPACE_MEDIA}
+            role={currentOptions.role ?? "owner"}
+            demo={currentOptions.demo ?? false}
+            storyboardLoadError={currentOptions.storyboardLoadError ?? null}
             onGenerateStoryboard={
-              options.onGenerateStoryboard ??
+              currentOptions.onGenerateStoryboard ??
               (async () => ({ ok: true, storyboard: makeStoryboard({ version: 1 }) }))
             }
             onSaveStoryboard={
-              options.onSaveStoryboard ??
+              currentOptions.onSaveStoryboard ??
               (async (_id, payload) => ({
                 ok: true,
                 storyboard: makeStoryboard({
@@ -251,17 +253,20 @@ function renderEditor(options: {
               }))
             }
             onReloadStoryboard={
-              options.onReloadStoryboard ??
+              currentOptions.onReloadStoryboard ??
               (async () => ({ ok: true, storyboard: makeStoryboard({ version: 5 }) }))
             }
           />
         </ToastProvider>
       </LiveContext.Provider>
-    </AppRouterContext.Provider>,
+    </AppRouterContext.Provider>
   );
+
+  const view = render(buildTree(options));
 
   return {
     ...view,
+    rerenderWith: (nextOptions: typeof options) => view.rerender(buildTree({ ...options, ...nextOptions })),
     getRefreshCount: () => refreshCount,
     subscribedEvents: () => [...listeners.keys()],
     emitLive: (name: LiveEventName, body: unknown = {}) => {
@@ -812,4 +817,187 @@ test("brand-new manual save sends expectedVersion 0 and conflict Dismiss preserv
   within(screen.getByTestId("guardrail-field-tags")).getByText(
     "Consider using a more specific tag.",
   );
+});
+
+test("preserves existing image and video layer props and text when unchanged on save", async () => {
+  const savedPayloads: UpsertVideoStoryboardInput[] = [];
+  const originalMediaLayer = {
+    kind: "video",
+    assetSlot: null,
+    mediaId: MEDIA_VIDEO_ID,
+    text: "Trimmed demo clip",
+    props: { trimStartMs: 1200, trimEndMs: 5400, opacity: 0.9 },
+  };
+  const boardWithRichMediaLayer = makeStoryboard({
+    scenes: [
+      {
+        sceneId: "scene-1",
+        chapterTitle: "Demo Clip",
+        narrationText: "Watch the estimator calculate totals automatically.",
+        visualPreset: "feature_callout",
+        layers: [
+          { kind: "brand_asset", assetSlot: "logo_light", mediaId: null, text: null, props: { corner: "top_left" } },
+          originalMediaLayer,
+        ],
+        titleOverlay: "Auto Totals",
+        generatedVisualMediaId: null,
+        shortCandidate: false,
+        shortHookHint: null,
+        estimatedDurationMs: 5000,
+      },
+    ],
+  });
+
+  renderEditor({
+    initialStoryboard: boardWithRichMediaLayer,
+    onSaveStoryboard: async (_projectId, payload) => {
+      savedPayloads.push(payload);
+      return {
+        ok: true,
+        storyboard: makeStoryboard({
+          ...payload,
+          tags: payload.tags ?? [],
+          voiceId: payload.voiceId ?? "am_mark",
+          canvasColor: payload.canvasColor ?? "#14213D",
+          fps: payload.fps ?? 24,
+          scenes: payload.scenes ?? [],
+          version: payload.expectedVersion + 1,
+        }),
+      };
+    },
+  });
+
+  // Edit narration only; keep brand asset slot and manual media layer unchanged.
+  const scene1 = screen.getByTestId("scene-card-0");
+  fireEvent.change(within(scene1).getByLabelText("Narration"), {
+    target: { value: "Watch the estimator compute line totals automatically." },
+  });
+
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Save storyboard" })[0]);
+  });
+
+  assert.equal(savedPayloads.length, 1);
+  const savedLayers = savedPayloads[0].scenes?.[0]?.layers ?? [];
+  assert.deepEqual(savedLayers[1], originalMediaLayer);
+});
+
+test("transient storyboardLoadError hides empty-state notice, blocks unguarded regeneration, and retries reload", async () => {
+  const reloadedIds: string[] = [];
+  const loadedStoryboard = makeStoryboard({
+    title: "Recovered Storyboard Title",
+    version: 4,
+  });
+
+  renderEditor({
+    initialStoryboard: null,
+    storyboardLoadError: "GeekAPI timed out while loading the storyboard.",
+    onReloadStoryboard: async (projectId) => {
+      reloadedIds.push(projectId);
+      return { ok: true, storyboard: loadedStoryboard };
+    },
+  });
+
+  // Load error alert is displayed and empty-state notice is suppressed.
+  const alert = screen.getByRole("alert");
+  within(alert).getByText("GeekAPI timed out while loading the storyboard.");
+  assert.equal(
+    Boolean(screen.queryByText(/No storyboard has been saved for this project yet/)),
+    false,
+    "expected empty-state notice to be hidden when storyboardLoadError is present",
+  );
+
+  // Generate grounded storyboard is disabled while the load error is unresolved.
+  const generateButton = screen.getByRole("button", {
+    name: "Generate grounded storyboard",
+  }) as HTMLButtonElement;
+  assert.equal(generateButton.disabled, true);
+
+  // Clicking Retry inside the load error banner reloads the latest storyboard and clears the error.
+  const retryButton = within(alert).getByRole("button", { name: "Retry" });
+  await act(async () => {
+    fireEvent.click(retryButton);
+  });
+
+  assert.deepEqual(reloadedIds, [PROJECT_ID]);
+  assert.equal(screen.queryByText("GeekAPI timed out while loading the storyboard."), null);
+  assert.equal(
+    (screen.getByLabelText("YouTube title") as HTMLInputElement).value,
+    "Recovered Storyboard Title",
+  );
+  screen.getByText("v4");
+  assert.equal(generateButton.disabled, false);
+});
+
+test("rerender with newer initialStoryboard updates idle or read-only editor while leaving dirty edits untouched", () => {
+  const initialBoard = makeStoryboard({
+    title: "Version Two Title",
+    version: 2,
+  });
+  const newerBoard = makeStoryboard({
+    title: "Version Three Live Title",
+    description: "Synced over live refresh.",
+    version: 3,
+    guardrailReport: {
+      passed: true,
+      errorCount: 0,
+      warningCount: 1,
+      issues: [
+        {
+          field: "title",
+          severity: "warning",
+          code: "LIVE_NOTE",
+          message: "Live guardrail warning from version 3.",
+          ruleId: null,
+          suggestion: null,
+        },
+      ],
+    },
+  });
+
+  // Idle / read-only viewer syncs immediately when initialStoryboard updates via LiveRefresh.
+  const { rerenderWith } = renderEditor({
+    initialStoryboard: initialBoard,
+    role: "reviewer",
+  });
+
+  assert.equal((screen.getByLabelText("YouTube title") as HTMLInputElement).value, "Version Two Title");
+  screen.getByText("v2");
+
+  rerenderWith({ initialStoryboard: newerBoard, role: "reviewer" });
+
+  assert.equal(
+    (screen.getByLabelText("YouTube title") as HTMLInputElement).value,
+    "Version Three Live Title",
+  );
+  assert.equal(
+    (screen.getByLabelText("Description") as HTMLTextAreaElement).value,
+    "Synced over live refresh.",
+  );
+  screen.getByText("v3");
+  within(screen.getByTestId("guardrail-field-title")).getByText(
+    "Live guardrail warning from version 3.",
+  );
+
+  cleanup();
+
+  // Dirty editor keeps unsaved edits and savedVersion untouched on LiveRefresh rerender.
+  const dirtyView = renderEditor({
+    initialStoryboard: initialBoard,
+    role: "editor",
+  });
+
+  fireEvent.change(screen.getByLabelText("YouTube title"), {
+    target: { value: "Operator Unsaved Edit" },
+  });
+  screen.getByText("Unsaved changes");
+
+  dirtyView.rerenderWith({ initialStoryboard: newerBoard, role: "editor" });
+
+  assert.equal(
+    (screen.getByLabelText("YouTube title") as HTMLInputElement).value,
+    "Operator Unsaved Edit",
+  );
+  screen.getByText("v2");
+  screen.getByText("Unsaved changes");
 });

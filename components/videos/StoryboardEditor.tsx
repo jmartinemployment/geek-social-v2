@@ -126,6 +126,7 @@ interface EditableScene {
   originalBrandAssetLayer: VideoSceneLayer | null;
   manualMediaId: string;
   manualMediaKind: "image" | "video";
+  originalManualMediaLayer: VideoSceneLayer | null;
   shortCandidate: boolean;
   shortHookHint: string;
   generatedVisualMediaId: string | null;
@@ -148,6 +149,7 @@ function createBlankScene(index: number, existingIds: Set<string> = new Set()): 
     originalBrandAssetLayer: null,
     manualMediaId: "",
     manualMediaKind: "image",
+    originalManualMediaLayer: null,
     shortCandidate: false,
     shortHookHint: "",
     generatedVisualMediaId: null,
@@ -184,6 +186,7 @@ function toEditableScene(scene: VideoScene): EditableScene {
     originalBrandAssetLayer: brandAssetLayer,
     manualMediaId: manualMediaLayer?.mediaId ?? "",
     manualMediaKind: manualMediaLayer?.kind === "video" ? "video" : "image",
+    originalManualMediaLayer: manualMediaLayer,
     shortCandidate: Boolean(scene.shortCandidate),
     shortHookHint: scene.shortHookHint ?? "",
     generatedVisualMediaId: scene.generatedVisualMediaId ?? null,
@@ -221,13 +224,21 @@ function toPayloadScene(scene: EditableScene, mediaById: Map<string, MediaItem>)
         ? "video"
         : "image"
       : scene.manualMediaKind;
-    layers.push({
-      kind,
-      assetSlot: null,
-      mediaId: trimmedMediaId,
-      text: null,
-      props: null,
-    });
+    if (
+      scene.originalManualMediaLayer &&
+      scene.originalManualMediaLayer.mediaId === trimmedMediaId &&
+      scene.originalManualMediaLayer.kind === kind
+    ) {
+      layers.push(scene.originalManualMediaLayer);
+    } else {
+      layers.push({
+        kind,
+        assetSlot: null,
+        mediaId: trimmedMediaId,
+        text: null,
+        props: null,
+      });
+    }
   }
 
   for (const extra of scene.extraLayers) {
@@ -356,10 +367,53 @@ export function StoryboardEditor({
   const [confirmRegenerate, setConfirmRegenerate] = useState<boolean>(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [conflictMessage, setConflictMessage] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(storyboardLoadError);
+  const [prevPropLoadError, setPrevPropLoadError] = useState<string | null>(storyboardLoadError);
+  const [prevPropStoryboard, setPrevPropStoryboard] = useState<VideoStoryboard | null>(
+    initialStoryboard,
+  );
 
   const [generating, startGenerate] = useTransition();
   const [saving, startSave] = useTransition();
   const [reloading, startReload] = useTransition();
+
+  const applyServerStoryboard = (board: VideoStoryboard) => {
+    setSavedVersion(board.version);
+    setHasExistingStoryboard(true);
+    setUpdatedAt(board.updatedAt);
+    setGuardrailReport(board.guardrailReport);
+    setTitle(board.title);
+    setDescription(board.description);
+    setTagsText(board.tags.join(", "));
+    setVoiceId(board.voiceId);
+    setCanvasColor(board.canvasColor);
+    setFps(board.fps);
+    setScenes(
+      board.scenes.length > 0 ? board.scenes.map(toEditableScene) : [createBlankScene(1)],
+    );
+    setHasUnsavedChanges(false);
+    setConflictMessage(null);
+    setActionError(null);
+    setLoadError(null);
+    setConfirmRegenerate(false);
+  };
+
+  if (storyboardLoadError !== prevPropLoadError) {
+    setPrevPropLoadError(storyboardLoadError);
+    setLoadError(storyboardLoadError);
+  }
+
+  if (initialStoryboard !== prevPropStoryboard) {
+    setPrevPropStoryboard(initialStoryboard);
+    if (
+      !hasUnsavedChanges &&
+      !conflictMessage &&
+      initialStoryboard &&
+      initialStoryboard.version !== savedVersion
+    ) {
+      applyServerStoryboard(initialStoryboard);
+    }
+  }
 
   const mediaById = useMemo(() => {
     const map = new Map<string, MediaItem>();
@@ -435,26 +489,6 @@ export function StoryboardEditor({
     return { map, unmapped };
   }, [guardrailReport, scenes.length]);
 
-  const applyServerStoryboard = (board: VideoStoryboard) => {
-    setSavedVersion(board.version);
-    setHasExistingStoryboard(true);
-    setUpdatedAt(board.updatedAt);
-    setGuardrailReport(board.guardrailReport);
-    setTitle(board.title);
-    setDescription(board.description);
-    setTagsText(board.tags.join(", "));
-    setVoiceId(board.voiceId);
-    setCanvasColor(board.canvasColor);
-    setFps(board.fps);
-    setScenes(
-      board.scenes.length > 0 ? board.scenes.map(toEditableScene) : [createBlankScene(1)],
-    );
-    setHasUnsavedChanges(false);
-    setConflictMessage(null);
-    setActionError(null);
-    setConfirmRegenerate(false);
-  };
-
   const markDirty = () => {
     setHasUnsavedChanges(true);
     setActionError(null);
@@ -511,7 +545,7 @@ export function StoryboardEditor({
   };
 
   const handleGenerateClick = () => {
-    if (!editable) return;
+    if (!editable || loadError) return;
     if (hasExistingStoryboard && !confirmRegenerate) {
       setConfirmRegenerate(true);
       return;
@@ -521,7 +555,7 @@ export function StoryboardEditor({
 
   const handleSaveSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!editable) return;
+    if (!editable || loadError) return;
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
@@ -567,7 +601,16 @@ export function StoryboardEditor({
       setActionError(null);
       const result = await onReloadStoryboard(project.id);
       if (!result.ok) {
-        setActionError(result.error);
+        if (result.status === 404 || result.code === "not_found") {
+          setLoadError(null);
+          setHasExistingStoryboard(false);
+          return;
+        }
+        if (loadError) {
+          setLoadError(result.error);
+        } else {
+          setActionError(result.error);
+        }
         return;
       }
       applyServerStoryboard(result.storyboard);
@@ -579,6 +622,7 @@ export function StoryboardEditor({
   const angleLabel = CONTENT_ANGLE_LABELS[project.contentAngle];
   const swatchValue = isValidHexColor(canvasColor) ? canvasColor : NEUTRAL_COLOR_SWATCH;
   const busy = generating || saving || reloading;
+  const blockedByLoadError = Boolean(loadError);
 
   return (
     <div className="space-y-6">
@@ -597,7 +641,20 @@ export function StoryboardEditor({
         </Notice>
       ) : null}
 
-      {storyboardLoadError ? <ErrorNote message={storyboardLoadError} /> : null}
+      {loadError ? (
+        <ErrorNote message={loadError}>
+          <div className="mt-3">
+            <button
+              type="button"
+              onClick={handleReloadLatest}
+              disabled={reloading}
+              className={buttonClass.secondary}
+            >
+              {reloading ? "Retrying..." : "Retry"}
+            </button>
+          </div>
+        </ErrorNote>
+      ) : null}
 
       {conflictMessage ? (
         <div
@@ -755,21 +812,25 @@ export function StoryboardEditor({
                     <button
                       type="button"
                       onClick={handleGenerateClick}
-                      disabled={busy}
+                      disabled={busy || blockedByLoadError}
                       className={buttonClass.secondary}
                     >
                       {generating ? "Generating storyboard..." : "Generate grounded storyboard"}
                     </button>
                   )}
 
-                  <button type="submit" disabled={busy} className={buttonClass.primary}>
+                  <button
+                    type="submit"
+                    disabled={busy || blockedByLoadError}
+                    className={buttonClass.primary}
+                  >
                     {saving ? "Saving storyboard..." : "Save storyboard"}
                   </button>
                 </div>
               ) : null}
             </div>
 
-            {!hasExistingStoryboard ? (
+            {!hasExistingStoryboard && !loadError ? (
               <Notice tone="info">
                 No storyboard has been saved for this project yet. Generate a grounded storyboard from the crawled source page or author your scenes manually below.
               </Notice>
@@ -779,7 +840,10 @@ export function StoryboardEditor({
           </div>
         </Panel>
 
-        <fieldset disabled={!editable || busy} className="space-y-6 disabled:opacity-75">
+        <fieldset
+          disabled={!editable || busy || blockedByLoadError}
+          className="space-y-6 disabled:opacity-75"
+        >
           <Panel title="Video metadata and render defaults">
             <div className="space-y-4">
               <div className="space-y-1">
@@ -1264,7 +1328,11 @@ export function StoryboardEditor({
                   : "Save this storyboard to validate copy guardrails and prepare for rendering."}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button type="submit" disabled={busy} className={buttonClass.primary}>
+              <button
+                type="submit"
+                disabled={busy || blockedByLoadError}
+                className={buttonClass.primary}
+              >
                 {saving ? "Saving storyboard..." : "Save storyboard"}
               </button>
             </div>
