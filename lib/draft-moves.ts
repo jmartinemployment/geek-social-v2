@@ -61,6 +61,23 @@ export const MOVABLE_PUBLISHING = ["waiting_account", "scheduling", "scheduled"]
 export const REVIVE_HINT = "Drag to a new time to revive it.";
 
 /**
+ * Whether an existing failed post is proven to have published nothing, so an explicit human Schedule or Reschedule click may
+ * safely delete the old failed post first instead of requiring a separate Remove step.
+ * Never returns true for outcome_unknown failures ("may have been published/posted") where the social network must be checked first.
+ */
+export function canReplaceFailedPost(post: Pick<Post, "status" | "failureKind" | "errorMessage"> | null | undefined): boolean {
+  if (!post || post.status !== "failed") return false;
+  const msg = (post.errorMessage ?? "").toLowerCase();
+  if (msg.includes("may have been") || msg.includes("outcome_unknown") || msg.includes("possibly published")) return false;
+  return (
+    post.failureKind === "missed_time" ||
+    post.failureKind === "still_processing" ||
+    post.failureKind === "rejected" ||
+    msg.includes("nothing was published")
+  );
+}
+
+/**
  * Whether a draft on the calendar may be dragged, and what a move does to it: why it stays (`ok: false`), or that it moves (`ok: true`)
  * and whether the move brings it back waiting for approval (`revives`, as GeekAPI's RescheduleLimits.Decide does) and whether its time
  * has passed (`past`). `stale` says why one that never published cannot go out where it stands, a missed, refused, stopped or past due

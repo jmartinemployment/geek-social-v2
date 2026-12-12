@@ -20,6 +20,7 @@ import {
   supportsFirstComment,
 } from "@/lib/accounts";
 import { firstCommentCount, firstCommentHints } from "@/lib/draft-edit";
+import { canReplaceFailedPost } from "@/lib/draft-moves";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import { buildUtmPreview } from "@/lib/utm";
@@ -336,6 +337,12 @@ function ScheduleForm({
       }
       if (utmPreview && utmCampaign.trim()) {
         request.utmParams = { campaign: utmCampaign.trim() };
+      }
+
+      const staleFailures = posts.filter((post) => post.accountId === accountId && canReplaceFailedPost(post));
+      for (const failed of staleFailures) {
+        const removed = await deletePost(failed.id);
+        if (!removed.ok) return setProblem(formatPublishingRefusal(removed.error));
       }
 
       const answer = await schedulePost(request);

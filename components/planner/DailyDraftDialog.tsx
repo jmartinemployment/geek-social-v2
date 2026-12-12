@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, useTransition } from "react";
 import type {
   ApproveResult,
@@ -440,9 +441,11 @@ export function DailyDraftDialog({
   };
 
   const onSave = () => {
-    if (readOnly || saving || (!changes && !whenChanged)) return;
-    const at = whenChanged ? instantOfFields(when) : null;
-    if (whenChanged && !at) {
+    const canSaveWords = !readOnly && Boolean(changes);
+    const canSaveTime = rule.ok && whenChanged;
+    if (saving || (!canSaveWords && !canSaveTime)) return;
+    const at = canSaveTime ? instantOfFields(when) : null;
+    if (canSaveTime && !at) {
       setSaved({ done: null, problem: "Pick a date and a time to move it to.", note: "Nothing was saved." });
       return;
     }
@@ -450,7 +453,7 @@ export function DailyDraftDialog({
       setSaved({ done: null, problem: `${dayAndClockIn(at, WEEK_ZONE)} ${WEEK_ZONE_WORDS} has passed. Pick a time ahead.`, note: "Nothing was saved." });
       return;
     }
-    const sending = changes;
+    const sending = canSaveWords ? changes : null;
     const reviving = stale;
     setSaved(null);
     // Said at once: an update inside the transition before its first answer would wait for the whole save.
@@ -623,9 +626,16 @@ export function DailyDraftDialog({
           </div>
 
           <div className="grid content-start gap-4">
-            {readOnly ? (
+              {readOnly ? (
               <>
                 <p className="font-semibold text-soft">{readOnly}</p>
+                {post?.status === "failed" ? (
+                  <ErrorNote message={formatPublishingRefusal(post.errorMessage ?? "Its previous post failed and nothing was published.")}>
+                    <Link href={`/planner?view=list#draft-${current.id}`} className="mt-1 inline-block font-semibold underline">
+                      Open in List to manage or remove the failed post
+                    </Link>
+                  </ErrorNote>
+                ) : null}
                 <section>
                   <h3 className="mb-1 font-semibold text-navy">Headline</h3>
                   <p className="whitespace-pre-wrap break-words">{headlineOf(current) || "It has no headline."}</p>
@@ -634,6 +644,59 @@ export function DailyDraftDialog({
                   <h3 className="mb-1 font-semibold text-navy">Caption</h3>
                   <p className="whitespace-pre-wrap break-words rounded-[3px] border border-field px-3 py-2">{current.bodyText}</p>
                 </section>
+                {rule.ok ? (
+                  <form onSubmit={(event) => event.preventDefault()} aria-label="Reschedule the draft" className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                    <fieldset disabled={saving} className="grid grid-cols-2 gap-3 disabled:opacity-70">
+                      <div>
+                        <label htmlFor={`${fieldId}-date`} className={labelClass}>
+                          Date ({WEEK_ZONE_WORDS})
+                        </label>
+                        <input
+                          id={`${fieldId}-date`}
+                          type="date"
+                          value={when.date}
+                          onChange={(event) => {
+                            const date = event.currentTarget.value;
+                            setWhen((was) => ({ ...was, date }));
+                          }}
+                          className={`${fieldClass} mt-1`}
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor={`${fieldId}-time`} className={labelClass}>
+                          Time ({WEEK_ZONE_WORDS})
+                        </label>
+                        <input
+                          id={`${fieldId}-time`}
+                          type="time"
+                          step={60}
+                          value={when.time}
+                          onChange={(event) => {
+                            const time = event.currentTarget.value;
+                            setWhen((was) => ({ ...was, time }));
+                          }}
+                          className={`${fieldClass} mt-1`}
+                        />
+                      </div>
+                      <p className="col-span-2 text-xs text-soft">
+                        Pick a new date and time (New York time) to revive this draft back to Waiting for approval so you can edit or approve it again.
+                      </p>
+                    </fieldset>
+                    {stale ? <Notice tone="warn">{REVIVE_NOTE}</Notice> : null}
+                    <div className="flex flex-wrap items-center gap-3">
+                      <button type="button" onClick={onSave} disabled={saving || !whenChanged} className={buttonClass.primary}>
+                        {saving ? "Rescheduling…" : "Reschedule"}
+                      </button>
+                      <p role="status" className="text-sm font-semibold text-navy">
+                        {stage ? STAGE_WORDS[stage] : ""}
+                      </p>
+                    </div>
+                    {saved?.done ? <Notice tone="good">{saved.done}</Notice> : null}
+                    {saved?.problem ? (
+                      <ErrorNote message={saved.problem}>{saved.note ? <p className="mt-1">{saved.note}</p> : null}</ErrorNote>
+                    ) : null}
+                  </form>
+                ) : null}
               </>
             ) : (
               // Save is a plain button, so a key in a field never sends the form; the form only groups the fields.

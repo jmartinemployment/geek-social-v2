@@ -6,7 +6,7 @@ import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResul
 import { REVIVE_NOTE } from "@/components/planner/DailyDraftDialog";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
 import { BRAND } from "@/lib/draft-edit";
-import { DEFAULT_DAILY_PLAN } from "@/lib/draft-moves";
+import { DEFAULT_DAILY_PLAN, canReplaceFailedPost } from "@/lib/draft-moves";
 import type { Post } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
 import type { CalendarView } from "@/lib/week";
@@ -778,4 +778,83 @@ test("a daily draft offers its caption and time; its headline and callout once G
   open("2026-12-05@420");
   assert.equal(field("Headline on the image").value, "Leads cool off by five");
   assert.equal(field("Starburst callout").value, "CALL THEM BACK");
+});
+
+test("a past due approved campaign draft whose post failed still shows Date, Time, and Reschedule in the dialog", async () => {
+  const asked: [string, string][] = [];
+  const failedDraft = campaign("c-ig-failed", {
+    platform: "instagram",
+    plannedFor: "2026-12-03",
+    plannedAt: "2026-12-03T23:00:00Z",
+    reviewState: "approved",
+    publishState: "scheduled",
+    publishAt: "2026-12-03T23:00:00Z",
+    postId: "post-ig-failed",
+  });
+  const failedPost = post("post-ig-failed", {
+    draftId: "c-ig-failed",
+    platform: "instagram",
+    postType: "graphic",
+    status: "failed",
+    scheduledFor: "2026-12-03T23:00:00Z",
+    errorMessage: "Instagram did not finish preparing the image.",
+  });
+
+  render(
+    planner({
+      drafts: [failedDraft],
+      posts: [failedPost],
+      reschedule: async (draftId, plannedAt) => {
+        asked.push([draftId, plannedAt]);
+        return {
+          ok: true,
+          draft: {
+            ...failedDraft,
+            plannedFor: "2026-12-05",
+            plannedAt,
+            reviewState: "waiting",
+            publishState: null,
+            publishAt: null,
+            postId: null,
+            updatedAt: "2026-12-04T12:00:05Z",
+          },
+        };
+      },
+    }),
+  );
+
+  fireEvent.click(within(cell("2026-12-03@1080")).getByRole("button", { name: /Payroll taxes done right/ }));
+  dialog().getByText("Its post is no longer scheduled, so it is not edited.");
+  assert.ok(dialog().getAllByText("Instagram did not finish preparing the image.").length >= 1);
+  assert.equal(dialog().getByRole("link", { name: /Open in List/ }).getAttribute("href"), "/planner?view=list#draft-c-ig-failed");
+
+  fireEvent.change(dateField(), { target: { value: "2026-12-05" } });
+  fireEvent.change(timeField(), { target: { value: "14:00" } });
+  await act(async () => {
+    fireEvent.click(dialog().getByRole("button", { name: "Reschedule" }));
+  });
+  assert.deepEqual(asked, [["c-ig-failed", "2026-12-05T19:00:00.000Z"]]);
+  dialog().getByText("It is now planned for Sat 5 Dec, 2:00 PM ET, waiting for approval.");
+});
+
+test("canReplaceFailedPost allows auto-removing proven-unposted failures and refuses outcome_unknown failures", () => {
+  assert.equal(
+    canReplaceFailedPost({
+      status: "failed",
+      failureKind: "other",
+      errorMessage: "Google refused the local post. Google refused the call (HTTP 403, SERVICE_DISABLED). Nothing was published.",
+    }),
+    true,
+  );
+  assert.equal(canReplaceFailedPost({ status: "failed", failureKind: "rejected", errorMessage: "Bad image." }), true);
+  assert.equal(canReplaceFailedPost({ status: "failed", failureKind: "missed_time", errorMessage: "Late." }), true);
+  assert.equal(
+    canReplaceFailedPost({
+      status: "failed",
+      failureKind: "other",
+      errorMessage: "The connection to Google broke during the call. It may have been posted: check the Business Profile before scheduling it again.",
+    }),
+    false,
+  );
+  assert.equal(canReplaceFailedPost({ status: "published", failureKind: null, errorMessage: null }), false);
 });
