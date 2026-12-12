@@ -1,7 +1,8 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { refresh, revalidatePath } from "next/cache";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
+import type { UpsertTenantBrandInput } from "@/lib/geekapi/video/types";
 
 const textOf = (form: FormData, key: string) => String(form.get(key) ?? "").trim();
 const optionalTextOf = (form: FormData, key: string) => {
@@ -139,4 +140,26 @@ export async function crawlBrandMonitorNowAction(monitorId: string): Promise<Act
     const woke = await actionApi.crawlBrandMonitorNow(monitorId);
     return `Wake signal sent for ${woke.seedUrl} (${woke.crawlType}).`;
   });
+}
+
+export async function saveVideoBrandAction(input: UpsertTenantBrandInput): Promise<ActionResult> {
+  const slug = input.slug.trim();
+  const appName = input.appName.trim();
+  if (!appName || !slug) {
+    return { ok: false, error: "Enter both a video brand name and a brand slug before saving." };
+  }
+
+  const result = await act(async () => {
+    await actionApi.updateVideoBrand({
+      ...input,
+      slug,
+      appName,
+    });
+    return "Video brand kit saved.";
+  });
+  if (result.ok) {
+    revalidatePath("/brand");
+    revalidatePath("/videos");
+  }
+  return result;
 }
