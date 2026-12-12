@@ -6,6 +6,10 @@ import { actionApi } from "@/lib/geekapi/server";
 import type {
   CreateShortDraftsInput,
   CreateYouTubeDraftInput,
+  GenerateSceneVisualInput,
+  GenerateThumbnailInput,
+  GeneratedSceneVisual,
+  GeneratedThumbnail,
   PlanVideoShortsInput,
   PlannedShortsResult,
   RenderJob,
@@ -51,6 +55,14 @@ export type DeleteShortActionResult =
 export type CreateShortDraftsActionResult =
   | { ok: true; drafts: VideoDraft[] }
   | { ok: false; error: string; code?: string | null; status?: number };
+
+export type GenerateSceneVisualActionResult =
+  | { ok: true; visual: GeneratedSceneVisual }
+  | { ok: false; conflict?: boolean; error: string; code?: string | null; status?: number };
+
+export type GenerateThumbnailActionResult =
+  | { ok: true; thumbnail: GeneratedThumbnail }
+  | { ok: false; conflict?: boolean; error: string; code?: string | null; status?: number };
 
 export async function generateStoryboardAction(
   projectId: string,
@@ -410,6 +422,74 @@ export async function createShortDraftsAction(
         ok: false,
         error: err.message,
         code: err.code,
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function generateSceneVisualAction(
+  projectId: string,
+  sceneId: string,
+  input?: GenerateSceneVisualInput,
+): Promise<GenerateSceneVisualActionResult> {
+  const trimmedProjectId = projectId.trim();
+  const trimmedSceneId = sceneId.trim();
+  if (!trimmedProjectId || !trimmedSceneId) {
+    return {
+      ok: false,
+      error: "A project ID and scene ID are required before generating scene art.",
+    };
+  }
+
+  try {
+    const visual = await actionApi.generateSceneVisual(
+      trimmedProjectId,
+      trimmedSceneId,
+      input ?? {},
+    );
+    revalidatePath(`/videos/${trimmedProjectId}`);
+    revalidatePath("/videos");
+    return { ok: true, visual };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        conflict: err.status === 409 || err.code === "conflict",
+        error: err.message,
+        code: err.code ?? (err.status === 429 ? "rate_limited" : null),
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function generateThumbnailAction(
+  projectId: string,
+  input?: GenerateThumbnailInput,
+): Promise<GenerateThumbnailActionResult> {
+  const trimmed = projectId.trim();
+  if (!trimmed) {
+    return {
+      ok: false,
+      error: "Choose a video project before generating a thumbnail.",
+    };
+  }
+
+  try {
+    const thumbnail = await actionApi.generateThumbnail(trimmed, input ?? {});
+    revalidatePath(`/videos/${trimmed}`);
+    revalidatePath("/videos");
+    return { ok: true, thumbnail };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        conflict: err.status === 409 || err.code === "conflict",
+        error: err.message,
+        code: err.code ?? (err.status === 429 ? "rate_limited" : null),
         status: err.status,
       };
     }

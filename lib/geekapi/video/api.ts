@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Send } from "@/lib/api-client";
 import { readChecked } from "@/lib/api-error";
 import {
+  generatedSceneVisualSchema,
+  generatedThumbnailSchema,
   plannedShortsResultSchema,
   renderJobSchema,
   tenantBrandSchema,
@@ -16,6 +18,8 @@ import {
   type CreateShortDraftsInput,
   type CreateVideoProjectInput,
   type CreateYouTubeDraftInput,
+  type GenerateSceneVisualInput,
+  type GenerateThumbnailInput,
   type ListToolsPagesInput,
   type PlanVideoShortsInput,
   type RenderLongFormVideoInput,
@@ -86,6 +90,25 @@ export function videoApi(send: Send) {
         await send(`${base}/projects/${id(projectId)}/storyboard/generate`, json({})),
         videoStoryboardSchema,
         "the generated storyboard",
+      ),
+    generateSceneVisual: async (
+      projectId: string,
+      sceneId: string,
+      input?: GenerateSceneVisualInput,
+    ) =>
+      readChecked(
+        await send(
+          `${base}/projects/${id(projectId)}/scenes/${id(sceneId)}/generate-visual`,
+          json(input ?? {}),
+        ),
+        generatedSceneVisualSchema,
+        "the generated scene visual",
+      ),
+    generateThumbnail: async (projectId: string, input?: GenerateThumbnailInput) =>
+      readChecked(
+        await send(`${base}/projects/${id(projectId)}/thumbnail/generate`, json(input ?? {})),
+        generatedThumbnailSchema,
+        "the generated thumbnail",
       ),
 
     renderLongFormVideo: async (projectId: string, input?: RenderLongFormVideoInput) =>

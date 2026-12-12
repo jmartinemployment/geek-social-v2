@@ -18,7 +18,9 @@ import {
 } from "@/components/videos/ShortsStudioPanel";
 import {
   StoryboardEditor,
+  type GenerateSceneVisualResult,
   type GenerateStoryboardResult,
+  type GenerateThumbnailResult,
   type ReloadStoryboardResult,
   type SaveStoryboardResult,
 } from "@/components/videos/StoryboardEditor";
@@ -30,6 +32,8 @@ import type { MediaItem } from "@/lib/geekapi/runs/types";
 import type {
   CreateShortDraftsInput,
   CreateYouTubeDraftInput,
+  GenerateSceneVisualInput,
+  GenerateThumbnailInput,
   PlanVideoShortsInput,
   RenderJob,
   TenantBrand,
@@ -58,6 +62,15 @@ export interface VideoStudioClientProps {
     payload: UpsertVideoStoryboardInput,
   ) => Promise<SaveStoryboardResult>;
   onReloadStoryboard: (projectId: string) => Promise<ReloadStoryboardResult>;
+  onGenerateSceneVisual?: (
+    projectId: string,
+    sceneId: string,
+    input?: GenerateSceneVisualInput,
+  ) => Promise<GenerateSceneVisualResult>;
+  onGenerateThumbnail?: (
+    projectId: string,
+    input?: GenerateThumbnailInput,
+  ) => Promise<GenerateThumbnailResult>;
   onRenderLongForm: (projectId: string, scenePadMs?: number) => Promise<RenderJobActionResult>;
   onReExport: (projectId: string) => Promise<RenderJobActionResult>;
   onCancelJob: (projectId: string, jobId: string) => Promise<RenderJobActionResult>;
@@ -127,6 +140,8 @@ export function VideoStudioClient({
   onGenerateStoryboard,
   onSaveStoryboard,
   onReloadStoryboard,
+  onGenerateSceneVisual,
+  onGenerateThumbnail,
   onRenderLongForm,
   onReExport,
   onCancelJob,
@@ -152,7 +167,9 @@ export function VideoStudioClient({
 
   if (initialProject !== prevPropProject) {
     setPrevPropProject(initialProject);
-    setProject(initialProject);
+    if (!(initialProject.version < project.version)) {
+      setProject(initialProject);
+    }
   }
 
   if (initialStoryboard !== prevPropStoryboard) {
@@ -178,6 +195,14 @@ export function VideoStudioClient({
       ...(patch.status ? { status: patch.status } : {}),
       ...(patch.longFormMediaId !== undefined ? { longFormMediaId: patch.longFormMediaId } : {}),
       ...(patch.localProjectPath !== undefined ? { localProjectPath: patch.localProjectPath } : {}),
+    }));
+  };
+
+  const handleThumbnailGenerated = (thumbnailMediaId: string, projectVersion?: number) => {
+    setProject((prev) => ({
+      ...prev,
+      thumbnailMediaId,
+      ...(projectVersion !== undefined ? { version: Math.max(prev.version, projectVersion) } : {}),
     }));
   };
 
@@ -321,7 +346,10 @@ export function VideoStudioClient({
           onGenerateStoryboard={onGenerateStoryboard}
           onSaveStoryboard={onSaveStoryboard}
           onReloadStoryboard={onReloadStoryboard}
+          onGenerateSceneVisual={onGenerateSceneVisual}
+          onGenerateThumbnail={onGenerateThumbnail}
           onStoryboardChange={setStoryboard}
+          onThumbnailGenerated={handleThumbnailGenerated}
         />
       </div>
 

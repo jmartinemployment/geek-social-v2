@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import type { LiveEventName } from "@/components/LiveProvider";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -21,6 +22,10 @@ import type { MediaItem } from "@/lib/geekapi/runs/types";
 import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
 import {
   VIDEO_VISUAL_PRESETS,
+  type GenerateSceneVisualInput,
+  type GenerateThumbnailInput,
+  type GeneratedSceneVisual,
+  type GeneratedThumbnail,
   type GuardrailIssue,
   type GuardrailReport,
   type TenantBrand,
@@ -46,6 +51,14 @@ export type ReloadStoryboardResult =
   | { ok: true; storyboard: VideoStoryboard }
   | { ok: false; error: string; code?: string | null; status?: number };
 
+export type GenerateSceneVisualResult =
+  | { ok: true; visual: GeneratedSceneVisual }
+  | { ok: false; conflict?: boolean; error: string; code?: string | null; status?: number };
+
+export type GenerateThumbnailResult =
+  | { ok: true; thumbnail: GeneratedThumbnail }
+  | { ok: false; conflict?: boolean; error: string; code?: string | null; status?: number };
+
 export interface StoryboardEditorProps {
   project: VideoProject;
   initialStoryboard: VideoStoryboard | null;
@@ -60,7 +73,17 @@ export interface StoryboardEditorProps {
     payload: UpsertVideoStoryboardInput,
   ) => Promise<SaveStoryboardResult>;
   onReloadStoryboard: (projectId: string) => Promise<ReloadStoryboardResult>;
+  onGenerateSceneVisual?: (
+    projectId: string,
+    sceneId: string,
+    input?: GenerateSceneVisualInput,
+  ) => Promise<GenerateSceneVisualResult>;
+  onGenerateThumbnail?: (
+    projectId: string,
+    input?: GenerateThumbnailInput,
+  ) => Promise<GenerateThumbnailResult>;
   onStoryboardChange?: (storyboard: VideoStoryboard) => void;
+  onThumbnailGenerated?: (thumbnailMediaId: string, projectVersion?: number) => void;
   disableLiveRefresh?: boolean;
 }
 
@@ -72,6 +95,74 @@ const STORYBOARD_LIVE_EVENTS: LiveEventName[] = [
 const STANDARD_FPS_OPTIONS = [24, 30, 60] as const;
 const NEUTRAL_COLOR_SWATCH = "#000000";
 const YOUTUBE_TITLE_TARGET = 100;
+const DISALLOWED_DASH_RE = /[\u2014\u2013]/;
+const DISALLOWED_ABBREV_RE = /\bsmbs?\b/i;
+
+function findVisualCopyHintError(fields: Array<{ label: string; value: string }>): string | null {
+  for (const field of fields) {
+    if (DISALLOWED_DASH_RE.test(field.value)) {
+      return `${field.label} contains a long typographic dash. Replace it with a comma, period, or standard hyphen before generating.`;
+    }
+    if (DISALLOWED_ABBREV_RE.test(field.value)) {
+      return `${field.label} uses a shorthand abbreviation. Write "small businesses" in full before generating.`;
+    }
+  }
+  return null;
+}
+
+interface SceneVisualDraft {
+  open: boolean;
+  prompt: string;
+  overlayTitle: string;
+  overlaySubtitle: string;
+  useMascotReference: boolean;
+  error: string | null;
+}
+
+function GeneratedMediaPreview({
+  mediaId,
+  alt,
+  width,
+  height,
+  testId,
+}: {
+  mediaId: string;
+  alt: string;
+  width: number;
+  height: number;
+  testId: string;
+}) {
+  const [failedMediaId, setFailedMediaId] = useState<string | null>(null);
+  const broken = failedMediaId === mediaId;
+  const src = `/api/videos/media/${encodeURIComponent(mediaId)}`;
+
+  if (broken) {
+    return (
+      <div
+        data-testid={`${testId}-fallback`}
+        className="flex aspect-video w-full flex-col items-center justify-center rounded-lg border border-line bg-white px-4 py-6 text-center text-xs text-soft"
+      >
+        <p className="m-0 font-semibold text-navy">Preview image could not be loaded.</p>
+        <p className="m-0 mt-1 font-mono text-[11px]">{mediaId}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-line bg-white">
+      <Image
+        data-testid={testId}
+        src={src}
+        alt={alt}
+        width={width}
+        height={height}
+        unoptimized
+        onError={() => setFailedMediaId(mediaId)}
+        className="aspect-video h-auto w-full object-cover"
+      />
+    </div>
+  );
+}
 
 const VISUAL_PRESET_LABELS: Record<VideoVisualPreset, string> = {
   logo_intro: "Logo intro",
@@ -325,10 +416,14 @@ export function StoryboardEditor({
   onGenerateStoryboard,
   onSaveStoryboard,
   onReloadStoryboard,
+  onGenerateSceneVisual,
+  onGenerateThumbnail,
   onStoryboardChange,
+  onThumbnailGenerated,
   disableLiveRefresh = false,
 }: StoryboardEditorProps) {
   const editable = canEditDrafts(role);
+  const demoBlocked = demo || project.status === "demo_preview_only";
   const toast = useToast();
 
   const [savedVersion, setSavedVersion] = useState<number>(initialStoryboard?.version ?? 0);
@@ -375,6 +470,28 @@ export function StoryboardEditor({
   const [generating, startGenerate] = useTransition();
   const [saving, startSave] = useTransition();
   const [reloading, startReload] = useTransition();
+
+  const [sceneVisualDrafts, setSceneVisualDrafts] = useState<Record<string, SceneVisualDraft>>({});
+  const [generatingSceneId, setGeneratingSceneId] = useState<string | null>(null);
+
+  const [thumbnailMediaId, setThumbnailMediaId] = useState<string | null>(
+    project.thumbnailMediaId ?? null,
+  );
+  const [prevPropThumbnailMediaId, setPrevPropThumbnailMediaId] = useState<string | null>(
+    project.thumbnailMediaId ?? null,
+  );
+  const [thumbnailDrawerOpen, setThumbnailDrawerOpen] = useState<boolean>(false);
+  const [thumbnailOverlayTitle, setThumbnailOverlayTitle] = useState<string>("");
+  const [thumbnailOverlaySubtitle, setThumbnailOverlaySubtitle] = useState<string>("");
+  const [thumbnailPrompt, setThumbnailPrompt] = useState<string>("");
+  const [thumbnailUseMascot, setThumbnailUseMascot] = useState<boolean>(true);
+  const [thumbnailError, setThumbnailError] = useState<string | null>(null);
+  const [generatingThumbnail, setGeneratingThumbnail] = useState<boolean>(false);
+
+  if ((project.thumbnailMediaId ?? null) !== prevPropThumbnailMediaId) {
+    setPrevPropThumbnailMediaId(project.thumbnailMediaId ?? null);
+    setThumbnailMediaId(project.thumbnailMediaId ?? null);
+  }
 
   const shouldTrackLoadError = !hasExistingStoryboard && !hasUnsavedChanges;
   const blockedByLoadError = Boolean(loadError) && shouldTrackLoadError;
@@ -625,9 +742,193 @@ export function StoryboardEditor({
     });
   };
 
+  const updateSceneVisualDraft = (sceneId: string, patch: Partial<SceneVisualDraft>) => {
+    setSceneVisualDrafts((prev) => {
+      const existing = prev[sceneId] ?? {
+        open: false,
+        prompt: "",
+        overlayTitle: "",
+        overlaySubtitle: "",
+        useMascotReference: true,
+        error: null,
+      };
+      return {
+        ...prev,
+        [sceneId]: { ...existing, ...patch },
+      };
+    });
+  };
+
+  const handleToggleSceneVisualDrawer = (scene: EditableScene) => {
+    if (!editable || demoBlocked || !onGenerateSceneVisual) return;
+    setSceneVisualDrafts((prev) => {
+      const existing = prev[scene.sceneId];
+      if (existing?.open) {
+        return {
+          ...prev,
+          [scene.sceneId]: { ...existing, open: false, error: null },
+        };
+      }
+      const defaultOverlayTitle = scene.titleOverlay.trim() || scene.chapterTitle.trim();
+      return {
+        ...prev,
+        [scene.sceneId]: {
+          open: true,
+          prompt: existing?.prompt ?? "",
+          overlayTitle:
+            existing && existing.overlayTitle.trim().length > 0
+              ? existing.overlayTitle
+              : defaultOverlayTitle,
+          overlaySubtitle: existing?.overlaySubtitle ?? "",
+          useMascotReference: existing?.useMascotReference ?? true,
+          error: null,
+        },
+      };
+    });
+  };
+
+  const handleClearSceneArt = (index: number) => {
+    if (!editable) return;
+    updateScene(index, { generatedVisualMediaId: null });
+    toast.info("Cleared custom scene art. Save the storyboard to keep brand-kit motion graphics.");
+  };
+
+  const handleGenerateSceneVisual = async (scene: EditableScene) => {
+    if (
+      !editable ||
+      demoBlocked ||
+      !onGenerateSceneVisual ||
+      generatingSceneId !== null ||
+      generatingThumbnail
+    ) {
+      return;
+    }
+
+    const draft = sceneVisualDrafts[scene.sceneId] ?? {
+      open: true,
+      prompt: "",
+      overlayTitle: scene.titleOverlay.trim() || scene.chapterTitle.trim(),
+      overlaySubtitle: "",
+      useMascotReference: true,
+      error: null,
+    };
+
+    const copyHintError = findVisualCopyHintError([
+      { label: "Creative prompt", value: draft.prompt },
+      { label: "Overlay title", value: draft.overlayTitle },
+      { label: "Overlay subtitle", value: draft.overlaySubtitle },
+    ]);
+    if (copyHintError) {
+      updateSceneVisualDraft(scene.sceneId, { error: copyHintError });
+      return;
+    }
+
+    const payload: GenerateSceneVisualInput = {
+      ...(draft.prompt.trim() ? { prompt: draft.prompt.trim() } : {}),
+      ...(draft.overlayTitle.trim() ? { overlayTitle: draft.overlayTitle.trim() } : {}),
+      ...(draft.overlaySubtitle.trim() ? { overlaySubtitle: draft.overlaySubtitle.trim() } : {}),
+      useMascotReference: draft.useMascotReference,
+    };
+
+    updateSceneVisualDraft(scene.sceneId, { error: null });
+    setGeneratingSceneId(scene.sceneId);
+    try {
+      const result = await onGenerateSceneVisual(project.id, scene.sceneId, payload);
+      if (!result.ok) {
+        if (result.conflict || result.status === 409 || result.code === "conflict") {
+          setConflictMessage(result.error);
+        }
+        updateSceneVisualDraft(scene.sceneId, { error: result.error });
+        return;
+      }
+
+      setScenes((prev) =>
+        prev.map((item) =>
+          item.sceneId === result.visual.sceneId
+            ? { ...item, generatedVisualMediaId: result.visual.mediaId }
+            : item,
+        ),
+      );
+      setSavedVersion((prev) => Math.max(prev, result.visual.storyboardVersion));
+      setUpdatedAt(result.visual.updatedAt);
+      updateSceneVisualDraft(scene.sceneId, { open: false, error: null });
+      toast.success("Mascot scene art generated.");
+    } finally {
+      setGeneratingSceneId(null);
+    }
+  };
+
+  const handleToggleThumbnailDrawer = () => {
+    if (!editable || demoBlocked || !onGenerateThumbnail) return;
+    setThumbnailDrawerOpen((prev) => {
+      if (prev) {
+        setThumbnailError(null);
+        return false;
+      }
+      setThumbnailOverlayTitle((current) =>
+        current.trim().length > 0 ? current : title.trim() || project.sourceTitle,
+      );
+      setThumbnailError(null);
+      return true;
+    });
+  };
+
+  const handleGenerateThumbnail = async () => {
+    if (
+      !editable ||
+      demoBlocked ||
+      !onGenerateThumbnail ||
+      generatingThumbnail ||
+      generatingSceneId !== null
+    ) {
+      return;
+    }
+
+    const copyHintError = findVisualCopyHintError([
+      { label: "Overlay title", value: thumbnailOverlayTitle },
+      { label: "Overlay subtitle", value: thumbnailOverlaySubtitle },
+      { label: "Creative direction prompt", value: thumbnailPrompt },
+    ]);
+    if (copyHintError) {
+      setThumbnailError(copyHintError);
+      return;
+    }
+
+    const payload: GenerateThumbnailInput = {
+      ...(thumbnailPrompt.trim() ? { prompt: thumbnailPrompt.trim() } : {}),
+      ...(thumbnailOverlayTitle.trim() ? { overlayTitle: thumbnailOverlayTitle.trim() } : {}),
+      ...(thumbnailOverlaySubtitle.trim()
+        ? { overlaySubtitle: thumbnailOverlaySubtitle.trim() }
+        : {}),
+      useMascotReference: thumbnailUseMascot,
+    };
+
+    setThumbnailError(null);
+    setGeneratingThumbnail(true);
+    try {
+      const result = await onGenerateThumbnail(project.id, payload);
+      if (!result.ok) {
+        setThumbnailError(result.error);
+        return;
+      }
+
+      setThumbnailMediaId(result.thumbnail.thumbnailMediaId);
+      onThumbnailGenerated?.(
+        result.thumbnail.thumbnailMediaId,
+        result.thumbnail.projectVersion,
+      );
+      setThumbnailDrawerOpen(false);
+      setThumbnailError(null);
+      toast.success("YouTube thumbnail generated.");
+    } finally {
+      setGeneratingThumbnail(false);
+    }
+  };
+
   const statusMeta = PROJECT_STATUS_META[project.status];
   const angleLabel = CONTENT_ANGLE_LABELS[project.contentAngle];
   const swatchValue = isValidHexColor(canvasColor) ? canvasColor : NEUTRAL_COLOR_SWATCH;
+  const anyVisualGenerating = generatingSceneId !== null || generatingThumbnail;
   const busy = generating || saving || reloading;
 
   return (
@@ -797,12 +1098,29 @@ export function StoryboardEditor({
 
               {editable ? (
                 <div className="flex flex-wrap items-center gap-2">
+                  {onGenerateThumbnail ? (
+                    <button
+                      type="button"
+                      onClick={handleToggleThumbnailDrawer}
+                      disabled={busy || anyVisualGenerating || blockedByLoadError || demoBlocked}
+                      title={
+                        demoBlocked
+                          ? "Demo workspaces cannot generate custom thumbnails."
+                          : undefined
+                      }
+                      aria-expanded={thumbnailDrawerOpen}
+                      className={buttonClass.secondary}
+                    >
+                      {thumbnailDrawerOpen ? "Hide thumbnail generator" : "Generate thumbnail"}
+                    </button>
+                  ) : null}
+
                   {confirmRegenerate ? (
                     <>
                       <button
                         type="button"
                         onClick={runGenerate}
-                        disabled={busy}
+                        disabled={busy || anyVisualGenerating}
                         className={buttonClass.danger}
                       >
                         {generating ? "Generating..." : "Confirm regenerate"}
@@ -810,7 +1128,7 @@ export function StoryboardEditor({
                       <button
                         type="button"
                         onClick={() => setConfirmRegenerate(false)}
-                        disabled={busy}
+                        disabled={busy || anyVisualGenerating}
                         className={buttonClass.quiet}
                       >
                         Cancel
@@ -820,7 +1138,7 @@ export function StoryboardEditor({
                     <button
                       type="button"
                       onClick={handleGenerateClick}
-                      disabled={busy || blockedByLoadError}
+                      disabled={busy || anyVisualGenerating || blockedByLoadError}
                       className={buttonClass.secondary}
                     >
                       {generating ? "Generating storyboard..." : "Generate grounded storyboard"}
@@ -829,7 +1147,7 @@ export function StoryboardEditor({
 
                   <button
                     type="submit"
-                    disabled={busy || blockedByLoadError}
+                    disabled={busy || anyVisualGenerating || blockedByLoadError}
                     className={buttonClass.primary}
                   >
                     {saving ? "Saving storyboard..." : "Save storyboard"}
@@ -837,6 +1155,150 @@ export function StoryboardEditor({
                 </div>
               ) : null}
             </div>
+
+            {thumbnailMediaId ? (
+              <div
+                data-testid="storyboard-thumbnail-section"
+                className="flex flex-col gap-3 rounded-xl border border-line bg-ground p-3.5 sm:flex-row sm:items-center"
+              >
+                <div className="w-full sm:w-56 sm:shrink-0">
+                  <GeneratedMediaPreview
+                    mediaId={thumbnailMediaId}
+                    alt={`YouTube thumbnail for ${project.sourceTitle}`}
+                    width={640}
+                    height={360}
+                    testId="project-thumbnail-preview"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="m-0 text-sm font-semibold text-navy">YouTube thumbnail preview</p>
+                    <Badge tone="good">1280x720 attached</Badge>
+                  </div>
+                  <p className="m-0 text-xs text-soft">
+                    This custom thumbnail is linked to the project for render previews and YouTube draft uploads.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {editable && !demoBlocked && onGenerateThumbnail && thumbnailDrawerOpen ? (
+              <div
+                data-testid="thumbnail-generator-drawer"
+                className="space-y-4 rounded-xl border border-line bg-ground p-4"
+              >
+                <div className="space-y-1">
+                  <h3 className="m-0 font-heading text-sm font-bold text-navy">
+                    Generate 1280x720 YouTube thumbnail
+                  </h3>
+                  <p className="m-0 text-xs text-soft">
+                    Create a widescreen thumbnail with crisp headline overlays and optional workspace mascot reference.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="space-y-1">
+                    <label htmlFor="thumbnail-overlay-title" className={labelClass}>
+                      Thumbnail overlay title
+                    </label>
+                    <input
+                      id="thumbnail-overlay-title"
+                      type="text"
+                      maxLength={200}
+                      value={thumbnailOverlayTitle}
+                      onChange={(event) => {
+                        setThumbnailOverlayTitle(event.currentTarget.value);
+                        setThumbnailError(null);
+                      }}
+                      disabled={generatingThumbnail}
+                      placeholder="Headline text rendered on the thumbnail"
+                      className={fieldClass}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label htmlFor="thumbnail-overlay-subtitle" className={labelClass}>
+                      Thumbnail overlay subtitle
+                    </label>
+                    <input
+                      id="thumbnail-overlay-subtitle"
+                      type="text"
+                      maxLength={300}
+                      value={thumbnailOverlaySubtitle}
+                      onChange={(event) => {
+                        setThumbnailOverlaySubtitle(event.currentTarget.value);
+                        setThumbnailError(null);
+                      }}
+                      disabled={generatingThumbnail}
+                      placeholder="Optional supporting line"
+                      className={fieldClass}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <label htmlFor="thumbnail-prompt" className={labelClass}>
+                    Thumbnail creative direction prompt
+                  </label>
+                  <textarea
+                    id="thumbnail-prompt"
+                    rows={2}
+                    maxLength={4000}
+                    value={thumbnailPrompt}
+                    onChange={(event) => {
+                      setThumbnailPrompt(event.currentTarget.value);
+                      setThumbnailError(null);
+                    }}
+                    disabled={generatingThumbnail}
+                    placeholder="Optional scene composition, lighting, or expression guidance."
+                    className={fieldClass}
+                  />
+                </div>
+
+                <div className="flex items-start gap-2.5 text-sm text-navy">
+                  <input
+                    id="thumbnail-use-mascot"
+                    type="checkbox"
+                    checked={thumbnailUseMascot}
+                    onChange={(event) => setThumbnailUseMascot(event.currentTarget.checked)}
+                    disabled={generatingThumbnail}
+                    className="mt-1 h-4 w-4 rounded border-slate-300 text-orange focus:ring-orange/30"
+                  />
+                  <div className="space-y-0.5">
+                    <label htmlFor="thumbnail-use-mascot" className="block font-semibold text-navy">
+                      Use workspace mascot reference
+                    </label>
+                    <p className="m-0 text-xs text-soft">
+                      Uses your brand kit mascot image as a visual reference when available.
+                    </p>
+                  </div>
+                </div>
+
+                {thumbnailError ? <ErrorNote message={thumbnailError} /> : null}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleGenerateThumbnail()}
+                    disabled={generatingThumbnail || generatingSceneId !== null}
+                    className={buttonClass.primary}
+                  >
+                    {generatingThumbnail ? "Generating thumbnail..." : "Create thumbnail"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThumbnailDrawerOpen(false);
+                      setThumbnailError(null);
+                    }}
+                    disabled={generatingThumbnail}
+                    className={buttonClass.quiet}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
 
             {!hasExistingStoryboard && !blockedByLoadError ? (
               <Notice tone="info">
@@ -1038,6 +1500,8 @@ export function StoryboardEditor({
                   ? scene.manualMediaId
                   : "";
                 const sceneLayerIssues = issuesByField.map.get(`scenes[${index}].layers`) ?? [];
+                const visualDraft = sceneVisualDrafts[scene.sceneId];
+                const isGeneratingThisScene = generatingSceneId === scene.sceneId;
 
                 return (
                   <article
@@ -1260,6 +1724,214 @@ export function StoryboardEditor({
                       </div>
                     </div>
 
+                    <div
+                      data-testid={`scene-visual-section-${scene.sceneId}`}
+                      className="space-y-3 rounded-lg border border-slate-200 bg-white p-3"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-navy">Mascot scene art</span>
+                          {scene.generatedVisualMediaId ? (
+                            <Badge tone="good">Custom art attached</Badge>
+                          ) : (
+                            <Badge tone="neutral">Brand-kit motion graphics</Badge>
+                          )}
+                        </div>
+
+                        {editable ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            {scene.generatedVisualMediaId ? (
+                              <button
+                                type="button"
+                                onClick={() => handleClearSceneArt(index)}
+                                disabled={busy || anyVisualGenerating}
+                                className={buttonClass.secondary}
+                              >
+                                Clear art
+                              </button>
+                            ) : null}
+
+                            {onGenerateSceneVisual ? (
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSceneVisualDrawer(scene)}
+                                disabled={
+                                  busy ||
+                                  anyVisualGenerating ||
+                                  blockedByLoadError ||
+                                  demoBlocked ||
+                                  !hasExistingStoryboard
+                                }
+                                title={
+                                  demoBlocked
+                                    ? "Demo workspaces cannot generate mascot scene art."
+                                    : !hasExistingStoryboard
+                                      ? "Save the storyboard first before generating scene art."
+                                      : undefined
+                                }
+                                aria-expanded={Boolean(visualDraft?.open)}
+                                className={buttonClass.secondary}
+                              >
+                                {visualDraft?.open
+                                  ? "Hide art generator"
+                                  : "Generate mascot scene art"}
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : null}
+                      </div>
+
+                      {editable && demoBlocked && onGenerateSceneVisual ? (
+                        <p className="m-0 text-xs text-soft">
+                          Demo workspaces are preview-only and cannot generate custom scene art.
+                        </p>
+                      ) : null}
+
+                      {scene.generatedVisualMediaId ? (
+                        <div className="max-w-sm">
+                          <GeneratedMediaPreview
+                            mediaId={scene.generatedVisualMediaId}
+                            alt={`Generated scene visual for ${scene.chapterTitle || scene.sceneId}`}
+                            width={640}
+                            height={360}
+                            testId={`scene-visual-preview-${scene.sceneId}`}
+                          />
+                        </div>
+                      ) : null}
+
+                      {editable && !demoBlocked && onGenerateSceneVisual && visualDraft?.open ? (
+                        <div
+                          data-testid={`scene-visual-drawer-${scene.sceneId}`}
+                          className="space-y-3 rounded-lg border border-line bg-ground p-3.5"
+                        >
+                          <div className="grid gap-3 md:grid-cols-2">
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`scene-${scene.sceneId}-visual-overlay-title`}
+                                className={labelClass}
+                              >
+                                Scene overlay title
+                              </label>
+                              <input
+                                id={`scene-${scene.sceneId}-visual-overlay-title`}
+                                type="text"
+                                maxLength={200}
+                                value={visualDraft.overlayTitle}
+                                onChange={(event) =>
+                                  updateSceneVisualDraft(scene.sceneId, {
+                                    overlayTitle: event.currentTarget.value,
+                                    error: null,
+                                  })
+                                }
+                                disabled={isGeneratingThisScene}
+                                placeholder="Optional crisp SVG headline"
+                                className={fieldClass}
+                              />
+                            </div>
+
+                            <div className="space-y-1">
+                              <label
+                                htmlFor={`scene-${scene.sceneId}-visual-overlay-subtitle`}
+                                className={labelClass}
+                              >
+                                Scene overlay subtitle
+                              </label>
+                              <input
+                                id={`scene-${scene.sceneId}-visual-overlay-subtitle`}
+                                type="text"
+                                maxLength={300}
+                                value={visualDraft.overlaySubtitle}
+                                onChange={(event) =>
+                                  updateSceneVisualDraft(scene.sceneId, {
+                                    overlaySubtitle: event.currentTarget.value,
+                                    error: null,
+                                  })
+                                }
+                                disabled={isGeneratingThisScene}
+                                placeholder="Optional supporting subtitle"
+                                className={fieldClass}
+                              />
+                            </div>
+                          </div>
+
+                          <div className="space-y-1">
+                            <label
+                              htmlFor={`scene-${scene.sceneId}-visual-prompt`}
+                              className={labelClass}
+                            >
+                              Creative prompt
+                            </label>
+                            <textarea
+                              id={`scene-${scene.sceneId}-visual-prompt`}
+                              rows={2}
+                              maxLength={4000}
+                              value={visualDraft.prompt}
+                              onChange={(event) =>
+                                updateSceneVisualDraft(scene.sceneId, {
+                                  prompt: event.currentTarget.value,
+                                  error: null,
+                                })
+                              }
+                              disabled={isGeneratingThisScene}
+                              placeholder="Optional art direction for this scene."
+                              className={fieldClass}
+                            />
+                          </div>
+
+                          <div className="flex items-start gap-2.5 text-sm text-navy">
+                            <input
+                              id={`scene-${scene.sceneId}-visual-use-mascot`}
+                              type="checkbox"
+                              checked={visualDraft.useMascotReference}
+                              onChange={(event) =>
+                                updateSceneVisualDraft(scene.sceneId, {
+                                  useMascotReference: event.currentTarget.checked,
+                                })
+                              }
+                              disabled={isGeneratingThisScene}
+                              className="mt-1 h-4 w-4 rounded border-slate-300 text-orange focus:ring-orange/30"
+                            />
+                            <div className="space-y-0.5">
+                              <label
+                                htmlFor={`scene-${scene.sceneId}-visual-use-mascot`}
+                                className="block font-semibold text-navy"
+                              >
+                                Use workspace mascot reference
+                              </label>
+                              <p className="m-0 text-xs text-soft">
+                                Keeps character styling consistent with your workspace mascot asset.
+                              </p>
+                            </div>
+                          </div>
+
+                          {visualDraft.error ? <ErrorNote message={visualDraft.error} /> : null}
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleGenerateSceneVisual(scene)}
+                              disabled={anyVisualGenerating || busy}
+                              className={buttonClass.primary}
+                            >
+                              {isGeneratingThisScene
+                                ? "Generating scene art..."
+                                : "Generate scene art"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateSceneVisualDraft(scene.sceneId, { open: false, error: null })
+                              }
+                              disabled={isGeneratingThisScene}
+                              className={buttonClass.quiet}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
                     <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-3">
                       <div className="flex items-start gap-2.5 text-sm text-navy">
                         <input
@@ -1338,7 +2010,7 @@ export function StoryboardEditor({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="submit"
-                disabled={busy || blockedByLoadError}
+                disabled={busy || anyVisualGenerating || blockedByLoadError}
                 className={buttonClass.primary}
               >
                 {saving ? "Saving storyboard..." : "Save storyboard"}

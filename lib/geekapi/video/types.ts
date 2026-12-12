@@ -105,6 +105,10 @@ export const SHORT_DRAFT_PLATFORMS = [
 export const shortDraftPlatformSchema = z.enum(SHORT_DRAFT_PLATFORMS);
 export type ShortDraftPlatform = z.infer<typeof shortDraftPlatformSchema>;
 
+export const VISUAL_IMAGE_PROVIDERS = ["openai", "google-imagen", "ideogram"] as const;
+export const visualImageProviderSchema = z.enum(VISUAL_IMAGE_PROVIDERS);
+export type VisualImageProvider = z.infer<typeof visualImageProviderSchema>;
+
 const uuidStringSchema = z.string().min(1);
 const isoTimestampSchema = z
   .string()
@@ -375,6 +379,27 @@ export const videoMediaFetchUrlSchema = z.object({
 });
 export type VideoMediaFetchUrl = z.infer<typeof videoMediaFetchUrlSchema>;
 
+export const generatedSceneVisualSchema = z.object({
+  projectId: uuidStringSchema,
+  sceneId: z.string().min(1),
+  mediaId: uuidStringSchema,
+  contentType: z.string().min(1),
+  provider: z.string().min(1),
+  storyboardVersion: z.number().int().nonnegative(),
+  updatedAt: isoTimestampSchema,
+});
+export type GeneratedSceneVisual = z.infer<typeof generatedSceneVisualSchema>;
+
+export const generatedThumbnailSchema = z.object({
+  projectId: uuidStringSchema,
+  thumbnailMediaId: uuidStringSchema,
+  contentType: z.string().min(1),
+  provider: z.string().min(1),
+  projectVersion: z.number().int().nonnegative(),
+  updatedAt: isoTimestampSchema,
+});
+export type GeneratedThumbnail = z.infer<typeof generatedThumbnailSchema>;
+
 // ----- Request Input Types -----
 
 export interface UpsertTenantBrandInput {
@@ -479,4 +504,22 @@ export interface CreateShortDraftsInput {
   platforms?: ShortDraftPlatform[];
   ctaText?: string;
   captions?: Partial<Record<ShortDraftPlatform, string>>;
+}
+
+export interface GenerateSceneVisualInput {
+  prompt?: string;
+  overlayTitle?: string;
+  overlaySubtitle?: string;
+  provider?: VisualImageProvider;
+  useMascotReference?: boolean;
+  referenceMediaId?: string;
+}
+
+export interface GenerateThumbnailInput {
+  prompt?: string;
+  overlayTitle?: string;
+  overlaySubtitle?: string;
+  provider?: VisualImageProvider;
+  useMascotReference?: boolean;
+  referenceMediaId?: string;
 }

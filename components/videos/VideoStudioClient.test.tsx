@@ -8,12 +8,20 @@ import { LiveContext, type LiveEventName } from "@/components/LiveProvider";
 import { ToastProvider } from "@/components/Toaster";
 import { VideoStudioClient } from "@/components/videos/VideoStudioClient";
 import type {
+  CreateYouTubeDraftInput,
+  GenerateSceneVisualInput,
+  GenerateThumbnailInput,
   RenderJob,
   UpsertVideoStoryboardInput,
   VideoProject,
   VideoShort,
   VideoStoryboard,
 } from "@/lib/geekapi/video/types";
+import type {
+  GenerateSceneVisualResult,
+  GenerateThumbnailResult,
+} from "@/components/videos/StoryboardEditor";
+import type { CreateYouTubeDraftActionResult } from "@/components/videos/YouTubeDraftModal";
 
 const originalFormData = globalThis.FormData;
 
@@ -131,6 +139,19 @@ function renderStudio(options: {
     projectId: string,
     payload: UpsertVideoStoryboardInput,
   ) => Promise<{ ok: true; storyboard: VideoStoryboard }>;
+  onGenerateSceneVisual?: (
+    projectId: string,
+    sceneId: string,
+    input?: GenerateSceneVisualInput,
+  ) => Promise<GenerateSceneVisualResult>;
+  onGenerateThumbnail?: (
+    projectId: string,
+    input?: GenerateThumbnailInput,
+  ) => Promise<GenerateThumbnailResult>;
+  onCreateYouTubeDraft?: (
+    projectId: string,
+    input: CreateYouTubeDraftInput,
+  ) => Promise<CreateYouTubeDraftActionResult>;
 } = {}) {
   let refreshCount = 0;
   const listeners = new Map<LiveEventName, Set<(body: unknown) => void>>();
@@ -197,10 +218,15 @@ function renderStudio(options: {
               }))
             }
             onReloadStoryboard={async () => ({ ok: true, storyboard: makeStoryboard({ version: 4 }) })}
+            onGenerateSceneVisual={currentOptions.onGenerateSceneVisual}
+            onGenerateThumbnail={currentOptions.onGenerateThumbnail}
             onRenderLongForm={async () => ({ ok: false, error: "not mocked" })}
             onReExport={async () => ({ ok: false, error: "not mocked" })}
             onCancelJob={async () => ({ ok: false, error: "not mocked" })}
-            onCreateYouTubeDraft={async () => ({ ok: false, error: "not mocked" })}
+            onCreateYouTubeDraft={
+              currentOptions.onCreateYouTubeDraft ??
+              (async () => ({ ok: false, error: "not mocked" }))
+            }
             onPlanShorts={async () => ({ ok: false, error: "not mocked" })}
             onUpdateShort={async () => ({ ok: false, conflict: false, error: "not mocked" })}
             onDeleteShort={async () => ({ ok: false, error: "not mocked" })}
@@ -397,4 +423,95 @@ test("VideoStudioClient subscribes LiveRefresh to ShortsPlanned, ShortUpdated, a
     });
   });
   assert.equal(getRefreshCount(), 3);
+});
+
+test("VideoStudioClient propagates generated thumbnail across StoryboardEditor, RenderProgressPanel, and YouTubeDraftModal", async () => {
+  const LONG_FORM_MEDIA_ID = "77777777-7777-4777-8777-777777777777";
+  const GENERATED_THUMB_ID = "88888888-8888-4888-8888-888888888888";
+  const draftInputs: CreateYouTubeDraftInput[] = [];
+
+  renderStudio({
+    initialProject: makeProject({
+      status: "rendered",
+      longFormMediaId: LONG_FORM_MEDIA_ID,
+      thumbnailMediaId: null,
+      version: 2,
+    }),
+    onGenerateThumbnail: async (projectId) => ({
+      ok: true,
+      thumbnail: {
+        projectId,
+        thumbnailMediaId: GENERATED_THUMB_ID,
+        contentType: "image/png",
+        provider: "openai",
+        projectVersion: 3,
+        updatedAt: "2026-12-12T12:30:00Z",
+      },
+    }),
+    onCreateYouTubeDraft: async (_projectId, input) => {
+      draftInputs.push(input);
+      return {
+        ok: true,
+        draft: {
+          id: "99999999-9999-4999-8999-999999999991",
+          workspaceId: WORKSPACE_ID,
+          runId: null,
+          method: "geek_video",
+          platform: "youtube",
+          postType: "video",
+          title: input.title ?? "Version Two Storyboard",
+          bodyText: input.description ?? "",
+          mediaId: LONG_FORM_MEDIA_ID,
+          carouselSlides: null,
+          hashtags: null,
+          createdAt: "2026-12-12T12:35:00Z",
+          updatedAt: "2026-12-12T12:35:00Z",
+          linkUrl: null,
+          sourceVideoProjectId: PROJECT_ID,
+          awaitingYouTubeUrl: false,
+        },
+      };
+    },
+  });
+
+  // Generate thumbnail from StoryboardEditor.
+  fireEvent.click(screen.getByRole("button", { name: "Generate thumbnail" }));
+  const drawer = screen.getByTestId("thumbnail-generator-drawer");
+  await act(async () => {
+    fireEvent.click(within(drawer).getByRole("button", { name: "Create thumbnail" }));
+  });
+
+  const expectedSrc = `/api/videos/media/${GENERATED_THUMB_ID}`;
+
+  // 1) StoryboardEditor shows the generated thumbnail preview.
+  assert.equal(
+    new URL(
+      (screen.getByTestId("project-thumbnail-preview") as HTMLImageElement).src,
+      window.location.href,
+    ).pathname,
+    expectedSrc,
+  );
+
+  // 2) RenderProgressPanel immediately reflects the new thumbnail on its preview image and video poster.
+  const renderThumbImg = screen.getByAltText(
+    "Rendered video thumbnail for Invoice Estimator Walkthrough",
+  ) as HTMLImageElement;
+  assert.equal(
+    new URL(renderThumbImg.src, window.location.href).pathname,
+    expectedSrc,
+  );
+
+  // 3) YouTubeDraftModal submits the new project.thumbnailMediaId immediately.
+  fireEvent.click(screen.getByRole("button", { name: "Create YouTube draft" }));
+  const dialog = screen.getByRole("dialog");
+  fireEvent.click(within(dialog).getByLabelText("Unlisted"));
+  fireEvent.click(within(dialog).getByLabelText("No, not made for kids"));
+  fireEvent.click(within(dialog).getByLabelText("No, no synthetic or altered content"));
+
+  await act(async () => {
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create YouTube draft" }));
+  });
+
+  assert.equal(draftInputs.length, 1);
+  assert.equal(draftInputs[0]?.thumbnailMediaId, GENERATED_THUMB_ID);
 });

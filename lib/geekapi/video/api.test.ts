@@ -442,3 +442,90 @@ test("videoMediaUrl fetches signed media address from /api/geek-video/media/{med
     refusedNaming("expiresAt"),
   );
 });
+
+test("generateSceneVisual and generateThumbnail call exact GeekAPI routes, encode sceneId, and validate schemas", async () => {
+  const sceneVisualPayload = {
+    projectId: PROJECT_ID,
+    sceneId: "scene/1 hero",
+    mediaId: MEDIA_ID,
+    contentType: "image/png",
+    provider: "openai",
+    storyboardVersion: 3,
+    updatedAt: "2026-12-12T10:15:00Z",
+  };
+  const sceneCall = recorder(sceneVisualPayload);
+  const visual = await sceneCall.api.generateSceneVisual(PROJECT_ID, "scene/1 hero", {
+    prompt: "Mascot demonstrating automated invoice tracking.",
+    overlayTitle: "Invoice Scanner",
+    overlaySubtitle: "Built for small businesses",
+    useMascotReference: true,
+  });
+  assert.deepEqual(visual, sceneVisualPayload);
+  assert.equal(
+    sceneCall.calls[0]?.path,
+    `/api/geek-video/projects/${PROJECT_ID}/scenes/scene%2F1%20hero/generate-visual`,
+  );
+  assert.equal(sceneCall.calls[0]?.init?.method, "POST");
+  assert.deepEqual(sceneCall.calls[0]?.init?.headers, { "Content-Type": "application/json" });
+  assert.deepEqual(JSON.parse(String(sceneCall.calls[0]?.init?.body)), {
+    prompt: "Mascot demonstrating automated invoice tracking.",
+    overlayTitle: "Invoice Scanner",
+    overlaySubtitle: "Built for small businesses",
+    useMascotReference: true,
+  });
+
+  const defaultSceneCall = recorder({ ...sceneVisualPayload, sceneId: "scene-1" });
+  await defaultSceneCall.api.generateSceneVisual(PROJECT_ID, "scene-1");
+  assert.equal(defaultSceneCall.calls[0]?.init?.body, "{}");
+
+  await assert.rejects(
+    recorder({ ...sceneVisualPayload, storyboardVersion: -1 }).api.generateSceneVisual(PROJECT_ID, "scene-1"),
+    refusedNaming("storyboardVersion"),
+  );
+
+  const notConfigured = recorder(
+    { error: "No image provider is configured.", code: "not_configured" },
+    503,
+  );
+  await assert.rejects(
+    notConfigured.api.generateSceneVisual(PROJECT_ID, "scene-1"),
+    (err: unknown) => {
+      assert.ok(err instanceof ApiError);
+      assert.equal(err.status, 503);
+      assert.equal(err.code, "not_configured");
+      return true;
+    },
+  );
+
+  const thumbnailPayload = {
+    projectId: PROJECT_ID,
+    thumbnailMediaId: MEDIA_ID,
+    contentType: "image/png",
+    provider: "google-imagen",
+    projectVersion: 3,
+    updatedAt: "2026-12-12T10:20:00Z",
+  };
+  const thumbCall = recorder(thumbnailPayload);
+  const thumb = await thumbCall.api.generateThumbnail(PROJECT_ID, {
+    overlayTitle: "Invoice Scanner Guide",
+    overlaySubtitle: "Save hours each week",
+    useMascotReference: true,
+  });
+  assert.deepEqual(thumb, thumbnailPayload);
+  assert.equal(thumbCall.calls[0]?.path, `/api/geek-video/projects/${PROJECT_ID}/thumbnail/generate`);
+  assert.equal(thumbCall.calls[0]?.init?.method, "POST");
+  assert.deepEqual(JSON.parse(String(thumbCall.calls[0]?.init?.body)), {
+    overlayTitle: "Invoice Scanner Guide",
+    overlaySubtitle: "Save hours each week",
+    useMascotReference: true,
+  });
+
+  const defaultThumbCall = recorder(thumbnailPayload);
+  await defaultThumbCall.api.generateThumbnail(PROJECT_ID);
+  assert.equal(defaultThumbCall.calls[0]?.init?.body, "{}");
+
+  await assert.rejects(
+    recorder({ ...thumbnailPayload, thumbnailMediaId: "" }).api.generateThumbnail(PROJECT_ID),
+    refusedNaming("thumbnailMediaId"),
+  );
+});

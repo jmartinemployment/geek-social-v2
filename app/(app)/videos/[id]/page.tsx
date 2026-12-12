@@ -6,7 +6,9 @@ import {
   createShortDraftsAction,
   createYouTubeDraftAction,
   deleteShortAction,
+  generateSceneVisualAction,
   generateStoryboardAction,
+  generateThumbnailAction,
   planShortsAction,
   reExportVideoAction,
   reloadStoryboardAction,
@@ -105,6 +107,8 @@ async function VideoProjectStudioBody({
       onGenerateStoryboard={generateStoryboardAction}
       onSaveStoryboard={saveStoryboardAction}
       onReloadStoryboard={reloadStoryboardAction}
+      onGenerateSceneVisual={generateSceneVisualAction}
+      onGenerateThumbnail={generateThumbnailAction}
       onRenderLongForm={renderLongFormAction}
       onReExport={reExportVideoAction}
       onCancelJob={cancelRenderJobAction}

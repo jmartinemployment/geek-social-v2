@@ -8,12 +8,16 @@ import { LiveContext, type LiveEventName } from "@/components/LiveProvider";
 import { ToastProvider } from "@/components/Toaster";
 import {
   StoryboardEditor,
+  type GenerateSceneVisualResult,
   type GenerateStoryboardResult,
+  type GenerateThumbnailResult,
   type ReloadStoryboardResult,
   type SaveStoryboardResult,
 } from "@/components/videos/StoryboardEditor";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 import type {
+  GenerateSceneVisualInput,
+  GenerateThumbnailInput,
   TenantBrand,
   UpsertVideoStoryboardInput,
   VideoProject,
@@ -185,6 +189,16 @@ function renderEditor(options: {
     payload: UpsertVideoStoryboardInput,
   ) => Promise<SaveStoryboardResult>;
   onReloadStoryboard?: (projectId: string) => Promise<ReloadStoryboardResult>;
+  onGenerateSceneVisual?: (
+    projectId: string,
+    sceneId: string,
+    input?: GenerateSceneVisualInput,
+  ) => Promise<GenerateSceneVisualResult>;
+  onGenerateThumbnail?: (
+    projectId: string,
+    input?: GenerateThumbnailInput,
+  ) => Promise<GenerateThumbnailResult>;
+  onThumbnailGenerated?: (thumbnailMediaId: string, projectVersion?: number) => void;
 } = {}) {
   let refreshCount = 0;
   const listeners = new Map<LiveEventName, Set<(body: unknown) => void>>();
@@ -256,6 +270,9 @@ function renderEditor(options: {
               currentOptions.onReloadStoryboard ??
               (async () => ({ ok: true, storyboard: makeStoryboard({ version: 5 }) }))
             }
+            onGenerateSceneVisual={currentOptions.onGenerateSceneVisual}
+            onGenerateThumbnail={currentOptions.onGenerateThumbnail}
+            onThumbnailGenerated={currentOptions.onThumbnailGenerated}
           />
         </ToastProvider>
       </LiveContext.Provider>
@@ -1107,4 +1124,305 @@ test("transient background storyboardLoadError after storyboard is loaded and di
 
   assert.deepEqual(savedTitles, ["Dirty Unsaved Operator Title"]);
   screen.getByText("v3");
+});
+
+test("StoryboardEditor generates per-scene mascot art without clobbering sibling edits and advances savedVersion", async () => {
+  const GENERATED_SCENE_MEDIA_ID = "12121212-1212-4121-8121-121212121212";
+  const visualCalls: Array<{
+    projectId: string;
+    sceneId: string;
+    input: GenerateSceneVisualInput | undefined;
+  }> = [];
+  const savedPayloads: UpsertVideoStoryboardInput[] = [];
+
+  renderEditor({
+    initialStoryboard: makeStoryboard({ version: 2 }),
+    onGenerateSceneVisual: async (projectId, sceneId, input) => {
+      visualCalls.push({ projectId, sceneId, input });
+      return {
+        ok: true,
+        visual: {
+          projectId,
+          sceneId,
+          mediaId: GENERATED_SCENE_MEDIA_ID,
+          contentType: "image/png",
+          provider: "openai",
+          storyboardVersion: 3,
+          updatedAt: "2026-12-12T12:00:00Z",
+        },
+      };
+    },
+    onSaveStoryboard: async (_projectId, payload) => {
+      savedPayloads.push(payload);
+      return {
+        ok: true,
+        storyboard: makeStoryboard({
+          title: payload.title,
+          description: payload.description,
+          tags: payload.tags ?? [],
+          scenes: payload.scenes ?? [],
+          version: payload.expectedVersion + 1,
+        }),
+      };
+    },
+  });
+
+  // Edit scene-2 narration before generating art on scene-1.
+  const scene2Card = screen.getByTestId("scene-card-1");
+  fireEvent.change(within(scene2Card).getByLabelText("Narration"), {
+    target: { value: "Keep this unsaved narration edit on scene two." },
+  });
+
+  // Open the scene-1 visual drawer and verify overlayTitle pre-fills from scene.titleOverlay.
+  const scene1Card = screen.getByTestId("scene-card-0");
+  fireEvent.click(within(scene1Card).getByRole("button", { name: "Generate mascot scene art" }));
+
+  const drawer = within(scene1Card).getByTestId("scene-visual-drawer-scene-1");
+  assert.equal(
+    (within(drawer).getByLabelText("Scene overlay title") as HTMLInputElement).value,
+    "Invoice Estimator",
+  );
+  assert.equal(
+    (within(drawer).getByLabelText("Use workspace mascot reference") as HTMLInputElement).checked,
+    true,
+  );
+
+  fireEvent.change(within(drawer).getByLabelText("Scene overlay subtitle"), {
+    target: { value: "Built for small businesses" },
+  });
+  fireEvent.change(within(drawer).getByLabelText("Creative prompt"), {
+    target: { value: "Friendly mascot holding a clean estimate sheet." },
+  });
+
+  await act(async () => {
+    fireEvent.click(within(drawer).getByRole("button", { name: "Generate scene art" }));
+  });
+
+  assert.equal(visualCalls.length, 1);
+  assert.equal(visualCalls[0]?.projectId, PROJECT_ID);
+  assert.equal(visualCalls[0]?.sceneId, "scene-1");
+  assert.deepEqual(visualCalls[0]?.input, {
+    prompt: "Friendly mascot holding a clean estimate sheet.",
+    overlayTitle: "Invoice Estimator",
+    overlaySubtitle: "Built for small businesses",
+    useMascotReference: true,
+  });
+
+  // Preview image renders via same-origin proxy and sibling edit on scene-2 is preserved.
+  const previewImg = within(scene1Card).getByTestId("scene-visual-preview-scene-1") as HTMLImageElement;
+  assert.equal(
+    new URL(previewImg.src, window.location.href).pathname,
+    `/api/videos/media/${GENERATED_SCENE_MEDIA_ID}`,
+  );
+  assert.equal(
+    (within(screen.getByTestId("scene-card-1")).getByLabelText("Narration") as HTMLTextAreaElement).value,
+    "Keep this unsaved narration edit on scene two.",
+  );
+  // Version badge advanced to v3 cleanly.
+  screen.getByText("v3");
+
+  // Saving storyboard now sends expectedVersion: 3 (no false 409) and includes scene-1 mediaId + scene-2 edit.
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Save storyboard" })[0]);
+  });
+
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0]?.expectedVersion, 3);
+  assert.equal(savedPayloads[0]?.scenes?.[0]?.generatedVisualMediaId, GENERATED_SCENE_MEDIA_ID);
+  assert.equal(
+    savedPayloads[0]?.scenes?.[1]?.narrationText,
+    "Keep this unsaved narration edit on scene two.",
+  );
+
+  // Broken image fallback renders gracefully on image error.
+  fireEvent.error(within(scene1Card).getByTestId("scene-visual-preview-scene-1"));
+  within(scene1Card).getByTestId("scene-visual-preview-scene-1-fallback");
+});
+
+test("StoryboardEditor clears scene art back to brand-kit motion graphics and persists null on save", async () => {
+  const EXISTING_MEDIA_ID = "13131313-1313-4131-8131-131313131313";
+  const savedPayloads: UpsertVideoStoryboardInput[] = [];
+  const board = makeStoryboard();
+  board.scenes[0].generatedVisualMediaId = EXISTING_MEDIA_ID;
+
+  renderEditor({
+    initialStoryboard: board,
+    onGenerateSceneVisual: async () => ({ ok: false, error: "not called" }),
+    onSaveStoryboard: async (_projectId, payload) => {
+      savedPayloads.push(payload);
+      return {
+        ok: true,
+        storyboard: makeStoryboard({
+          scenes: payload.scenes ?? [],
+          version: payload.expectedVersion + 1,
+        }),
+      };
+    },
+  });
+
+  const scene1Card = screen.getByTestId("scene-card-0");
+  within(scene1Card).getByTestId("scene-visual-preview-scene-1");
+  fireEvent.click(within(scene1Card).getByRole("button", { name: "Clear art" }));
+
+  assert.equal(within(scene1Card).queryByTestId("scene-visual-preview-scene-1"), null);
+  screen.getByText("Unsaved changes");
+
+  await act(async () => {
+    fireEvent.click(screen.getAllByRole("button", { name: "Save storyboard" })[0]);
+  });
+
+  assert.equal(savedPayloads.length, 1);
+  assert.equal(savedPayloads[0]?.scenes?.[0]?.generatedVisualMediaId, null);
+});
+
+test("StoryboardEditor blocks inline copy hint violations before submitting and surfaces not_configured errors", async () => {
+  let callCount = 0;
+  renderEditor({
+    initialStoryboard: makeStoryboard(),
+    onGenerateSceneVisual: async () => {
+      callCount += 1;
+      return {
+        ok: false,
+        error: "Image generator provider is not configured for this environment.",
+        code: "not_configured",
+        status: 503,
+      };
+    },
+  });
+
+  const scene1Card = screen.getByTestId("scene-card-0");
+  fireEvent.click(within(scene1Card).getByRole("button", { name: "Generate mascot scene art" }));
+  const drawer = within(scene1Card).getByTestId("scene-visual-drawer-scene-1");
+
+  // 1. Disallowed typographic dash (\u2014) is blocked locally before hitting the server action.
+  fireEvent.change(within(drawer).getByLabelText("Scene overlay title"), {
+    target: { value: `Invoice Estimator \u2014 Fast` },
+  });
+  await act(async () => {
+    fireEvent.click(within(drawer).getByRole("button", { name: "Generate scene art" }));
+  });
+  assert.equal(callCount, 0);
+  within(drawer).getByText(/long typographic dash/i);
+
+  // 2. Disallowed shorthand abbreviation is blocked locally before hitting the server action.
+  fireEvent.change(within(drawer).getByLabelText("Scene overlay title"), {
+    target: { value: "Invoice Estimator" },
+  });
+  fireEvent.change(within(drawer).getByLabelText("Creative prompt"), {
+    target: { value: "Built for local " + "SM" + "Bs." },
+  });
+  await act(async () => {
+    fireEvent.click(within(drawer).getByRole("button", { name: "Generate scene art" }));
+  });
+  assert.equal(callCount, 0);
+  within(drawer).getByText(/small businesses/i);
+
+  // 3. Clean copy calls action and renders not_configured ErrorNote cleanly.
+  fireEvent.change(within(drawer).getByLabelText("Creative prompt"), {
+    target: { value: "Built for local small businesses." },
+  });
+  await act(async () => {
+    fireEvent.click(within(drawer).getByRole("button", { name: "Generate scene art" }));
+  });
+  assert.equal(callCount, 1);
+  within(drawer).getByText("Image generator provider is not configured for this environment.");
+});
+
+test("StoryboardEditor blocks scene art and thumbnail generation for demo workspaces and read-only viewers", () => {
+  const EXISTING_MEDIA_ID = "14141414-1414-4141-8141-141414141414";
+  const EXISTING_THUMB_ID = "15151515-1515-4151-8151-151515151515";
+  const board = makeStoryboard();
+  board.scenes[0].generatedVisualMediaId = EXISTING_MEDIA_ID;
+
+  // Demo workspace editor: buttons are disabled and cannot open drawers.
+  renderEditor({
+    project: makeProject({ status: "demo_preview_only", thumbnailMediaId: EXISTING_THUMB_ID }),
+    initialStoryboard: board,
+    role: "editor",
+    demo: true,
+    onGenerateSceneVisual: async () => ({ ok: false, error: "must not be called" }),
+    onGenerateThumbnail: async () => ({ ok: false, error: "must not be called" }),
+  });
+
+  const thumbBtn = screen.getByRole("button", { name: "Generate thumbnail" }) as HTMLButtonElement;
+  assert.equal(thumbBtn.disabled, true);
+  const scene1Card = screen.getByTestId("scene-card-0");
+  const artBtn = within(scene1Card).getByRole("button", {
+    name: "Generate mascot scene art",
+  }) as HTMLButtonElement;
+  assert.equal(artBtn.disabled, true);
+  cleanup();
+
+  // Read-only viewer: previews remain visible, while generation and Clear art buttons are hidden.
+  renderEditor({
+    project: makeProject({ thumbnailMediaId: EXISTING_THUMB_ID }),
+    initialStoryboard: board,
+    role: "viewer",
+    onGenerateSceneVisual: async () => ({ ok: false, error: "must not be called" }),
+    onGenerateThumbnail: async () => ({ ok: false, error: "must not be called" }),
+  });
+
+  assert.equal(screen.queryByRole("button", { name: "Generate thumbnail" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Generate mascot scene art" }), null);
+  assert.equal(screen.queryByRole("button", { name: "Clear art" }), null);
+  screen.getByTestId("project-thumbnail-preview");
+  within(screen.getByTestId("scene-card-0")).getByTestId("scene-visual-preview-scene-1");
+});
+
+test("StoryboardEditor generates a 1280x720 thumbnail and notifies onThumbnailGenerated", async () => {
+  const NEW_THUMB_ID = "16161616-1616-4161-8161-161616161616";
+  const thumbCalls: Array<{ projectId: string; input: GenerateThumbnailInput | undefined }> = [];
+  const notifiedIds: string[] = [];
+
+  renderEditor({
+    initialStoryboard: makeStoryboard({ title: "Automate Invoices in Minutes" }),
+    onGenerateThumbnail: async (projectId, input) => {
+      thumbCalls.push({ projectId, input });
+      return {
+        ok: true,
+        thumbnail: {
+          projectId,
+          thumbnailMediaId: NEW_THUMB_ID,
+          contentType: "image/png",
+          provider: "google-imagen",
+          projectVersion: 3,
+          updatedAt: "2026-12-12T12:15:00Z",
+        },
+      };
+    },
+    onThumbnailGenerated: (mediaId) => {
+      notifiedIds.push(mediaId);
+    },
+  });
+
+  fireEvent.click(screen.getByRole("button", { name: "Generate thumbnail" }));
+  const drawer = screen.getByTestId("thumbnail-generator-drawer");
+  assert.equal(
+    (within(drawer).getByLabelText("Thumbnail overlay title") as HTMLInputElement).value,
+    "Automate Invoices in Minutes",
+  );
+
+  fireEvent.change(within(drawer).getByLabelText("Thumbnail overlay subtitle"), {
+    target: { value: "For small businesses" },
+  });
+
+  await act(async () => {
+    fireEvent.click(within(drawer).getByRole("button", { name: "Create thumbnail" }));
+  });
+
+  assert.equal(thumbCalls.length, 1);
+  assert.deepEqual(thumbCalls[0], {
+    projectId: PROJECT_ID,
+    input: {
+      overlayTitle: "Automate Invoices in Minutes",
+      overlaySubtitle: "For small businesses",
+      useMascotReference: true,
+    },
+  });
+  assert.deepEqual(notifiedIds, [NEW_THUMB_ID]);
+  const previewImg = screen.getByTestId("project-thumbnail-preview") as HTMLImageElement;
+  assert.equal(
+    new URL(previewImg.src, window.location.href).pathname,
+    `/api/videos/media/${NEW_THUMB_ID}`,
+  );
 });
