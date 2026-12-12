@@ -4,10 +4,15 @@ import { revalidatePath } from "next/cache";
 import { ApiError } from "@/lib/api-error";
 import { actionApi } from "@/lib/geekapi/server";
 import type {
+  CreateShortDraftsInput,
   CreateYouTubeDraftInput,
+  PlanVideoShortsInput,
+  PlannedShortsResult,
   RenderJob,
+  UpdateVideoShortInput,
   UpsertVideoStoryboardInput,
   VideoDraft,
+  VideoShort,
   VideoStoryboard,
 } from "@/lib/geekapi/video/types";
 
@@ -29,6 +34,22 @@ export type RenderJobActionResult =
 
 export type CreateYouTubeDraftActionResult =
   | { ok: true; draft: VideoDraft }
+  | { ok: false; error: string; code?: string | null; status?: number };
+
+export type PlanShortsActionResult =
+  | { ok: true; result: PlannedShortsResult }
+  | { ok: false; error: string; code?: string | null; status?: number };
+
+export type UpdateShortActionResult =
+  | { ok: true; short: VideoShort }
+  | { ok: false; conflict: boolean; error: string; code?: string | null; status?: number };
+
+export type DeleteShortActionResult =
+  | { ok: true; deleted: boolean }
+  | { ok: false; error: string; code?: string | null; status?: number };
+
+export type CreateShortDraftsActionResult =
+  | { ok: true; drafts: VideoDraft[] }
   | { ok: false; error: string; code?: string | null; status?: number };
 
 export async function generateStoryboardAction(
@@ -220,6 +241,169 @@ export async function createYouTubeDraftAction(
     revalidatePath("/videos");
     revalidatePath("/planner");
     return { ok: true, draft };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        error: err.message,
+        code: err.code,
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function planShortsAction(
+  projectId: string,
+  input?: PlanVideoShortsInput,
+): Promise<PlanShortsActionResult> {
+  const trimmed = projectId.trim();
+  if (!trimmed) {
+    return { ok: false, error: "Choose a video project before planning Shorts." };
+  }
+
+  try {
+    const result = await actionApi.planVideoShorts(trimmed, input ?? {});
+    revalidatePath(`/videos/${trimmed}`);
+    revalidatePath("/videos");
+    return { ok: true, result };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        error: err.message,
+        code: err.code ?? (err.status === 429 ? "rate_limited" : null),
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function updateShortAction(
+  projectId: string,
+  shortId: string,
+  input: UpdateVideoShortInput,
+): Promise<UpdateShortActionResult> {
+  const trimmedProjectId = projectId.trim();
+  const trimmedShortId = shortId.trim();
+  if (!trimmedProjectId || !trimmedShortId) {
+    return {
+      ok: false,
+      conflict: false,
+      error: "A project ID and Short ID are required before saving changes.",
+    };
+  }
+  if (input.title !== undefined && input.title !== null && !input.title.trim()) {
+    return {
+      ok: false,
+      conflict: false,
+      error: "Enter a Short title before saving.",
+    };
+  }
+
+  try {
+    const short = await actionApi.updateVideoShort(trimmedProjectId, trimmedShortId, input);
+    revalidatePath(`/videos/${trimmedProjectId}`);
+    revalidatePath("/videos");
+    return { ok: true, short };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      const conflict = err.status === 409 || err.code === "conflict";
+      return {
+        ok: false,
+        conflict,
+        error: err.message,
+        code: err.code,
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function deleteShortAction(
+  projectId: string,
+  shortId: string,
+): Promise<DeleteShortActionResult> {
+  const trimmedProjectId = projectId.trim();
+  const trimmedShortId = shortId.trim();
+  if (!trimmedProjectId || !trimmedShortId) {
+    return { ok: false, error: "A project ID and Short ID are required to delete a Short." };
+  }
+
+  try {
+    const deleted = await actionApi.deleteVideoShort(trimmedProjectId, trimmedShortId);
+    revalidatePath(`/videos/${trimmedProjectId}`);
+    revalidatePath("/videos");
+    return { ok: true, deleted };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        error: err.message,
+        code: err.code,
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function renderShortAction(
+  projectId: string,
+  shortId: string,
+  scenePadMs?: number,
+): Promise<RenderJobActionResult> {
+  const trimmedProjectId = projectId.trim();
+  const trimmedShortId = shortId.trim();
+  if (!trimmedProjectId || !trimmedShortId) {
+    return { ok: false, error: "A project ID and Short ID are required to render a Short." };
+  }
+
+  try {
+    const job = await actionApi.renderVideoShort(
+      trimmedProjectId,
+      trimmedShortId,
+      scenePadMs !== undefined ? { scenePadMs } : {},
+    );
+    revalidatePath(`/videos/${trimmedProjectId}`);
+    revalidatePath("/videos");
+    return { ok: true, job };
+  } catch (err) {
+    if (err instanceof ApiError) {
+      return {
+        ok: false,
+        error: err.message,
+        code: err.code,
+        status: err.status,
+      };
+    }
+    throw err;
+  }
+}
+
+export async function createShortDraftsAction(
+  projectId: string,
+  shortId: string,
+  input?: CreateShortDraftsInput,
+): Promise<CreateShortDraftsActionResult> {
+  const trimmedProjectId = projectId.trim();
+  const trimmedShortId = shortId.trim();
+  if (!trimmedProjectId || !trimmedShortId) {
+    return {
+      ok: false,
+      error: "A project ID and Short ID are required before creating Planner drafts.",
+    };
+  }
+
+  try {
+    const drafts = await actionApi.createShortDrafts(trimmedProjectId, trimmedShortId, input ?? {});
+    revalidatePath(`/videos/${trimmedProjectId}`);
+    revalidatePath("/videos");
+    revalidatePath("/planner");
+    return { ok: true, drafts };
   } catch (err) {
     if (err instanceof ApiError) {
       return {

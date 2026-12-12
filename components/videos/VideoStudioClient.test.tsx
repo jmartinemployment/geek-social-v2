@@ -2,15 +2,16 @@ import "@/test/set-env";
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { after, afterEach, before, test } from "node:test";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
-import { LiveContext } from "@/components/LiveProvider";
+import { LiveContext, type LiveEventName } from "@/components/LiveProvider";
 import { ToastProvider } from "@/components/Toaster";
 import { VideoStudioClient } from "@/components/videos/VideoStudioClient";
 import type {
   RenderJob,
   UpsertVideoStoryboardInput,
   VideoProject,
+  VideoShort,
   VideoStoryboard,
 } from "@/lib/geekapi/video/types";
 
@@ -28,6 +29,8 @@ afterEach(cleanup);
 
 const PROJECT_ID = "22222222-2222-4222-8222-222222222222";
 const WORKSPACE_ID = "11111111-1111-4111-8111-111111111111";
+const SHORT_A_ID = "aaaaaaa1-aaaa-4aaa-8aaa-aaaaaaaaaaa1";
+const SHORT_B_ID = "bbbbbbb2-bbbb-4bbb-8bbb-bbbbbbbbbbb2";
 
 function makeProject(change: Partial<VideoProject> = {}): VideoProject {
   return {
@@ -76,8 +79,8 @@ function makeStoryboard(change: Partial<VideoStoryboard> = {}): VideoStoryboard 
         layers: [],
         titleOverlay: "Walkthrough",
         generatedVisualMediaId: null,
-        shortCandidate: false,
-        shortHookHint: null,
+        shortCandidate: true,
+        shortHookHint: "Start fast",
         estimatedDurationMs: 5000,
       },
     ],
@@ -93,20 +96,51 @@ function makeStoryboard(change: Partial<VideoStoryboard> = {}): VideoStoryboard 
   };
 }
 
+function makeShort(change: Partial<VideoShort> = {}): VideoShort {
+  return {
+    id: SHORT_A_ID,
+    workspaceId: WORKSPACE_ID,
+    videoProjectId: PROJECT_ID,
+    title: "Quick Estimator Clip",
+    hookText: "Estimate jobs in seconds",
+    sourceMode: "native_scenes",
+    sceneIds: ["scene-1"],
+    startMs: null,
+    endMs: null,
+    cropMode: "native_vertical",
+    captionStyle: "word_highlight",
+    ctaText: "Try it today",
+    localProjectPath: null,
+    outputMediaId: null,
+    thumbnailMediaId: null,
+    status: "planned",
+    createdAt: "2026-12-10T11:10:00Z",
+    updatedAt: "2026-12-10T11:15:00Z",
+    ...change,
+  };
+}
+
 function renderStudio(options: {
   initialProject?: VideoProject;
   initialStoryboard?: VideoStoryboard | null;
   initialJobs?: RenderJob[];
+  initialShorts?: VideoShort[];
   storyboardLoadError?: string | null;
+  shortsLoadError?: string | null;
   onSaveStoryboard?: (
     projectId: string,
     payload: UpsertVideoStoryboardInput,
   ) => Promise<{ ok: true; storyboard: VideoStoryboard }>;
 } = {}) {
+  let refreshCount = 0;
+  const listeners = new Map<LiveEventName, Set<(body: unknown) => void>>();
+
   const router = {
     push: () => {},
     replace: () => {},
-    refresh: () => {},
+    refresh: () => {
+      refreshCount += 1;
+    },
     prefetch: () => {},
     back: () => {},
     forward: () => {},
@@ -114,7 +148,17 @@ function renderStudio(options: {
 
   const live = {
     state: { kind: "live" as const },
-    subscribe: () => () => {},
+    subscribe: (name: LiveEventName, listener: (body: unknown) => void) => {
+      let set = listeners.get(name);
+      if (!set) {
+        set = new Set();
+        listeners.set(name, set);
+      }
+      set.add(listener);
+      return () => {
+        listeners.get(name)?.delete(listener);
+      };
+    },
     reconnect: () => {},
   };
 
@@ -130,12 +174,14 @@ function renderStudio(options: {
                 : currentOptions.initialStoryboard
             }
             initialJobs={currentOptions.initialJobs ?? []}
+            initialShorts={currentOptions.initialShorts ?? []}
             brand={null}
             workspaceMedia={[]}
             role="owner"
             demo={false}
             storyboardLoadError={currentOptions.storyboardLoadError ?? null}
             jobsLoadError={null}
+            shortsLoadError={currentOptions.shortsLoadError ?? null}
             onGenerateStoryboard={async () => ({ ok: true, storyboard: makeStoryboard({ version: 1 }) })}
             onSaveStoryboard={
               currentOptions.onSaveStoryboard ??
@@ -155,6 +201,11 @@ function renderStudio(options: {
             onReExport={async () => ({ ok: false, error: "not mocked" })}
             onCancelJob={async () => ({ ok: false, error: "not mocked" })}
             onCreateYouTubeDraft={async () => ({ ok: false, error: "not mocked" })}
+            onPlanShorts={async () => ({ ok: false, error: "not mocked" })}
+            onUpdateShort={async () => ({ ok: false, conflict: false, error: "not mocked" })}
+            onDeleteShort={async () => ({ ok: false, error: "not mocked" })}
+            onRenderShort={async () => ({ ok: false, error: "not mocked" })}
+            onCreateShortDrafts={async () => ({ ok: false, error: "not mocked" })}
           />
         </ToastProvider>
       </LiveContext.Provider>
@@ -162,8 +213,19 @@ function renderStudio(options: {
   );
 
   const view = render(buildTree(options));
+
+  const emit = (name: LiveEventName, body: unknown) => {
+    const set = listeners.get(name);
+    if (!set) return;
+    for (const listener of [...set]) {
+      listener(body);
+    }
+  };
+
   return {
     ...view,
+    emit,
+    getRefreshCount: () => refreshCount,
     rerenderWith: (nextOptions: typeof options) =>
       view.rerender(buildTree({ ...options, ...nextOptions })),
   };
@@ -236,7 +298,7 @@ test("VideoStudioClient ignores stale storyboard downgrades and preserves loaded
   // 2) Transient background refresh returning null + storyboardLoadError must preserve loaded v3 storyboard.
   rerenderWith({
     initialStoryboard: null,
-    storyboardLoadError: "Transient GeekAPI 503 during background refresh.",
+    storyboardLoadError: "Transient API 503 during background refresh.",
   });
 
   assert.equal(renderButton.disabled, false);
@@ -246,7 +308,93 @@ test("VideoStudioClient ignores stale storyboard downgrades and preserves loaded
     false,
   );
   assert.equal(
-    screen.queryByText("Transient GeekAPI 503 during background refresh."),
+    screen.queryByText("Transient API 503 during background refresh."),
     null,
   );
+});
+
+test("VideoStudioClient switches between Long-Form Studio and Shorts tabs while preserving unsaved edits and showing status badges", () => {
+  const shortRendered = makeShort({
+    id: SHORT_A_ID,
+    title: "Rendered Clip",
+    status: "rendered",
+    outputMediaId: "55555555-5555-4555-8555-555555555555",
+  });
+  const shortStale = makeShort({
+    id: SHORT_B_ID,
+    title: "Stale Clip",
+    status: "source_changed",
+    outputMediaId: "66666666-6666-4666-8666-666666666666",
+  });
+
+  const { rerenderWith } = renderStudio({
+    initialShorts: [shortRendered, shortStale],
+  });
+
+  const tablist = screen.getByRole("tablist", { name: "Video studio workspace sections" });
+  const longFormTab = within(tablist).getByRole("tab", { name: "Long-Form Studio" });
+  const shortsTab = within(tablist).getByRole("tab", { name: "Shorts (2)" });
+
+  // Defaults to Long-Form Studio and displays rendered + source_changed badges.
+  assert.equal(longFormTab.getAttribute("aria-selected"), "true");
+  assert.equal(shortsTab.getAttribute("aria-selected"), "false");
+  assert.ok(screen.getAllByText("1 rendered").length >= 1);
+  assert.ok(screen.getAllByText("1 Short needs re-render").length >= 1);
+
+  // Switch to Shorts tab and make an unsaved edit on Short A.
+  fireEvent.click(shortsTab);
+  assert.equal(shortsTab.getAttribute("aria-selected"), "true");
+
+  const cardA = screen.getByTestId(`short-card-${SHORT_A_ID}`);
+  fireEvent.change(within(cardA).getByLabelText("Short title"), {
+    target: { value: "Dirty Short Draft Title" },
+  });
+  screen.getByText("Unsaved Short edits");
+
+  // Switch back to Long-Form Studio, simulate RSC refresh of initialShorts, then return to Shorts tab.
+  fireEvent.click(longFormTab);
+  assert.equal(longFormTab.getAttribute("aria-selected"), "true");
+
+  rerenderWith({
+    initialShorts: [
+      makeShort({ ...shortRendered, title: "Server Refreshed Title" }),
+      shortStale,
+    ],
+  });
+
+  fireEvent.click(shortsTab);
+  assert.equal(
+    (within(screen.getByTestId(`short-card-${SHORT_A_ID}`)).getByLabelText("Short title") as HTMLInputElement).value,
+    "Dirty Short Draft Title",
+  );
+});
+
+test("VideoStudioClient subscribes LiveRefresh to ShortsPlanned, ShortUpdated, and ShortRemoved for this project", () => {
+  const { emit, getRefreshCount } = renderStudio({
+    initialShorts: [makeShort()],
+  });
+
+  act(() => {
+    emit("ShortsPlanned", { projectId: PROJECT_ID });
+  });
+  assert.equal(getRefreshCount(), 1);
+
+  act(() => {
+    emit("ShortUpdated", { projectId: PROJECT_ID, shortId: SHORT_A_ID, status: "source_changed" });
+  });
+  assert.equal(getRefreshCount(), 2);
+
+  act(() => {
+    emit("ShortRemoved", { projectId: PROJECT_ID, shortId: SHORT_A_ID });
+  });
+  assert.equal(getRefreshCount(), 3);
+
+  // Different project must not trigger refresh.
+  act(() => {
+    emit("ShortUpdated", {
+      projectId: "99999999-9999-4999-8999-999999999998",
+      shortId: SHORT_A_ID,
+    });
+  });
+  assert.equal(getRefreshCount(), 3);
 });

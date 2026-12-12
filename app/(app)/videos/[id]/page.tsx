@@ -3,12 +3,17 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
   cancelRenderJobAction,
+  createShortDraftsAction,
   createYouTubeDraftAction,
+  deleteShortAction,
   generateStoryboardAction,
+  planShortsAction,
   reExportVideoAction,
   reloadStoryboardAction,
   renderLongFormAction,
+  renderShortAction,
   saveStoryboardAction,
+  updateShortAction,
 } from "@/app/(app)/videos/[id]/actions";
 import { ButtonLink, PageFrame, ReadFailed, Skeleton } from "@/components/ui";
 import { VideoStudioClient } from "@/components/videos/VideoStudioClient";
@@ -24,7 +29,7 @@ export default function VideoProjectStudioPage({
   return (
     <PageFrame
       title="Video studio"
-      intro="Generate grounded 16:9 storyboards, monitor live render progress, preview and re-export MP4s, and prepare YouTube long-form drafts."
+      intro="Generate grounded 16:9 storyboards, plan and render native 9:16 Shorts, monitor live render progress, and prepare publishing drafts."
       actions={
         <ButtonLink href="/videos" tone="secondary">
           Back to videos
@@ -47,10 +52,11 @@ async function VideoProjectStudioBody({
   const workspace = await requireWorkspace();
   if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
 
-  const [projectRes, storyboardRes, jobsRes, brandRes, mediaRes] = await Promise.all([
+  const [projectRes, storyboardRes, jobsRes, shortsRes, brandRes, mediaRes] = await Promise.all([
     outcome(() => renderApi.videoProject(id)),
     outcome(() => renderApi.videoStoryboard(id)),
     outcome(() => renderApi.videoProjectJobs(id)),
+    outcome(() => renderApi.videoShorts(id)),
     outcome(() => renderApi.videoBrand()),
     outcome(() => renderApi.media()),
   ]);
@@ -72,6 +78,9 @@ async function VideoProjectStudioBody({
   const initialJobs = jobsRes.ok ? jobsRes.value : [];
   const jobsLoadError = jobsRes.ok ? null : jobsRes.error.message;
 
+  const initialShorts = shortsRes.ok ? shortsRes.value : [];
+  const shortsLoadError = shortsRes.ok ? null : shortsRes.error.message;
+
   const brand = brandRes.ok ? brandRes.value : null;
   const workspaceMedia = mediaRes.ok
     ? mediaRes.value.media.filter(
@@ -85,12 +94,14 @@ async function VideoProjectStudioBody({
       initialProject={projectRes.value}
       initialStoryboard={initialStoryboard}
       initialJobs={initialJobs}
+      initialShorts={initialShorts}
       brand={brand}
       workspaceMedia={workspaceMedia}
       role={workspace.value.role ?? "owner"}
       demo={workspace.value.workspace.demo}
       storyboardLoadError={storyboardLoadError}
       jobsLoadError={jobsLoadError}
+      shortsLoadError={shortsLoadError}
       onGenerateStoryboard={generateStoryboardAction}
       onSaveStoryboard={saveStoryboardAction}
       onReloadStoryboard={reloadStoryboardAction}
@@ -98,6 +109,11 @@ async function VideoProjectStudioBody({
       onReExport={reExportVideoAction}
       onCancelJob={cancelRenderJobAction}
       onCreateYouTubeDraft={createYouTubeDraftAction}
+      onPlanShorts={planShortsAction}
+      onUpdateShort={updateShortAction}
+      onDeleteShort={deleteShortAction}
+      onRenderShort={renderShortAction}
+      onCreateShortDrafts={createShortDraftsAction}
     />
   );
 }

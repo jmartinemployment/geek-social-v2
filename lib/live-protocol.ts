@@ -124,6 +124,7 @@ export interface VideoLiveEventMessage {
   projectId: string | null;
   shortId: string | null;
   jobId: string | null;
+  jobType?: string | null;
   status: string | null;
   progressPct: number | null;
   outputMediaId: string | null;
