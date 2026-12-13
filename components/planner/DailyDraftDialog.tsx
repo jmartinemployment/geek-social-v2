@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import Link from "next/link";
 import { useEffect, useEffectEvent, useId, useRef, useState, useTransition } from "react";
 import type {
   ApproveResult,
@@ -13,6 +12,7 @@ import type {
   ReviewLinkResult,
   ReviewTransitionResult,
 } from "@/app/(app)/planner/actions";
+import { PostLine, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { CarouselSlideEditor } from "@/components/planner/CarouselSlideEditor";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
@@ -143,6 +143,8 @@ export function DailyDraftDialog({
   createReviewLink,
   role = "owner",
   post = null,
+  posts = [],
+  scheduling = null,
   dailyPlan = null,
   onClose,
   returnFocusTo,
@@ -171,6 +173,13 @@ export function DailyDraftDialog({
   role?: string;
   /** The post that publishes the draft, when it has one and it is read. */
   post?: Pick<Post, "status" | "firstCommentText" | "firstCommentStatus" | "utmParamsJson" | "mediaPreflightJson" | "errorMessage"> | null;
+  /**
+   * Every post of the draft the calendar read, each shown with its own controls (Send now, Unschedule, Remove) so nothing about the
+   * draft needs the List view.
+   */
+  posts?: Post[];
+  /** The accounts a post goes through, or why they could not be read; null hides the posts' controls. */
+  scheduling?: Scheduling | null;
   /** The daily plan's hour and zone, for a daily draft's time before it has an instant; null when it could not be read. */
   dailyPlan?: DailyPlanTime | null;
   onClose: () => void;
@@ -236,6 +245,17 @@ export function DailyDraftDialog({
   const rule = moveRule(current, slot, post, new Date());
   const stale = rule.ok && rule.stale !== null;
   const pastDue = stale && rule.past && standing?.words !== "Missed";
+  // Approved but not scheduled (refused or missed) at a time still ahead, with no post under way: Schedule again puts it back at the
+  // same time (which brings it back waiting) and approves it, which schedules it, with no move and no trip to the List view.
+  const underWay = posts.some((each) => each.status === "scheduled" || each.status === "publishing");
+  const slotAhead = slot !== null && rule.ok && !rule.past;
+  const canScheduleAgain =
+    listed &&
+    state === "approved" &&
+    (current.publishState === "refused" || current.publishState === "missed") &&
+    slotAhead &&
+    !underWay &&
+    canApproveOrRequestChanges(role);
 
   // The words and the time as Jeff edits them, and the words as they were last saved, which a change is measured from.
   const [base, setBase] = useState(() => wordsOf(draft));
@@ -318,6 +338,25 @@ export function DailyDraftDialog({
         } else setProblem(result.error);
       } catch (err) {
         setProblem(`It could not be approved: ${errorText(err)}`);
+      }
+    });
+
+  const onScheduleAgain = () =>
+    startApprove(async () => {
+      setProblem(null);
+      setReviewNotice(null);
+      if (!slot) return setProblem("Its time is not known here, so it was not scheduled again.");
+      try {
+        const moved = await move(current, slot.at);
+        if (!moved.ok) return setProblem(`It was not scheduled again: ${moved.error}`);
+        setAnswered(moved.draft);
+        const result = await approve(current.id);
+        if (result.ok) {
+          setAnswered(result.draft);
+          setApprovedNow(result.draft);
+        } else setProblem(`It is back waiting for approval, but approving it failed: ${result.error}`);
+      } catch (err) {
+        setProblem(`It was not scheduled again: ${errorText(err)}`);
       }
     });
 
@@ -629,12 +668,8 @@ export function DailyDraftDialog({
               {readOnly ? (
               <>
                 <p className="font-semibold text-soft">{readOnly}</p>
-                {post?.status === "failed" ? (
-                  <ErrorNote message={formatPublishingRefusal(post.errorMessage ?? "Its previous post failed and nothing was published.")}>
-                    <Link href={`/planner?view=list#draft-${current.id}`} className="mt-1 inline-block font-semibold underline">
-                      Open in List to manage or remove the failed post
-                    </Link>
-                  </ErrorNote>
+                {post?.status === "failed" && !scheduling ? (
+                  <ErrorNote message={formatPublishingRefusal(post.errorMessage ?? "Its previous post failed and nothing was published.")} />
                 ) : null}
                 <section>
                   <h3 className="mb-1 font-semibold text-navy">Headline</h3>
@@ -959,6 +994,17 @@ export function DailyDraftDialog({
           </div>
         </div>
 
+        {scheduling && posts.length > 0 ? (
+          <section aria-label={posts.length === 1 ? "Its post" : "Its posts"} className="grid gap-2 border-t border-line px-5 py-3.5 text-sm">
+            <h3 className="font-semibold text-navy">{posts.length === 1 ? "Its post" : "Its posts"}</h3>
+            <ul className="grid gap-2">
+              {posts.map((each) => (
+                <PostLine key={each.id} post={each} scheduling={scheduling} />
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
         {approvedNow || reviewNotice || problem || generatedLinkUrl ? (
           <div className="grid gap-2 px-5 pb-3 text-sm">
             {approvedNow ? (
@@ -1051,15 +1097,21 @@ export function DailyDraftDialog({
               Request changes
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={onApprove}
-            disabled={blocked !== null || approving || saving || reviewPending}
-            aria-describedby={blocked ? reasonId : undefined}
-            className={buttonClass.primary}
-          >
-            {approving ? "Approving…" : "Approve"}
-          </button>
+          {canScheduleAgain ? (
+            <button type="button" onClick={onScheduleAgain} disabled={approving || saving || reviewPending} className={buttonClass.primary}>
+              {approving ? "Scheduling…" : "Schedule again"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onApprove}
+              disabled={blocked !== null || approving || saving || reviewPending}
+              aria-describedby={blocked ? reasonId : undefined}
+              className={buttonClass.primary}
+            >
+              {approving ? "Approving…" : "Approve"}
+            </button>
+          )}
           {createReviewLink && canCreateReviewLinks(role) && listed ? (
             <button
               type="button"
@@ -1070,7 +1122,9 @@ export function DailyDraftDialog({
               Copy client review link
             </button>
           ) : null}
-          {blocked ? (
+          {canScheduleAgain && slot ? (
+            <p className="text-sm text-soft">Schedules it again for {dayAndClockIn(slot.at, zone)}, its time now.</p>
+          ) : blocked ? (
             <p id={reasonId} className="text-sm text-soft">
               {blocked}
             </p>

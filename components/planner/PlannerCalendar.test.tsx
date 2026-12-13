@@ -1,9 +1,11 @@
+import "@/test/set-env";
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
 import { PlannerCalendar, draftsByDay, nextDay, waitingBetween } from "@/components/planner/PlannerCalendar";
+import { ToastProvider } from "@/components/Toaster";
 import { DEFAULT_DAILY_PLAN, afterMove, dropOn, moveRefusal, movedSlot, slotOf } from "@/lib/draft-moves";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
@@ -110,6 +112,7 @@ function calendar(
   editWords: (draftId: string, words: DraftWords) => Promise<EditWordsResult> = NO_EDIT,
 ) {
   return (
+    <ToastProvider>
     <PlannerCalendar
       posts={posts}
       drafts={drafts}
@@ -125,6 +128,7 @@ function calendar(
       dailyPlan={dailyPlan}
       initialView={view}
     />
+    </ToastProvider>
   );
 }
 
@@ -168,7 +172,7 @@ test("turning a status or an account off hides its posts", () => {
   );
 });
 
-test("a failed post picked opens in a dialog with why it failed, its run, and scheduling it again, and no column is shown before picking", () => {
+test("a failed post picked opens in a dialog with why it failed, its run, and removing it there, with no trip to the List view", () => {
   shown();
   assert.equal(screen.queryByText("No post picked"), null);
   assert.equal(screen.queryByRole("dialog", { name: "The post picked" }), null);
@@ -178,7 +182,8 @@ test("a failed post picked opens in a dialog with why it failed, its run, and sc
   picked.getByText("Facebook Page: Juniper Ledger");
   picked.getByText("Facebook refused the Reel: this Page's connection has ended.");
   assert.equal(picked.getByRole("link", { name: "Open the run" }).getAttribute("href"), "/post/run-9");
-  assert.equal(picked.getByRole("link", { name: "Schedule again" }).getAttribute("href"), "/planner?view=list#draft-draft-b");
+  picked.getByRole("button", { name: "Remove" });
+  assert.equal(picked.queryByRole("link", { name: /Open its draft|Schedule again/ }), null);
   fireEvent.click(picked.getByRole("button", { name: "Close" }));
   assert.equal(screen.queryByRole("dialog", { name: "The post picked" }), null);
 });
@@ -211,8 +216,9 @@ test("Not sent is offered as a filter only where a post has it, and a demo accou
   fireEvent.click(within(month()).getByRole("button", { name: /Close the books by day five/ }));
   const picked = within(screen.getByRole("dialog", { name: "The post picked" }));
   picked.getByText("Not sent", { selector: "span" });
-  picked.getByText("Not sent: demo account. Nothing was published.");
-  assert.equal(picked.getByRole("link", { name: "Open its draft" }).getAttribute("href"), "/planner?view=list#draft-draft-e");
+  picked.getByText(/Not sent: demo account\. Nothing was published\./);
+  picked.getByRole("button", { name: "Remove" });
+  assert.equal(picked.queryByRole("link", { name: "Open its draft" }), null);
 
   fireEvent.click(screen.getByRole("checkbox", { name: "Not sent" }));
   assert.equal(onCalendar().length, 3);
@@ -1044,7 +1050,9 @@ test("picking a scheduled graphic post on the calendar renders its ad creative l
     scheduledFor: "2026-12-05T15:00:00Z",
     status: "scheduled",
   };
-  render(calendar([graphicPost], ACCOUNTS, [graphicDraft], NO_APPROVAL));
+  // Its draft is not among the drafts read (deleted, or older than the newest read), so the post opens on its own.
+  void graphicDraft;
+  render(calendar([graphicPost], ACCOUNTS, [], NO_APPROVAL));
   fireEvent.click(within(month()).getByRole("button", { name: /Q1 IT Checklist/ }));
   const detail = screen.getByRole("dialog", { name: "The post picked" });
   const img = within(detail).getByRole("img");
@@ -1053,4 +1061,33 @@ test("picking a scheduled graphic post on the calendar renders its ad creative l
   fireEvent.error(img);
   assert.equal(within(detail).queryByRole("img"), null);
   within(detail).getByText("Ad graphic not available on media server");
+});
+
+test("picking a post whose daily or campaign draft is listed opens that draft's modal with the post's own controls, never the List view", () => {
+  const graphicDraft = campaign("draft-ad-2", "facebook", "A", "2026-12-05T15:00:00Z", {
+    mediaId: "media-ad-98",
+    title: "Q2 IT Checklist",
+    publishState: "scheduled",
+    publishAt: "2026-12-05T15:00:00Z",
+    postId: "post-ad-2",
+  });
+  const graphicPost: Post = {
+    ...POSTS[0],
+    id: "post-ad-2",
+    draftId: "draft-ad-2",
+    postType: "graphic",
+    platform: "facebook",
+    title: "Q2 IT Checklist",
+    mediaId: "media-ad-98",
+    scheduledFor: "2026-12-05T15:00:00Z",
+    status: "scheduled",
+  };
+  render(calendar([graphicPost], ACCOUNTS, [graphicDraft], NO_APPROVAL));
+  const cards = within(month()).getAllByRole("button", { name: /Q2 IT Checklist/ });
+  fireEvent.click(cards[0]);
+  assert.equal(screen.queryByRole("dialog", { name: "The post picked" }), null);
+  const posts = within(screen.getByRole("region", { name: "Its post" }));
+  posts.getByRole("button", { name: "Send now" });
+  posts.getByRole("button", { name: "Unschedule" });
+  assert.equal(screen.queryByRole("link", { name: /Open its draft|Open in List/ }), null);
 });

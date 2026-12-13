@@ -1,3 +1,4 @@
+import "@/test/set-env";
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
@@ -5,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
 import { REVIVE_NOTE } from "@/components/planner/DailyDraftDialog";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
+import { ToastProvider } from "@/components/Toaster";
 import { BRAND } from "@/lib/draft-edit";
 import { DEFAULT_DAILY_PLAN, canReplaceFailedPost } from "@/lib/draft-moves";
 import type { Post } from "@/lib/geekapi/publishing/types";
@@ -115,6 +117,7 @@ function planner({
   view?: CalendarView;
 }) {
   return (
+    <ToastProvider>
     <PlannerCalendar
       posts={posts}
       drafts={drafts}
@@ -130,6 +133,7 @@ function planner({
       dailyPlan={dailyPlan}
       initialView={view}
     />
+    </ToastProvider>
   );
 }
 
@@ -826,7 +830,8 @@ test("a past due approved campaign draft whose post failed still shows Date, Tim
   fireEvent.click(within(cell("2026-12-03@1080")).getByRole("button", { name: /Payroll taxes done right/ }));
   dialog().getByText("Its post is no longer scheduled, so it is not edited.");
   assert.ok(dialog().getAllByText("Instagram did not finish preparing the image.").length >= 1);
-  assert.equal(dialog().getByRole("link", { name: /Open in List/ }).getAttribute("href"), "/planner?view=list#draft-c-ig-failed");
+  assert.equal(dialog().queryByRole("link", { name: /Open in List/ }), null);
+  within(dialog().getByRole("region", { name: "Its post" })).getByRole("button", { name: "Remove" });
 
   fireEvent.change(dateField(), { target: { value: "2026-12-05" } });
   fireEvent.change(timeField(), { target: { value: "14:00" } });
@@ -857,4 +862,39 @@ test("canReplaceFailedPost allows auto-removing proven-unposted failures and ref
     false,
   );
   assert.equal(canReplaceFailedPost({ status: "published", failureKind: null, errorMessage: null }), false);
+});
+
+test("an approved draft the schedule refused, at a time still ahead, is scheduled again from its modal at the same time: put back, then approved", async () => {
+  const refused = campaign("c-fb-refused", {
+    reviewState: "approved",
+    reviewedAt: "2026-12-03T10:00:00Z",
+    publishState: "refused",
+    publishNote: "This draft's last send to that account failed.",
+  });
+  const asked: string[] = [];
+  render(
+    planner({
+      drafts: [refused],
+      reschedule: async (draftId, plannedAt) => {
+        asked.push(`move ${draftId} ${plannedAt}`);
+        return { ok: true, draft: { ...refused, reviewState: "waiting", reviewedAt: null, publishState: null, updatedAt: "2026-12-04T12:00:01Z" } };
+      },
+      approve: async (draftId) => {
+        asked.push(`approve ${draftId}`);
+        return {
+          ok: true,
+          draft: { ...refused, publishState: "scheduled", publishAt: "2026-12-05T14:00:00Z", publishNote: null, updatedAt: "2026-12-04T12:00:02Z" },
+        };
+      },
+    }),
+  );
+  fireEvent.click(within(cell("2026-12-05@540")).getByRole("button", { name: /Payroll taxes done right/ }));
+  assert.equal(dialog().queryByRole("button", { name: "Approve" }), null);
+  await act(async () => {
+    fireEvent.click(dialog().getByRole("button", { name: "Schedule again" }));
+  });
+  assert.equal(asked.length, 2);
+  assert.match(asked[0], /^move c-fb-refused 2026-12-05T14:00:00(\.000)?Z$/);
+  assert.equal(asked[1], "approve c-fb-refused");
+  dialog().getByText(/scheduled for/);
 });

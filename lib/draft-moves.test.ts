@@ -9,6 +9,7 @@ import {
   moveRefusal,
   moveRule,
   slotOf,
+  slotTakenBy,
   type Slot,
 } from "@/lib/draft-moves";
 import type { Post } from "@/lib/geekapi/publishing/types";
@@ -221,4 +222,21 @@ test("a target is a half hour of the week or a day of the month, and a move's da
   // A daily plan in Tokyo: 9:00 PM in New York is the next morning there, the day the draft is then planned for.
   const tokyo: Slot = { at: "2026-12-09T22:00:00Z", zone: "Asia/Tokyo" };
   assert.equal(dayOfMove(tokyo, "2026-12-10@1260", "2026-12-11T02:00:00.000Z"), "2026-12-11");
+});
+
+test("a drop on a day that already has its daily post for the place is refused before anything is sent; a campaign slot likewise", () => {
+  const mine = draft("ig-sun", { method: "daily_post", platform: "instagram", plannedFor: "2026-12-13" });
+  const monday = draft("ig-mon", { method: "daily_post", platform: "instagram", plannedFor: "2026-12-14" });
+  const fbMonday = draft("fb-mon", { method: "daily_post", platform: "facebook", plannedFor: "2026-12-14" });
+  assert.match(
+    slotTakenBy([mine, monday, fbMonday], mine, "2026-12-14", "2026-12-14T14:00:00.000Z") ?? "",
+    /already has its daily Instagram post/,
+  );
+  assert.equal(slotTakenBy([mine, monday, fbMonday], mine, "2026-12-15", "2026-12-15T14:00:00.000Z"), null);
+  assert.equal(slotTakenBy([mine, monday], mine, "2026-12-13", "2026-12-13T15:00:00.000Z"), null);
+
+  const a = draft("c-a", { campaign: "Q1", platform: "facebook", plannedAt: "2026-12-05T15:00:00Z" });
+  const b = draft("c-b", { campaign: "Q1", platform: "facebook", plannedAt: "2026-12-06T15:00:00Z" });
+  assert.match(slotTakenBy([a, b], a, "2026-12-06", "2026-12-06T15:00:00.000Z") ?? "", /already has a Facebook draft/);
+  assert.equal(slotTakenBy([a, b], a, "2026-12-06", "2026-12-06T15:30:00.000Z"), null);
 });

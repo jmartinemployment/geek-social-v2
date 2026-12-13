@@ -36,11 +36,10 @@ import type {
   ReviewLinkResult,
   ReviewTransitionResult,
 } from "@/app/(app)/planner/actions";
+import { PostLine, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
-import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
-import { publishedAddress } from "@/lib/accounts";
 import { clockIn, dayAndClockIn, dayKey, longDay, minutesIn, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
 import type { CarouselBlueprint } from "@/lib/carousel-layout";
 import {
@@ -51,6 +50,7 @@ import {
   moveRule,
   revivedDraft,
   slotOf,
+  slotTakenBy,
   type Drop,
   type Move,
   type MoveRule,
@@ -80,7 +80,6 @@ import {
 import { weekLayout } from "@/lib/week-layout";
 import { publishStanding } from "@/lib/publish-state";
 import {
-  NOT_SENT_REASON,
   POST_STATUSES,
   REVIEW_STATES,
   accountPlatformWords,
@@ -449,7 +448,21 @@ export function PlannerCalendar({
   const rules = plannedDrafts(live.drafts).map((draft) => ruleOf(draft));
   const anyMoves = rules.some((rule) => rule.ok);
   const anyStale = rules.some((rule) => staleOf(rule) !== null);
-  const dropFor = (target: string): Drop | null => (lifted ? dropOnTarget(lifted.draft, lifted.slot, target, lifted.now, zone) : null);
+  const scheduling: Scheduling = accounts ? { ok: true, accounts } : { ok: false, reason: accountsProblem ?? "The accounts could not be read." };
+  /** Dropping a draft on a target: the time rules (lib/draft-moves), then whether another draft already holds that slot. */
+  const dropAt = (draft: AgentRunDraft, slot: Slot, target: string, at: Date): Drop => {
+    const drop = dropOnTarget(draft, slot, target, at, zone);
+    if (!drop.ok) return drop;
+    const taken = slotTakenBy(live.drafts, draft, dayOfMove(slot, target, drop.at), drop.at);
+    return taken ? { ok: false, same: false, reason: taken } : drop;
+  };
+  const dropFor = (target: string): Drop | null => (lifted ? dropAt(lifted.draft, lifted.slot, target, lifted.now) : null);
+  /** A post picked on the calendar: one with a daily or campaign draft opens that draft's modal, which holds the post's controls too. */
+  const openPost = (post: Post, opener: HTMLElement) => {
+    const draft = post.draftId ? live.drafts.find((each) => each.id === post.draftId && Boolean(each.plannedFor)) : undefined;
+    if (draft) setOpened({ draft, opener });
+    else setPickedId(post.id);
+  };
 
   const chooseView = (next: CalendarView) => {
     setView(next);
@@ -501,7 +514,7 @@ export function PlannerCalendar({
     dropped(activatorEvent);
     if (!was || !over) return;
     const target = String(over.id);
-    const drop = dropOnTarget(was.draft, was.slot, target, new Date(), zone);
+    const drop = dropAt(was.draft, was.slot, target, new Date());
     if (!drop.ok) {
       if (!drop.same) setMoveProblem(`${capitalised(draftWords(was.draft))} was not moved. ${drop.reason}`);
       return;
@@ -818,7 +831,7 @@ export function PlannerCalendar({
                         <WeekCell key={id} id={id} hour={minutes % 60 === 0} isToday={isToday} isNow={isNow} drop={dropFor(id)}>
                           {(layout.cells.get(id) ?? []).map((item) =>
                             item.kind === "post" ? (
-                              <WeekPost key={item.post.id} post={item.post} picked={item.post.id === pickedId} onPick={() => setPickedId(item.post.id)} />
+                              <WeekPost key={item.post.id} post={item.post} picked={item.post.id === pickedId} onPick={(opener) => openPost(item.post, opener)} />
                             ) : (
                               weekDraft(item.draft, item.at)
                             ),
@@ -860,7 +873,7 @@ export function PlannerCalendar({
                           <button
                             key={post.id}
                             type="button"
-                            onClick={() => setPickedId(post.id)}
+                            onClick={(event) => openPost(post, event.currentTarget)}
                             aria-pressed={post.id === pickedId}
                             className={`w-full rounded-[3px] border bg-white p-1.5 text-left ${post.id === pickedId ? "border-orange" : "border-line hover:border-navy"}`}
                           >
@@ -943,6 +956,7 @@ export function PlannerCalendar({
                 matchedDraft={picked.draftId ? (drafts.find((d) => d.id === picked.draftId) ?? null) : null}
                 account={accountName(picked)}
                 runId={picked.draftId ? (runOfDraft[picked.draftId] ?? null) : null}
+                scheduling={scheduling}
               />
             </div>
           </div>
@@ -966,6 +980,8 @@ export function PlannerCalendar({
           createReviewLink={createReviewLink}
           role={role}
           post={postOf(openNow ?? opened.draft, live.posts)}
+          posts={live.posts.filter((each) => each.draftId === opened.draft.id)}
+          scheduling={scheduling}
           dailyPlan={dailyPlan}
           onClose={() => setOpened(null)}
           returnFocusTo={opened.opener}
@@ -1138,11 +1154,11 @@ function WeekDraft({
 }
 
 /** A post in its half hour of the week, whatever its status: picking it opens it on the right. A post never moves here. */
-function WeekPost({ post, picked, onPick }: { post: Post; picked: boolean; onPick: () => void }) {
+function WeekPost({ post, picked, onPick }: { post: Post; picked: boolean; onPick: (opener: HTMLElement) => void }) {
   return (
     <button
       type="button"
-      onClick={onPick}
+      onClick={(event) => onPick(event.currentTarget)}
       aria-pressed={picked}
       className={`grid w-full min-w-0 gap-0.5 rounded-[3px] border bg-white px-1 py-0.5 text-left text-[11px] leading-tight ${
         picked ? "border-orange" : "border-line hover:border-navy"
@@ -1278,14 +1294,15 @@ function PickedPost({
   matchedDraft,
   account,
   runId,
+  scheduling,
 }: {
   post: Post;
   matchedDraft: AgentRunDraft | null;
   account: string;
   runId: string | null;
+  scheduling: Scheduling;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const address = publishedAddress(post.platform, post.platformPostId, post.postType);
   const isGraphicWithDraft = post.postType === "graphic" && Boolean(post.draftId);
   const mediaId = matchedDraft?.mediaId ?? post.mediaId ?? null;
   const graphicAddress = isGraphicWithDraft && post.draftId && mediaId ? graphicOf({ id: post.draftId, mediaId }) : null;
@@ -1322,47 +1339,18 @@ function PickedPost({
           <p className="line-clamp-6 whitespace-pre-wrap text-soft">{post.bodyText}</p>
         </div>
       </div>
-      <Reason post={post} />
-      {address ? (
-        <a href={address} target="_blank" rel="noreferrer" className="font-semibold text-brand-ocean-blue underline">
-          See it on {platformWords(post.platform)}
-        </a>
-      ) : null}
-      <div className="flex flex-wrap gap-2">
-        {runId ? (
+      <ul className="grid gap-2">
+        <PostLine post={post} scheduling={scheduling} />
+      </ul>
+      {runId ? (
+        <div className="flex flex-wrap gap-2">
           <Link href={`/post/${encodeURIComponent(runId)}`} className={buttonClass.secondary}>
             Open the run
           </Link>
-        ) : null}
-        {post.draftId ? (
-          <Link href={`/planner?view=list#draft-${post.draftId}`} className={post.status === "failed" ? buttonClass.primary : buttonClass.secondary}>
-            {post.status === "failed" ? "Schedule again" : "Open its draft"}
-          </Link>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {!post.draftId ? <p className="text-xs text-soft">Its draft was deleted; the post keeps the words it was scheduled with.</p> : null}
     </>
   );
 }
 
-/** Why the post is where it is, in the words its state calls for. */
-function Reason({ post }: { post: Post }) {
-  switch (post.status) {
-    case "failed":
-      return <ErrorNote message={post.errorMessage ?? "It failed, and GeekAPI recorded no reason."} />;
-    case "scheduled":
-      return <p className="text-soft">Scheduled: it goes out at this time through {platformWords(post.platform)}.</p>;
-    case "publishing":
-      return <p className="text-soft">Being sent to {platformWords(post.platform)} now.</p>;
-    case "published":
-      return (
-        <p className="text-soft">
-          Published{post.publishedAt ? <> <Time value={post.publishedAt} /></> : null}.
-        </p>
-      );
-    case "not_sent":
-      return <p className="text-soft">{NOT_SENT_REASON}</p>;
-    default:
-      return <Notice tone="warn">This app does not know the status &quot;{post.status}&quot;. The post is shown as it is.</Notice>;
-  }
-}

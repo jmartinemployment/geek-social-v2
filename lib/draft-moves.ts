@@ -3,7 +3,7 @@ import type { Post } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime } from "@/lib/geekapi/runs/types";
 import { PLANNED_METHODS } from "@/lib/publish-state";
 import { WEEK_ZONE, WEEK_ZONE_WORDS, cellInstant, cellOf, placeOf, type Cell } from "@/lib/week";
-import { reviewStateOf } from "@/lib/words";
+import { platformWords, reviewStateOf } from "@/lib/words";
 
 /**
  * Moving a daily or campaign draft to another day on the Planner calendar, by dragging it there, always to a time ahead; one that never
@@ -260,4 +260,31 @@ export function afterMove(drafts: AgentRunDraft[], posts: Post[], move: Move): {
     ),
     posts: posts.map((post) => (moving.postId && post.id === moving.postId && post.status === "scheduled" ? { ...post, scheduledFor: move.at } : post)),
   };
+}
+
+/**
+ * Why dropping `draft` at `at` on `day` is refused because another draft holds that slot, or null when none does. Mirrors GeekAPI's
+ * unique keys (RescheduleLimits.HoldsSlot): a daily draft has one place a day (the same method and place on that day), a campaign
+ * draft one place at each instant of its campaign. Said before anything is sent, so a drop never fails after the card has moved.
+ */
+export function slotTakenBy(
+  drafts: Pick<AgentRunDraft, "id" | "method" | "platform" | "plannedFor" | "plannedAt" | "campaign">[],
+  draft: Pick<AgentRunDraft, "id" | "method" | "platform" | "campaign">,
+  day: string,
+  at: string,
+): string | null {
+  const atMs = new Date(at).getTime();
+  const holder = drafts.find(
+    (other) =>
+      other.id !== draft.id &&
+      other.method === draft.method &&
+      other.platform === draft.platform &&
+      (draft.method === "daily_post"
+        ? other.plannedFor === day
+        : other.campaign === draft.campaign && Boolean(other.plannedAt) && new Date(other.plannedAt as string).getTime() === atMs),
+  );
+  if (!holder) return null;
+  return draft.method === "daily_post"
+    ? `That day already has its daily ${platformWords(draft.platform)} post, and a day has one for each place, so it does not move there.`
+    : `This campaign already has a ${platformWords(draft.platform)} draft at that time, so it does not move there.`;
 }
