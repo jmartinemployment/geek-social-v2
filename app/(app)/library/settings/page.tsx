@@ -43,9 +43,9 @@ export default function LibrarySettings() {
           <dt className="font-mono font-semibold">video</dt>
           <dd>Videos. The Shorts AI cuts from them go in video/shorts.</dd>
           <dt className="font-mono font-semibold">Images</dt>
-          <dd>Images, the image generator&apos;s included.</dd>
+          <dd>Your images. The graphics Geek-Social makes for posts go in Images/Post graphics.</dd>
           <dt className="font-mono font-semibold">Documents</dt>
-          <dd>PDFs: carousels, and any you make.</dd>
+          <dd>Your PDFs. The carousels Geek-Social makes go in Documents/Carousels.</dd>
           <dt className="font-mono font-semibold">Ads</dt>
           <dd>Ads: PNG or JPEG images.</dd>
           <dt className="font-mono font-semibold">Logos</dt>

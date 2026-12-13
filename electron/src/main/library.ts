@@ -667,7 +667,7 @@ async function isThere(location: string, libraryName: string, bytes: number): Pr
   }
 }
 
-const FOLDERS_OF: Readonly<Record<MediaKind, readonly SaveFolder[]>> = { video: ["video", "video/shorts"], image: ["Images"], pdf: ["Documents"] };
+const FOLDERS_OF: Readonly<Record<MediaKind, readonly SaveFolder[]>> = { video: ["video", "video/shorts"], image: ["Images", "Images/Post graphics"], pdf: ["Documents", "Documents/Carousels"] };
 
 /**
  * The name a staged file is saved under: its own, with no folder in it. A name without its type's ending is given it, so the

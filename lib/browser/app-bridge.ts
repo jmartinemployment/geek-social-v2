@@ -85,7 +85,7 @@ export type LibraryChange = z.output<typeof libraryChange> | { kind: "unreadable
 export const LIBRARY_FOLDERS = ["video", "Images", "Documents", "Ads", "Logos"] as const;
 export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
 /** Where a file GeekAPI lists as unsaved is put. */
-export type SaveFolder = "video" | "video/shorts" | "Images" | "Documents";
+export type SaveFolder = "video" | "video/shorts" | "Images" | "Images/Post graphics" | "Documents" | "Documents/Carousels";
 
 /**
  * A folder inside the library the person chose (the logos folder, Jeff, 8 Dec 2026): its path below the location, "/"-separated, such

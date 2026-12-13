@@ -350,8 +350,8 @@ export interface MediaItem {
   createdAt: string;
 }
 
-/** Where the app puts a file GeekAPI lists as unsaved: an AI-made video in video/shorts, a person's in video. */
-export type SaveFolder = "video" | "video/shorts" | "Images" | "Documents";
+/** Where the app puts a file GeekAPI lists as unsaved: what AI made in its own folder (video/shorts, Images/Post graphics, Documents/Carousels), a person's in its kind's folder. */
+export type SaveFolder = "video" | "video/shorts" | "Images" | "Images/Post graphics" | "Documents" | "Documents/Carousels";
 
 /** One stored file not yet in the Media Library, and the signed address the app fetches it from for the next hour. */
 export interface UnsavedMedia {

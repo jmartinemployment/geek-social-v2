@@ -65,7 +65,7 @@ export type UploadOutcome = { kind: "uploaded"; mediaId: string; name: string; b
 export const LIBRARY_FOLDERS = ["video", "Images", "Documents", "Ads", "Logos"] as const;
 export type LibraryFolder = (typeof LIBRARY_FOLDERS)[number];
 /** Where the app saves a file GeekAPI lists as unsaved (its `folder`). */
-export const SAVE_FOLDERS = ["video", "video/shorts", "Images", "Documents"] as const;
+export const SAVE_FOLDERS = ["video", "video/shorts", "Images", "Images/Post graphics", "Documents", "Documents/Carousels"] as const;
 export type SaveFolder = (typeof SAVE_FOLDERS)[number];
 
 /** The library's folder as the person chose it in the app's folder window, and the identity of the drive it is on. */
