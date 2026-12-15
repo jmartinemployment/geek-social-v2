@@ -129,5 +129,5 @@ Jeff chose the VPS over Railway for the media server. What was done, and what is
 | Step 4, Caddy | The `geek-media.geekatyourspot.com` block is in the live `/docker/rag-caddy/Caddyfile` (backup `Caddyfile.bak-20261208`), validated and reloaded. Over http the name answers 308 to https; https waits for the certificate, which waits for DNS |
 | Step 4, git | `Geek-Crawler-Rag/deploy/Caddyfile` differs from the live file: git has a comment line the live file lacks, and lacks the `geek-media` block. Not pushed, because every push to Geek-Crawler-Rag's `main` builds and deploys a new image, which restarts the RAG api |
 | DNS | Wanted: A, `geek-media`, `2.24.101.90`. No CNAME or TXT record for Railway is needed |
-| Railway | The `geek-social-media` service made on 8 Dec is off: its deployment removed, its GitHub source disconnected and its custom domain deleted. The service and its volume are kept |
+| Railway | The `geek-social-media` service made on 8 Dec is off: its deployment removed, its GitHub source disconnected and its custom domain deleted. On 15 Dec the service and its 50 GB volume were deleted: its HTTP log showed no uploads, only GeekAPI's readiness checks |
 | Old words container | `geek-social-vps-words-1` (`/docker/geek-social-vps`, OpenCut-AI, port 8421) still runs; retire it after `words` has transcribed one real video (plans/open-work.md) |
