@@ -333,6 +333,7 @@ export function DraftCard({
                 key={post.id}
                 post={post}
                 scheduling={scheduling}
+                movable={(PLANNED_METHODS as readonly string[]).includes(draft.method)}
                 onPickTime={(accountId) => {
                   setScheduleAccount(accountId);
                   setScheduleOpen(true);

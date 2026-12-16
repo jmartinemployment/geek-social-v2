@@ -72,8 +72,8 @@ export interface Post {
   linkUrl: string | null;
   /**
    * Why a failed post failed (GeekAPI's PostFailureKinds), null otherwise: `missed_time` (GeekAPI was not running at its time) and
-   * `still_processing` (the network had not finished the media) can be sent again as they are; `rejected` and `other` need their
-   * cause fixed, then the failed post deleted and the draft scheduled again.
+   * `still_processing` (the network had not finished the media) can be sent again as they are; for `rejected` and `other`, the draft
+   * is moved to a new time (or scheduled again), which replaces the failed post and brings it back for approval.
    */
   failureKind: string | null;
   /** Optional chained first comment for LinkedIn or Facebook posts. */

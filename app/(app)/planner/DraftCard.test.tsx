@@ -1,10 +1,11 @@
 import "@/test/set-env";
 import "@/test/dom";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { copyText, DraftCard } from "@/app/(app)/planner/DraftCard";
-import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
+import { MOVE_TO_RETRY, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ToastProvider } from "@/components/Toaster";
 import type { Post, ScheduleRequest, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
@@ -797,4 +798,32 @@ test("clearing a pre-populated firstCommentText sends an explicit empty string i
   assert.equal(scheduled.length, 1);
   assert.equal(scheduled[0].draftId, "draft-li-clear-comment");
   assert.equal(scheduled[0].firstCommentText, "");
+});
+
+test("a failed post of a calendar draft says to move the draft to a new time, and nothing tells Jeff to delete it first", () => {
+  const failed = post({
+    platform: "linkedin",
+    accountId: "acc-linkedin_organization",
+    status: "failed",
+    failureKind: "other",
+    errorMessage: "The account must be connected again before anything is sent from it.",
+  });
+  render(
+    <ToastProvider>
+      <DraftCard draft={draft({ method: "campaign_post", platform: "linkedin", plannedFor: "2026-12-16" })} posts={[failed]} scheduling={SCHEDULING} />
+    </ToastProvider>,
+  );
+  screen.getByText(MOVE_TO_RETRY);
+  assert.equal(screen.queryByText(/delete the failed post/i), null);
+
+  // A draft that is not moved on the calendar is not told to move it.
+  cleanup();
+  withPosts([failed]);
+  assert.equal(screen.queryByText(MOVE_TO_RETRY), null);
+});
+
+test("no Planner action deletes a failed post on its own before a move or a schedule", () => {
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  assert.doesNotMatch(source("./actions.ts"), /delete the failed post/i);
+  assert.doesNotMatch(source("./ScheduleControls.tsx"), /canReplaceFailedPost/);
 });

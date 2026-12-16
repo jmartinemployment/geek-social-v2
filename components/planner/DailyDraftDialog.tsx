@@ -999,7 +999,7 @@ export function DailyDraftDialog({
             <h3 className="font-semibold text-navy">{posts.length === 1 ? "Its post" : "Its posts"}</h3>
             <ul className="grid gap-2">
               {posts.map((each) => (
-                <PostLine key={each.id} post={each} scheduling={scheduling} />
+                <PostLine key={each.id} post={each} scheduling={scheduling} movable={rule.ok} />
               ))}
             </ul>
           </section>

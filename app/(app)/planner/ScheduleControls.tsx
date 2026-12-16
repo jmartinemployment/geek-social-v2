@@ -20,7 +20,6 @@ import {
   supportsFirstComment,
 } from "@/lib/accounts";
 import { firstCommentCount, firstCommentHints } from "@/lib/draft-edit";
-import { canReplaceFailedPost } from "@/lib/draft-moves";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import { buildUtmPreview } from "@/lib/utm";
@@ -84,6 +83,9 @@ export function readDraftPreflightMeta(raw: unknown): DraftPreflightMeta {
 
 type Answer = boolean | null;
 
+/** What a failed post of a daily or campaign draft says to do: a new time brings the draft back for approval, with nothing deleted first. */
+export const MOVE_TO_RETRY = "To post it again, move its draft to a new date and time. It comes back waiting for your approval.";
+
 const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status);
 
 /**
@@ -94,7 +96,18 @@ const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]
  * cause has passed (it missed its time, or the network was still processing) can be sent now, or given a new time through
  * `onPickTime`, which opens the draft's schedule form on its account.
  */
-export function PostLine({ post, scheduling, onPickTime }: { post: Post; scheduling: Scheduling; onPickTime?: (accountId: string | null) => void }) {
+export function PostLine({
+  post,
+  scheduling,
+  onPickTime,
+  movable = false,
+}: {
+  post: Post;
+  scheduling: Scheduling;
+  onPickTime?: (accountId: string | null) => void;
+  /** Its draft is a daily or campaign draft, moved on the calendar: a failed post says how to bring it back for approval. */
+  movable?: boolean;
+}) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
   const [confirming, setConfirming] = useState(false);
@@ -210,6 +223,7 @@ export function PostLine({ post, scheduling, onPickTime }: { post: Post; schedul
           {headline} It was due <Time value={post.scheduledFor} /> through {through}.
         </p>
         <ErrorNote message={formatPublishingRefusal(post.errorMessage)} />
+        {movable ? <p className="text-sm">{MOVE_TO_RETRY}</p> : null}
         {tryAgain && unprepared ? (
           <p className="text-xs text-muted-foreground">{network} prepares a Reel first, so pick a new time at least 30 minutes ahead.</p>
         ) : null}
@@ -419,12 +433,8 @@ function ScheduleForm({
         request.utmParams = { campaign: utmCampaign.trim() };
       }
 
-      const staleFailures = posts.filter((post) => post.accountId === accountId && canReplaceFailedPost(post));
-      for (const failed of staleFailures) {
-        const removed = await deletePost(failed.id);
-        if (!removed.ok) return setProblem(formatPublishingRefusal(removed.error));
-      }
-
+      // A failed post of this draft through this account is replaced by GeekAPI in the same write as the new one, so nothing is deleted
+      // here first and no step asks for it.
       const answer = await onSchedulePost(request);
       if (!answer.ok) return setProblem(formatPublishingRefusal(answer.error));
       toast.success("Scheduled. The post keeps the draft's words as they are now.");

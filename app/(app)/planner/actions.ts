@@ -6,7 +6,6 @@ import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
 import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, CarouselEditRequest, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
-import { canReplaceFailedPost } from "@/lib/draft-moves";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -68,25 +67,6 @@ export async function rescheduleDraft(draftId: string, plannedAt: string): Promi
     result = { ok: true, draft: await actionApi.rescheduleDraft(draftId, plannedAt) };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
-    if (err.status === 409 && err.message.toLowerCase().includes("delete the failed post")) {
-      try {
-        const allPosts = await actionApi.posts(200);
-        const replaceable = allPosts.filter((post) => post.draftId === draftId && canReplaceFailedPost(post));
-        if (replaceable.length > 0) {
-          for (const failed of replaceable) {
-            await actionApi.deletePost(failed.id);
-          }
-          result = { ok: true, draft: await actionApi.rescheduleDraft(draftId, plannedAt) };
-          refresh();
-          return result;
-        }
-      } catch (retryErr) {
-        if (!(retryErr instanceof ApiError)) throw retryErr;
-        result = { ok: false, error: retryErr.message };
-        refresh();
-        return result;
-      }
-    }
     result = { ok: false, error: err.message };
   }
   refresh();
