@@ -41,7 +41,7 @@ import type { Post } from "@/lib/geekapi/publishing/types";
 import { parseValidationReport, type DraftComment } from "@/lib/geekapi/review-types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
 import { canApproveOrRequestChanges, canCreateReviewLinks, canSubmitForReview } from "@/lib/geekapi/team-types";
-import { approvedSentence, publishStanding } from "@/lib/publish-state";
+import { FAILED_STANDINGS, MOVE_TO_RETRY, approvedSentence, publishStanding } from "@/lib/publish-state";
 import { buildUtmPreview } from "@/lib/utm";
 import { WEEK_ZONE, WEEK_ZONE_WORDS } from "@/lib/week";
 import { firstCommentStatusWords, formatPublishingRefusal, platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@/lib/words";
@@ -227,7 +227,13 @@ export function DailyDraftDialog({
   const blocked = approveProblem(state, listed, role);
   const validation = parseValidationReport(current.validationReport);
   const place = platformWords(current.platform);
-  const standing = publishStanding(current, new Date(), zone);
+  const standing = publishStanding(
+    current,
+    new Date(),
+    zone,
+    // The post the draft names (the dialog is given its status alone) and the draft's other posts, for Failed or Published.
+    post && current.postId ? [{ id: current.postId, draftId: current.id, status: post.status }, ...posts] : posts,
+  );
   const notPosted = copiedOut(current.platform);
   const readOnly = editRefusal(current, post, listed);
   const picture = editsPicture(current);
@@ -244,7 +250,8 @@ export function DailyDraftDialog({
   // Missed, refused, or past due: its words are edited where it stands, and a time ahead brings it back waiting for approval.
   const rule = moveRule(current, slot, post, new Date());
   const stale = rule.ok && rule.stale !== null;
-  const pastDue = stale && rule.past && standing?.words !== "Missed";
+  const failed = standing !== null && FAILED_STANDINGS.includes(standing.words);
+  const pastDue = stale && rule.past && standing?.words !== "Missed" && !failed;
   // Approved but not scheduled (refused or missed) at a time still ahead, with no post under way: Schedule again puts it back at the
   // same time (which brings it back waiting) and approves it, which schedules it, with no move and no trip to the List view.
   const underWay = posts.some((each) => each.status === "scheduled" || each.status === "publishing");
@@ -648,8 +655,9 @@ export function DailyDraftDialog({
                         </Badge>
                       ) : null}
                     </span>
-                    {current.publishNote ? <span className="text-soft">{formatPublishingRefusal(current.publishNote)}</span> : null}
+                    {current.publishNote && !failed ? <span className="text-soft">{formatPublishingRefusal(current.publishNote)}</span> : null}
                     {post?.errorMessage ? <span className="text-status-bad">{formatPublishingRefusal(post.errorMessage)}</span> : null}
+                    {failed && rule.ok && !(scheduling && posts.length > 0) ? <span>{MOVE_TO_RETRY}</span> : null}
                   </dd>
                 </>
               ) : null}

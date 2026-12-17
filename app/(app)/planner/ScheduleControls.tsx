@@ -20,6 +20,7 @@ import {
   supportsFirstComment,
 } from "@/lib/accounts";
 import { firstCommentCount, firstCommentHints } from "@/lib/draft-edit";
+import { MOVE_TO_RETRY } from "@/lib/publish-state";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import { buildUtmPreview } from "@/lib/utm";
@@ -83,8 +84,8 @@ export function readDraftPreflightMeta(raw: unknown): DraftPreflightMeta {
 
 type Answer = boolean | null;
 
-/** What a failed post of a daily or campaign draft says to do: a new time brings the draft back for approval, with nothing deleted first. */
-export const MOVE_TO_RETRY = "To post it again, move its draft to a new date and time. It comes back waiting for your approval.";
+/** What a failed post of a daily or campaign draft says to do (lib/publish-state), kept here for the list's cards. */
+export { MOVE_TO_RETRY };
 
 const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status);
 

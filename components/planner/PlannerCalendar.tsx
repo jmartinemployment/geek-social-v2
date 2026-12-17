@@ -24,7 +24,7 @@ import {
 } from "@dnd-kit/core";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { createContext, useContext, useEffect, useId, useMemo, useOptimistic, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import type {
   ApproveDaysResult,
   ApproveResult,
@@ -78,7 +78,7 @@ import {
   type CalendarView,
 } from "@/lib/week";
 import { weekLayout } from "@/lib/week-layout";
-import { publishStanding } from "@/lib/publish-state";
+import { FAILED_STANDINGS, publishStanding } from "@/lib/publish-state";
 import {
   POST_STATUSES,
   REVIEW_STATES,
@@ -207,6 +207,9 @@ export const waitingBetween = (drafts: AgentRunDraft[], from: string, to: string
  * stays where it is.
  */
 const postOf = (draft: AgentRunDraft, posts: Post[]): Post | null => (draft.postId ? (posts.find((post) => post.id === draft.postId) ?? null) : null);
+
+/** The posts the calendar read, for each draft's badge: the post a draft names says whether it failed or published. */
+const PostsRead = createContext<readonly Post[]>([]);
 
 /**
  * A mouse or a pen picks a draft up once it has moved a few pixels, so a click still opens it. A finger is left to the touch sensor,
@@ -758,6 +761,7 @@ export function PlannerCalendar({
             ) : null}
           </>
         )}
+        <PostsRead.Provider value={live.posts}>
         <DndContext
           id={dndId}
           sensors={sensors}
@@ -926,6 +930,7 @@ export function PlannerCalendar({
         )}
         <DragOverlay dropAnimation={null}>{lifted ? <LiftedDraft lifted={lifted} zone={zone} compact={view === "week"} /> : null}</DragOverlay>
         </DndContext>
+        </PostsRead.Provider>
       </section>
 
       {picked ? (
@@ -1279,12 +1284,13 @@ function LiftedDraft({ lifted, zone, compact }: { lifted: Lifted; zone: string; 
  * draft whose time has passed and that never went out (`pastDue`), unless the badge says Missed already.
  */
 function DraftBadge({ draft, zone, pastDue = false }: { draft: AgentRunDraft; zone: string; pastDue?: boolean }) {
-  const standing = publishStanding(draft, new Date(), zone);
+  const posts = useContext(PostsRead);
+  const standing = publishStanding(draft, new Date(), zone, posts);
   const main = standing ?? { words: reviewStateWords(reviewStateOf(draft)), tone: REVIEW_TONE[reviewStateOf(draft)] ?? "neutral" };
   return (
     <>
       <Badge tone={main.tone}>{main.words}</Badge>
-      {pastDue && main.words !== "Missed" ? <Badge tone="bad">Past due</Badge> : null}
+      {pastDue && main.words !== "Missed" && !FAILED_STANDINGS.includes(main.words) ? <Badge tone="bad">Past due</Badge> : null}
     </>
   );
 }

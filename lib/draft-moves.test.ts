@@ -240,3 +240,10 @@ test("a drop on a day that already has its daily post for the place is refused b
   assert.match(slotTakenBy([a, b], a, "2026-12-06", "2026-12-06T15:00:00.000Z") ?? "", /already has a Facebook draft/);
   assert.equal(slotTakenBy([a, b], a, "2026-12-06", "2026-12-06T15:30:00.000Z"), null);
 });
+
+test("an approved draft no longer scheduled, with GeekAPI's note why, moves at any time and the move brings it back waiting for approval", () => {
+  // Gusto's Google draft aaec17d1 once GeekAPI settled it (its scheduled post gone after it published), or one unscheduled in the Planner.
+  const settled = { ...approved(null), publishNote: "It was already published Sun 13 Dec, 6:12 AM ET. Its scheduled post was removed, so it is not scheduled again." };
+  assert.deepEqual(moveRule(settled, AHEAD, null, NOW), { ok: true, revives: true, past: false, stale: `It is not scheduled. ${HINT}` });
+  assert.deepEqual(moveRule(settled, PASSED, null, NOW), { ok: true, revives: true, past: true, stale: `It is not scheduled. ${HINT}` });
+});

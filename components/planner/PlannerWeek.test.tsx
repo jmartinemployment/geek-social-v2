@@ -5,6 +5,7 @@ import { afterEach, beforeEach, mock, test } from "node:test";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ApproveDaysResult, ApproveResult, EditWordsResult, RescheduleResult } from "@/app/(app)/planner/actions";
 import { REVIVE_NOTE } from "@/components/planner/DailyDraftDialog";
+import { MOVE_TO_RETRY } from "@/lib/publish-state";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
 import { ToastProvider } from "@/components/Toaster";
 import { BRAND } from "@/lib/draft-edit";
@@ -840,6 +841,137 @@ test("a past due approved campaign draft whose post failed still shows Date, Tim
   });
   assert.deepEqual(asked, [["c-ig-failed", "2026-12-05T19:00:00.000Z"]]);
   dialog().getByText("It is now planned for Sat 5 Dec, 2:00 PM ET, waiting for approval.");
+});
+
+test("a scheduled LinkedIn draft whose post failed reads Failed, not Scheduled, and its dialog gives it a new date and time, with nothing to delete first", async () => {
+  // LinkedIn 1f383bda and a33a2e10 (16 Dec 2026): approved and scheduled, naming posts refused with a 403 before the Page was connected again.
+  const asked: [string, string][] = [];
+  const failedDraft = campaign("c-li-failed", {
+    platform: "linkedin",
+    reviewState: "approved",
+    reviewedAt: "2026-12-02T10:00:00Z",
+    publishState: "scheduled",
+    publishAt: "2026-12-05T14:00:00Z",
+    postId: "post-li-failed",
+    publishNote: "Scheduled on Geek @ Your Spot for Sat 5 Dec, 9:00 AM ET.",
+  });
+  const failedPost = post("post-li-failed", {
+    draftId: "c-li-failed",
+    platform: "linkedin",
+    postType: "graphic",
+    status: "failed",
+    failureKind: "rejected",
+    scheduledFor: "2026-12-05T14:00:00Z",
+    errorMessage: "LinkedIn refused the post (HTTP 403).",
+  });
+  render(
+    planner({
+      drafts: [failedDraft],
+      posts: [failedPost],
+      reschedule: async (draftId, plannedAt) => {
+        asked.push([draftId, plannedAt]);
+        return {
+          ok: true,
+          draft: { ...failedDraft, plannedFor: "2026-12-06", plannedAt, reviewState: "waiting", reviewedAt: null, publishState: null, publishAt: null, postId: null, publishNote: null, updatedAt: "2026-12-04T12:00:05Z" },
+        };
+      },
+    }),
+  );
+
+  const card = cardIn("2026-12-05@540", /Payroll taxes done right/)!;
+  assert.ok(badgesIn(card).includes("Failed"), String(badgesIn(card)));
+  assert.ok(!badgesIn(card).some((words) => words?.startsWith("Scheduled")), String(badgesIn(card)));
+  assert.ok(!badgesIn(card).includes("Past due"));
+
+  fireEvent.click(card);
+  dialog().getByText("Failed");
+  assert.equal(dialog().queryByText(/^Scheduled for/), null);
+  assert.ok(dialog().getAllByText("LinkedIn refused the post (HTTP 403).", { exact: false }).length >= 1);
+  assert.equal(dialog().getAllByText(MOVE_TO_RETRY).length, 1);
+  // Nothing asks Jeff to delete the failed post first: the date, the time and Reschedule are there now.
+  assert.equal(dialog().queryByText(/delete|remove it first|remove the failed post/i), null);
+  assert.equal(dateField().value, "2026-12-05");
+  assert.equal(timeField().value, "09:00");
+  type(dateField(), "2026-12-06");
+  type(timeField(), "12:30");
+  await act(async () => {
+    fireEvent.click(dialog().getByRole("button", { name: "Reschedule" }));
+  });
+  await tick();
+  assert.deepEqual(asked, [["c-li-failed", "2026-12-06T17:30:00.000Z"]]);
+  dialog().getByText("It is now planned for Sun 6 Dec, 12:30 PM ET, waiting for approval.");
+  dialog().getByText("Waiting for approval");
+});
+
+test("a missed Instagram draft's dialog offers a new date and time and Save, which brings it back waiting for approval, with nothing to delete", async () => {
+  // Google Melio 26d8aa39 and the missed Instagram drafts (dbd6d53a and others): approved, their slot passed before they were scheduled.
+  const asked: [string, string][] = [];
+  const draft = missed({ platform: "instagram" });
+  render(
+    planner({
+      drafts: [draft],
+      reschedule: async (draftId, plannedAt) => {
+        asked.push([draftId, plannedAt]);
+        return {
+          ok: true,
+          draft: { ...draft, plannedFor: "2026-12-05", plannedAt, reviewState: "waiting", reviewedAt: null, publishState: null, publishAt: null, publishNote: null, updatedAt: "2026-12-04T12:00:05Z" },
+        };
+      },
+    }),
+  );
+  const card = cardIn("2026-12-03@540", /Payroll taxes done right/)!;
+  assert.ok(badgesIn(card).includes("Missed"));
+  fireEvent.click(card);
+  dialog().getByText(REVIVE_NOTE);
+  assert.equal(dialog().queryByRole("button", { name: /Remove|Delete/ }), null);
+  assert.equal(dialog().queryByText(/delete/i), null);
+  assert.equal(dateField().value, "2026-12-03");
+  assert.equal(timeField().value, "09:00");
+  assert.equal((dialog().getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, true);
+  type(dateField(), "2026-12-05");
+  type(timeField(), "18:00");
+  assert.equal((dialog().getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled, false);
+  await save();
+  assert.deepEqual(asked, [["c-fb-a", "2026-12-05T23:00:00.000Z"]]);
+  dialog().getByText("It is now planned for Sat 5 Dec, 6:00 PM ET, waiting for approval.");
+});
+
+test("a draft GeekAPI settled after its scheduled post was gone reads Published, and its dialog still offers a new date and time", async () => {
+  // Gusto's Google draft aaec17d1: published 13 Dec (918c11a8); its later scheduled post ab60a542 was gone, so GeekAPI settled it.
+  const asked: [string, string][] = [];
+  const settled = campaign("c-gbp", {
+    platform: "google_business",
+    reviewState: "approved",
+    reviewedAt: "2026-12-02T10:00:00Z",
+    publishState: null,
+    publishAt: null,
+    postId: null,
+    publishNote: "It was already published Thu 3 Dec, 6:12 AM ET. Its scheduled post was removed, so it is not scheduled again.",
+  });
+  const published = post("post-gbp", { draftId: "c-gbp", platform: "google_business", status: "published", scheduledFor: "2026-12-03T11:12:00Z", publishedAt: "2026-12-03T11:12:00Z" });
+  render(
+    planner({
+      drafts: [settled],
+      posts: [published],
+      reschedule: async (draftId, plannedAt) => {
+        asked.push([draftId, plannedAt]);
+        return { ok: true, draft: { ...settled, plannedFor: "2026-12-06", plannedAt, reviewState: "waiting", reviewedAt: null, publishNote: null, updatedAt: "2026-12-04T12:00:05Z" } };
+      },
+    }),
+  );
+  const card = cardIn("2026-12-05@540", /Payroll taxes done right/)!;
+  assert.ok(badgesIn(card).includes("Published"), String(badgesIn(card)));
+  fireEvent.click(card);
+  dialog().getByText("Published");
+  dialog().getByText(/It was already published Thu 3 Dec, 6:12 AM ET\./);
+  type(dateField(), "2026-12-06");
+  type(timeField(), "10:00");
+  await act(async () => {
+    fireEvent.click(dialog().getByRole("button", { name: "Reschedule" }));
+  });
+  await tick();
+  assert.deepEqual(asked, [["c-gbp", "2026-12-06T15:00:00.000Z"]]);
+  dialog().getByText("It is now planned for Sun 6 Dec, 10:00 AM ET, waiting for approval.");
 });
 
 test("canReplaceFailedPost allows auto-removing proven-unposted failures and refuses outcome_unknown failures", () => {

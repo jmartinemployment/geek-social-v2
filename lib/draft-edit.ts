@@ -24,7 +24,7 @@ const EDITABLE_PUBLISHING = [...MOVABLE_PUBLISHING, "missed", "refused"];
  * draft is not edited. `listed` is false once the calendar no longer lists it.
  */
 export function editRefusal(
-  draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState">,
+  draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState"> & Partial<Pick<AgentRunDraft, "publishNote">>,
   post: Pick<Post, "status"> | null,
   listed: boolean,
 ): string | null {
@@ -37,6 +37,9 @@ export function editRefusal(
     case "waiting":
       break;
     case "approved":
+      if (!draft.publishState && draft.publishNote) {
+        return "It is not scheduled, so its words are not edited here. Give it a new date and time to bring it back waiting for approval, then edit it.";
+      }
       if (!EDITABLE_PUBLISHING.includes(draft.publishState ?? "")) return "It is approved but was never scheduled, so it is not edited here.";
       break;
     case "rewriting":

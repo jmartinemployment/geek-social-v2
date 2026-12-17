@@ -106,7 +106,7 @@ const moves = (revives: boolean, past: boolean, why: string | null): MoveRule =>
  * approves or schedules anything.
  */
 export function moveRule(
-  draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState">,
+  draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState"> & Partial<Pick<AgentRunDraft, "publishNote">>,
   slot: Slot | null,
   post: Pick<Post, "status"> | null,
   now: Date,
@@ -150,6 +150,9 @@ export function moveRule(
       return past ? moves(true, true, "Its time has passed.") : moves(false, false, null);
     case null:
     case undefined:
+      // No longer scheduled, with GeekAPI's note why (its post removed, or settled when its post was gone): nothing schedules it again on
+      // its own, so a move brings it back waiting for approval, as GeekAPI's RescheduleLimits.Decide does.
+      if (draft.publishNote) return moves(true, past, "It is not scheduled.");
       return past ? moves(true, true, "Its time has passed.") : { ok: false, reason: "It is approved but was never scheduled, so it does not move." };
     default:
       return { ok: false, reason: `This app does not know the publishing state "${draft.publishState}", so it does not move the draft.` };
@@ -158,7 +161,7 @@ export function moveRule(
 
 /** Why a draft on the calendar cannot be dragged to another time, in words, or null when it can (lib/draft-moves moveRule). */
 export function moveRefusal(
-  draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState">,
+  draft: Pick<AgentRunDraft, "method" | "plannedFor" | "reviewState" | "publishState"> & Partial<Pick<AgentRunDraft, "publishNote">>,
   slot: Slot | null,
   post: Pick<Post, "status"> | null,
   now: Date,
