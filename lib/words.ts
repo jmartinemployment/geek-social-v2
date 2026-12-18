@@ -113,7 +113,7 @@ export const postTypeWords = lookup(
     article: "Article",
     authority_post: "Text post",
     carousel_pdf: "LinkedIn carousel",
-    carousel_images: "Instagram carousel",
+    carousel_images: "Photo carousel",
     short_video: "Short",
     video_long_form: "Long-form video",
     short_script: "Video script",

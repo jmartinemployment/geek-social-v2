@@ -51,6 +51,7 @@ export interface Post {
   bodyText: string;
   mediaId: string | null;
   carouselSlides: unknown;
+  slideMediaIds?: string[] | null;
   hashtags: unknown;
   status: string;
   scheduledFor: string;

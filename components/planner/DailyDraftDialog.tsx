@@ -855,7 +855,51 @@ export function DailyDraftDialog({
             )}
             {notPosted ? <p className="text-soft">{notPosted}</p> : null}
 
-            {current.postType === "carousel_pdf" || current.postType === "carousel_images" ? (
+            {current.postType === "carousel_images" && Array.isArray(current.slideMediaIds) && current.slideMediaIds.length > 0 ? (
+              <section aria-label="Stored carousel slides" className="grid gap-3 border-t border-line pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-soft">
+                    Stored carousel slides ({current.slideMediaIds.length})
+                  </h3>
+                  <span className="text-xs text-soft">Designed images publish as-is in this order.</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {current.slideMediaIds.map((slideMediaId, idx) => (
+                    <figure key={slideMediaId} className="overflow-hidden border border-line bg-ground p-1">
+                      <img
+                        src={"/api/drafts/" + encodeURIComponent(current.id) + "/carousel/slides/" + idx}
+                        alt={"Slide " + (idx + 1) + " of " + current.slideMediaIds!.length}
+                        className="aspect-[4/5] w-full object-contain bg-navy"
+                      />
+                      <figcaption className="pt-1 text-center text-[11px] font-medium text-soft">
+                        Slide {idx + 1} of {current.slideMediaIds!.length}
+                      </figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+            ) : current.postType === "carousel_pdf" && current.mediaId && (current.method === "campaign_post" || !current.carouselSlides) ? (
+              <section aria-label="Stored carousel PDF" className="grid gap-3 border-t border-line pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-soft">
+                    LinkedIn carousel PDF
+                  </h3>
+                  <a
+                    href={"/api/drafts/" + encodeURIComponent(current.id) + "/carousel.pdf"}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={buttonClass.secondary}
+                  >
+                    Open PDF
+                  </a>
+                </div>
+                <iframe
+                  title="LinkedIn carousel PDF preview"
+                  src={"/api/drafts/" + encodeURIComponent(current.id) + "/carousel.pdf"}
+                  className="h-96 w-full border border-line bg-ground"
+                />
+              </section>
+            ) : current.postType === "carousel_pdf" || current.postType === "carousel_images" ? (
               <CarouselSlideEditor
                 draft={current}
                 caption={words.bodyText}

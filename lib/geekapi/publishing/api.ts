@@ -89,6 +89,7 @@ const postSchema = z.object({
   bodyText: z.string(),
   mediaId: z.string().nullable(),
   carouselSlides: z.unknown(),
+  slideMediaIds: z.array(z.string()).nullable().optional(),
   hashtags: z.unknown(),
   status: z.string().min(1),
   scheduledFor: z.string().min(1),

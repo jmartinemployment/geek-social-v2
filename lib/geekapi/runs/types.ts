@@ -115,6 +115,7 @@ export interface AgentRunDraft {
   bodyText: string;
   mediaId: string | null;
   carouselSlides: unknown;
+  slideMediaIds?: string[] | null;
   hashtags: unknown;
   createdAt: string;
   updatedAt: string;

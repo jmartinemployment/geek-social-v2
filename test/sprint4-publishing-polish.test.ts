@@ -13,7 +13,7 @@ describe("Sprint 4: first comments, UTM preview, IG carousels, and Zod contract 
     assert.equal(isPublishable("carousel_images"), true);
     assert.equal(isInstagramCarousel("carousel_images", "instagram"), true);
     assert.equal(isInstagramCarousel("carousel_images", "linkedin"), false);
-    assert.equal(postTypeWords("carousel_images"), "Instagram carousel");
+    assert.equal(postTypeWords("carousel_images"), "Photo carousel");
   });
 
   it("validates first-comment support, live guardrail hints, and character count", () => {

@@ -74,6 +74,7 @@ export const draftSchema = z.object({
   bodyText: z.string(),
   mediaId: z.string().nullable(),
   carouselSlides: z.unknown(),
+  slideMediaIds: z.array(z.string()).nullable().optional(),
   hashtags: z.unknown(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
