@@ -1189,14 +1189,23 @@ function DraftFace({ draft, zone, pastDue = false, stale = false }: { draft: Age
   return (
     <>
       <span className="flex items-start gap-1.5">
-        <Image
-          src={graphicOf(draft)}
-          alt=""
-          width={36}
-          height={36}
-          unoptimized
-          className={`size-9 shrink-0 border border-line object-cover ${stale ? "opacity-60 grayscale" : ""}`}
-        />
+        {draft.postType === "carousel_pdf" ? (
+          <span
+            aria-hidden="true"
+            className={`flex size-9 shrink-0 items-center justify-center border border-line bg-navy text-[10px] font-bold tracking-wide text-white ${stale ? "opacity-60 grayscale" : ""}`}
+          >
+            PDF
+          </span>
+        ) : (
+          <Image
+            src={graphicOf(draft)}
+            alt=""
+            width={36}
+            height={36}
+            unoptimized
+            className={`size-9 shrink-0 border border-line object-cover ${stale ? "opacity-60 grayscale" : ""}`}
+          />
+        )}
         <span className="min-w-0">
           <span className="block break-words font-semibold">{platformWords(draft.platform)}</span>
           <span className="block">{postKindWords(draft.postKind)}</span>

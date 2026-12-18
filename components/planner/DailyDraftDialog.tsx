@@ -588,14 +588,24 @@ export function DailyDraftDialog({
         <div className="grid gap-5 px-5 py-4 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <div className="grid content-start gap-4">
             <div className="relative" aria-busy={stage === "redrawing" || undefined}>
-              <Image
-                src={graphicOf(current)}
-                alt={`The picture for ${place}${headlineOf(current) ? `: ${headlineOf(current)}` : ""}`}
-                width={1080}
-                height={1080}
-                unoptimized
-                className={`h-auto w-full border border-line ${stage === "redrawing" ? "opacity-40" : ""}`}
-              />
+              {current.postType === "carousel_pdf" && current.mediaId ? (
+                <iframe
+                  title={"PDF preview for " + place}
+                  src={"/api/drafts/" + encodeURIComponent(current.id) + "/carousel.pdf#page=1&toolbar=0&navpanes=0"}
+                  className="aspect-[4/5] w-full border border-line bg-ground"
+                />
+              ) : (
+                <Image
+                  src={current.postType === "carousel_images" && Array.isArray(current.slideMediaIds) && current.slideMediaIds.length > 0
+                    ? "/api/drafts/" + encodeURIComponent(current.id) + "/carousel/slides/0"
+                    : graphicOf(current)}
+                  alt={`The picture for ${place}${headlineOf(current) ? `: ${headlineOf(current)}` : ""}`}
+                  width={1080}
+                  height={1080}
+                  unoptimized
+                  className={`h-auto w-full border border-line ${stage === "redrawing" ? "opacity-40" : ""}`}
+                />
+              )}
               {stage === "redrawing" ? (
                 <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-navy/85 px-3 py-2 text-center font-semibold text-white">
                   {STAGE_WORDS.redrawing}
