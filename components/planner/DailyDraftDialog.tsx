@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useEffectEvent, useId, useRef, useState, useTransition } from "react";
 import type {
   ApproveResult,
@@ -14,10 +13,11 @@ import type {
 } from "@/app/(app)/planner/actions";
 import { PostLine, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { CarouselSlideEditor } from "@/components/planner/CarouselSlideEditor";
-import { Time } from "@/components/Time";
+import { DraftPreviewSidebar } from "@/components/planner/DraftPreviewSidebar";
+import { DraftReviewComments, DraftValidationSection } from "@/components/planner/DraftReviewComments";
 import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
 import { copiedOut, supportsFirstComment } from "@/lib/accounts";
-import { dayAndClockIn, longDay } from "@/lib/calendar";
+import { dayAndClockIn } from "@/lib/calendar";
 import type { CarouselBlueprint } from "@/lib/carousel-layout";
 import {
   changedWords,
@@ -41,10 +41,10 @@ import type { Post } from "@/lib/geekapi/publishing/types";
 import { parseValidationReport, type DraftComment } from "@/lib/geekapi/review-types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
 import { canApproveOrRequestChanges, canCreateReviewLinks, canSubmitForReview } from "@/lib/geekapi/team-types";
-import { FAILED_STANDINGS, MOVE_TO_RETRY, approvedSentence, publishStanding } from "@/lib/publish-state";
+import { FAILED_STANDINGS, approvedSentence, publishStanding } from "@/lib/publish-state";
 import { buildUtmPreview } from "@/lib/utm";
 import { WEEK_ZONE, WEEK_ZONE_WORDS } from "@/lib/week";
-import { firstCommentStatusWords, formatPublishingRefusal, platformWords, postKindWords, reviewStateOf, reviewStateWords } from "@/lib/words";
+import { firstCommentStatusWords, formatPublishingRefusal, platformWords, reviewStateOf } from "@/lib/words";
 
 /** A draft's review state as a badge: waiting asks for review, in_review is ready for decision, changes_requested needs edits, approved is done. */
 export const REVIEW_TONE: Record<string, BadgeTone> = {
@@ -586,101 +586,20 @@ export function DailyDraftDialog({
         </div>
 
         <div className="grid gap-5 px-5 py-4 text-sm md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          <div className="grid content-start gap-4">
-            <div className="relative" aria-busy={stage === "redrawing" || undefined}>
-              {current.postType === "carousel_pdf" && current.mediaId ? (
-                <iframe
-                  title={"PDF preview for " + place}
-                  src={"/api/drafts/" + encodeURIComponent(current.id) + "/carousel.pdf#page=1&toolbar=0&navpanes=0"}
-                  className="aspect-[4/5] w-full border border-line bg-ground"
-                />
-              ) : (
-                <Image
-                  src={current.postType === "carousel_images" && Array.isArray(current.slideMediaIds) && current.slideMediaIds.length > 0
-                    ? "/api/drafts/" + encodeURIComponent(current.id) + "/carousel/slides/0"
-                    : graphicOf(current)}
-                  alt={`The picture for ${place}${headlineOf(current) ? `: ${headlineOf(current)}` : ""}`}
-                  width={1080}
-                  height={1080}
-                  unoptimized
-                  className={`h-auto w-full border border-line ${stage === "redrawing" ? "opacity-40" : ""}`}
-                />
-              )}
-              {stage === "redrawing" ? (
-                <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 bg-navy/85 px-3 py-2 text-center font-semibold text-white">
-                  {STAGE_WORDS.redrawing}
-                </p>
-              ) : null}
-            </div>
-
-            <dl className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-1.5">
-              <dt className="font-semibold">Date</dt>
-              <dd>{current.plannedFor ? longDay(current.plannedFor) : "No day is planned."}</dd>
-              <dt className="font-semibold">Place</dt>
-              <dd>{place}</dd>
-              {current.plannedAt ? (
-                <>
-                  <dt className="font-semibold">Time</dt>
-                  <dd>
-                    <Time value={current.plannedAt} />
-                  </dd>
-                </>
-              ) : null}
-              <dt className="font-semibold">Kind</dt>
-              <dd>{postKindWords(current.postKind)}</dd>
-              {current.variant ? (
-                <>
-                  <dt className="font-semibold">Callout</dt>
-                  <dd>
-                    {current.variant}: {current.callout}
-                  </dd>
-                  <dt className="font-semibold">Tool</dt>
-                  <dd>{current.tool}</dd>
-                  <dt className="font-semibold">Use Case</dt>
-                  <dd>{current.useCase}</dd>
-                  <dt className="font-semibold">Campaign</dt>
-                  <dd>{current.campaign}</dd>
-                </>
-              ) : null}
-              <dt className="font-semibold">State</dt>
-              <dd className="flex flex-wrap items-center gap-2">
-                <Badge tone={REVIEW_TONE[state] ?? "neutral"}>{reviewStateWords(state)}</Badge>
-                {pastDue ? <Badge tone="bad">Past due</Badge> : null}
-                {state === "approved" && current.reviewedAt ? <Time value={current.reviewedAt} /> : null}
-              </dd>
-              {standing && standing.words !== "Approved" ? (
-                <>
-                  <dt className="font-semibold">Publishing</dt>
-                  <dd className="grid gap-1">
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <Badge tone={standing.tone}>{standing.words}</Badge>
-                      {post?.firstCommentStatus ? (
-                        <Badge tone={post.firstCommentStatus === "published" ? "good" : post.firstCommentStatus === "failed" ? "bad" : "warn"}>
-                          {firstCommentStatusWords(post.firstCommentStatus)}
-                        </Badge>
-                      ) : null}
-                      {post?.mediaPreflightJson ? (
-                        <Badge tone={post.mediaPreflightJson.passed ? "good" : "bad"}>
-                          {post.mediaPreflightJson.passed ? "Preflight passed" : "Preflight failed"}
-                        </Badge>
-                      ) : null}
-                    </span>
-                    {current.publishNote && !failed ? <span className="text-soft">{formatPublishingRefusal(current.publishNote)}</span> : null}
-                    {post?.errorMessage ? <span className="text-status-bad">{formatPublishingRefusal(post.errorMessage)}</span> : null}
-                    {failed && rule.ok && !(scheduling && posts.length > 0) ? <span>{MOVE_TO_RETRY}</span> : null}
-                  </dd>
-                </>
-              ) : null}
-              {utmPreview ? (
-                <>
-                  <dt className="font-semibold">UTM link</dt>
-                  <dd>
-                    <code className="break-all font-mono text-[11px] text-navy">{utmPreview}</code>
-                  </dd>
-                </>
-              ) : null}
-            </dl>
-          </div>
+          <DraftPreviewSidebar
+            current={current}
+            place={place}
+            state={state}
+            reviewTone={REVIEW_TONE}
+            pastDue={pastDue}
+            redrawing={stage === "redrawing"}
+            redrawingWords={STAGE_WORDS.redrawing}
+            standing={standing}
+            failed={failed}
+            post={post}
+            canMoveToRetry={failed && rule.ok && !(scheduling && posts.length > 0)}
+            utmPreview={utmPreview}
+          />
 
           <div className="grid content-start gap-4">
               {readOnly ? (
@@ -970,88 +889,21 @@ export function DailyDraftDialog({
               </section>
             ) : null}
 
-            {validation ? (
-              <section aria-label="Copy guardrail check" className="border-t border-line pt-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-soft">Copy check</h3>
-                  <div className="flex items-center gap-2">
-                    <Badge tone={validation.passed ? "good" : "bad"}>{validation.passed ? "Passed" : "Needs fixes"}</Badge>
-                    <code className="font-mono text-[11px] text-soft">{validation.contentHash.slice(0, 19)}</code>
-                  </div>
-                </div>
-                {validation.violations.length > 0 ? (
-                  <ul className="mt-2 space-y-1.5 text-xs">
-                    {validation.violations.map((v, idx) => (
-                      <li key={`${v.code}-${v.field}-${idx}`} className="rounded-[3px] bg-status-bad-bg px-2.5 py-1.5 text-status-bad">
-                        <span className="font-mono font-semibold">{v.code}</span> ({v.field}): {v.message}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-1 text-xs text-soft">No copy or policy violations found.</p>
-                )}
-              </section>
-            ) : null}
+            {validation ? <DraftValidationSection validation={validation} /> : null}
 
             {loadComments ? (
-              <section aria-label="Review comments" className="border-t border-line pt-3">
-                <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-soft">
-                  Review comments ({comments.length})
-                </h3>
-                {commentsError ? <ErrorNote message={commentsError} /> : null}
-                {commentsLoaded && comments.length === 0 ? (
-                  <p className="text-xs text-soft">No review comments yet.</p>
-                ) : null}
-                {comments.length > 0 ? (
-                  <ul className="mb-2.5 max-h-48 space-y-2 overflow-y-auto pr-1">
-                    {comments.map((c) => (
-                      <li
-                        key={c.id}
-                        className={`rounded-[3px] border px-2.5 py-2 text-xs ${c.resolvedAt ? "border-line bg-ground text-soft" : "border-field bg-white text-navy"}`}
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-navy">{c.authorDisplayName}</span>
-                          <div className="flex items-center gap-2">
-                            <Time value={c.createdAt} />
-                            {resolveComment ? (
-                              <button
-                                type="button"
-                                disabled={commentPending}
-                                onClick={() => onToggleResolve(c)}
-                                className={buttonClass.quiet}
-                              >
-                                {c.resolvedAt ? "Reopen" : "Resolve"}
-                              </button>
-                            ) : null}
-                          </div>
-                        </div>
-                        <p className="mt-1 whitespace-pre-wrap break-words">{c.body}</p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                {addComment ? (
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      aria-label="Add a review comment"
-                      value={commentBody}
-                      onChange={(e) => setCommentBody(e.currentTarget.value)}
-                      placeholder="Add a comment for reviewers or editors"
-                      maxLength={4000}
-                      className={`${fieldClass} py-1.5 text-sm`}
-                    />
-                    <button
-                      type="button"
-                      disabled={commentPending || !commentBody.trim()}
-                      onClick={onAddComment}
-                      className={buttonClass.secondary}
-                    >
-                      {commentPending ? "Posting…" : "Post"}
-                    </button>
-                  </div>
-                ) : null}
-              </section>
+              <DraftReviewComments
+                comments={comments}
+                commentsLoaded={commentsLoaded}
+                commentsError={commentsError}
+                commentBody={commentBody}
+                commentPending={commentPending}
+                canAdd={Boolean(addComment)}
+                canResolve={Boolean(resolveComment)}
+                onCommentBodyChange={setCommentBody}
+                onAddComment={onAddComment}
+                onToggleResolve={onToggleResolve}
+              />
             ) : null}
           </div>
         </div>
