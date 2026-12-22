@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useMemo, useState, useTransition } from "react";
 import type { LiveEventName } from "@/components/LiveProvider";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -15,8 +14,26 @@ import {
   counted,
   fieldClass,
   labelClass,
-  type BadgeTone,
 } from "@/components/ui";
+import { FieldGuardrailIssues, GeneratedMediaPreview } from "@/components/videos/GeneratedMediaPreview";
+import {
+  ASSET_SLOT_OPTIONS,
+  CONTENT_ANGLE_LABELS,
+  KNOWN_ASSET_SLOT_VALUES,
+  NEUTRAL_COLOR_SWATCH,
+  PROJECT_STATUS_META,
+  STANDARD_FPS_OPTIONS,
+  VISUAL_PRESET_LABELS,
+  YOUTUBE_TITLE_TARGET,
+  createBlankScene,
+  findVisualCopyHintError,
+  isWarningIssue,
+  parseTagsInput,
+  toEditableScene,
+  toPayloadScene,
+  type EditableScene,
+  type SceneVisualDraft,
+} from "@/components/videos/storyboard-helpers";
 import { isValidHexColor } from "@/lib/carousel-layout";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
@@ -30,11 +47,7 @@ import {
   type GuardrailReport,
   type TenantBrand,
   type UpsertVideoStoryboardInput,
-  type VideoContentAngle,
   type VideoProject,
-  type VideoProjectStatus,
-  type VideoScene,
-  type VideoSceneLayer,
   type VideoStoryboard,
   type VideoVisualPreset,
 } from "@/lib/geekapi/video/types";
@@ -91,319 +104,6 @@ const STORYBOARD_LIVE_EVENTS: LiveEventName[] = [
   "StoryboardUpdated",
   "Resync",
 ];
-
-const STANDARD_FPS_OPTIONS = [24, 30, 60] as const;
-const NEUTRAL_COLOR_SWATCH = "#000000";
-const YOUTUBE_TITLE_TARGET = 100;
-const DISALLOWED_DASH_RE = /[\u2014\u2013]/;
-const DISALLOWED_ABBREV_RE = /\bsmbs?\b/i;
-
-function findVisualCopyHintError(fields: Array<{ label: string; value: string }>): string | null {
-  for (const field of fields) {
-    if (DISALLOWED_DASH_RE.test(field.value)) {
-      return `${field.label} contains a long typographic dash. Replace it with a comma, period, or standard hyphen before generating.`;
-    }
-    if (DISALLOWED_ABBREV_RE.test(field.value)) {
-      return `${field.label} uses a shorthand abbreviation. Write "small businesses" in full before generating.`;
-    }
-  }
-  return null;
-}
-
-interface SceneVisualDraft {
-  open: boolean;
-  prompt: string;
-  overlayTitle: string;
-  overlaySubtitle: string;
-  useMascotReference: boolean;
-  error: string | null;
-}
-
-function GeneratedMediaPreview({
-  mediaId,
-  alt,
-  width,
-  height,
-  testId,
-}: {
-  mediaId: string;
-  alt: string;
-  width: number;
-  height: number;
-  testId: string;
-}) {
-  const [failedMediaId, setFailedMediaId] = useState<string | null>(null);
-  const broken = failedMediaId === mediaId;
-  const src = `/api/videos/media/${encodeURIComponent(mediaId)}`;
-
-  if (broken) {
-    return (
-      <div
-        data-testid={`${testId}-fallback`}
-        className="flex aspect-video w-full flex-col items-center justify-center rounded-lg border border-line bg-white px-4 py-6 text-center text-xs text-soft"
-      >
-        <p className="m-0 font-semibold text-navy">Preview image could not be loaded.</p>
-        <p className="m-0 mt-1 font-mono text-[11px]">{mediaId}</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="overflow-hidden rounded-lg border border-line bg-white">
-      <Image
-        data-testid={testId}
-        src={src}
-        alt={alt}
-        width={width}
-        height={height}
-        unoptimized
-        onError={() => setFailedMediaId(mediaId)}
-        className="aspect-video h-auto w-full object-cover"
-      />
-    </div>
-  );
-}
-
-const VISUAL_PRESET_LABELS: Record<VideoVisualPreset, string> = {
-  logo_intro: "Logo intro",
-  mascot_explainer: "Mascot explainer",
-  feature_callout: "Feature callout",
-  comparison_card: "Comparison card",
-  cta_outro: "Call to action outro",
-};
-
-const ASSET_SLOT_OPTIONS = [
-  { value: "", label: "None" },
-  { value: "logo_light", label: "Light logo (logo_light)" },
-  { value: "mascot_front", label: "Mascot front (mascot_front)" },
-  { value: "mascot_left", label: "Mascot left (mascot_left)" },
-  { value: "mascot_right", label: "Mascot right (mascot_right)" },
-  { value: "mascot_greenscreen", label: "Mascot greenscreen (mascot_greenscreen)" },
-  { value: "outro_card", label: "Outro card (outro_card)" },
-] as const;
-
-const KNOWN_ASSET_SLOT_VALUES = new Set<string>(ASSET_SLOT_OPTIONS.map((option) => option.value));
-
-const CONTENT_ANGLE_LABELS: Record<VideoContentAngle, string> = {
-  tool_overview: "Tool overview",
-  problem: "Problem",
-  prize: "Prize",
-  news: "News",
-};
-
-const PROJECT_STATUS_META: Record<VideoProjectStatus, { label: string; tone: BadgeTone }> = {
-  draft: { label: "Draft", tone: "neutral" },
-  scripting: { label: "Scripting", tone: "busy" },
-  storyboard_ready: { label: "Storyboard ready", tone: "busy" },
-  queued: { label: "Queued", tone: "warn" },
-  rendering: { label: "Rendering", tone: "busy" },
-  rendered: { label: "Rendered", tone: "good" },
-  failed: { label: "Failed", tone: "bad" },
-  demo_preview_only: { label: "Demo preview only", tone: "warn" },
-};
-
-interface EditableScene {
-  sceneId: string;
-  chapterTitle: string;
-  visualPreset: VideoVisualPreset;
-  narrationText: string;
-  titleOverlay: string;
-  assetSlot: string;
-  originalBrandAssetLayer: VideoSceneLayer | null;
-  manualMediaId: string;
-  manualMediaKind: "image" | "video";
-  originalManualMediaLayer: VideoSceneLayer | null;
-  shortCandidate: boolean;
-  shortHookHint: string;
-  generatedVisualMediaId: string | null;
-  estimatedDurationMs: number | null;
-  extraLayers: VideoSceneLayer[];
-}
-
-function createBlankScene(index: number, existingIds: Set<string> = new Set()): EditableScene {
-  let candidateNum = index;
-  while (existingIds.has(`scene-${candidateNum}`)) {
-    candidateNum += 1;
-  }
-  return {
-    sceneId: `scene-${candidateNum}`,
-    chapterTitle: `Scene ${index}`,
-    visualPreset: index === 1 ? "logo_intro" : "feature_callout",
-    narrationText: "",
-    titleOverlay: "",
-    assetSlot: "",
-    originalBrandAssetLayer: null,
-    manualMediaId: "",
-    manualMediaKind: "image",
-    originalManualMediaLayer: null,
-    shortCandidate: false,
-    shortHookHint: "",
-    generatedVisualMediaId: null,
-    estimatedDurationMs: null,
-    extraLayers: [],
-  };
-}
-
-function toEditableScene(scene: VideoScene): EditableScene {
-  const layers = scene.layers ?? [];
-  let brandAssetLayer: VideoSceneLayer | null = null;
-  let manualMediaLayer: VideoSceneLayer | null = null;
-  const extraLayers: VideoSceneLayer[] = [];
-
-  for (const layer of layers) {
-    if (!brandAssetLayer && layer.kind === "brand_asset" && layer.assetSlot) {
-      brandAssetLayer = layer;
-      continue;
-    }
-    if (!manualMediaLayer && (layer.kind === "image" || layer.kind === "video") && layer.mediaId) {
-      manualMediaLayer = layer;
-      continue;
-    }
-    extraLayers.push(layer);
-  }
-
-  return {
-    sceneId: scene.sceneId,
-    chapterTitle: scene.chapterTitle,
-    visualPreset: scene.visualPreset,
-    narrationText: scene.narrationText,
-    titleOverlay: scene.titleOverlay ?? "",
-    assetSlot: brandAssetLayer?.assetSlot ?? "",
-    originalBrandAssetLayer: brandAssetLayer,
-    manualMediaId: manualMediaLayer?.mediaId ?? "",
-    manualMediaKind: manualMediaLayer?.kind === "video" ? "video" : "image",
-    originalManualMediaLayer: manualMediaLayer,
-    shortCandidate: Boolean(scene.shortCandidate),
-    shortHookHint: scene.shortHookHint ?? "",
-    generatedVisualMediaId: scene.generatedVisualMediaId ?? null,
-    estimatedDurationMs: scene.estimatedDurationMs ?? null,
-    extraLayers,
-  };
-}
-
-function toPayloadScene(scene: EditableScene, mediaById: Map<string, MediaItem>): VideoScene {
-  const layers: VideoSceneLayer[] = [];
-
-  const trimmedSlot = scene.assetSlot.trim();
-  if (trimmedSlot) {
-    if (
-      scene.originalBrandAssetLayer &&
-      scene.originalBrandAssetLayer.assetSlot === trimmedSlot
-    ) {
-      layers.push(scene.originalBrandAssetLayer);
-    } else {
-      layers.push({
-        kind: "brand_asset",
-        assetSlot: trimmedSlot,
-        mediaId: null,
-        text: null,
-        props: null,
-      });
-    }
-  }
-
-  const trimmedMediaId = scene.manualMediaId.trim();
-  if (trimmedMediaId) {
-    const matched = mediaById.get(trimmedMediaId);
-    const kind: "image" | "video" = matched
-      ? matched.contentType.startsWith("video/")
-        ? "video"
-        : "image"
-      : scene.manualMediaKind;
-    if (
-      scene.originalManualMediaLayer &&
-      scene.originalManualMediaLayer.mediaId === trimmedMediaId &&
-      scene.originalManualMediaLayer.kind === kind
-    ) {
-      layers.push(scene.originalManualMediaLayer);
-    } else {
-      layers.push({
-        kind,
-        assetSlot: null,
-        mediaId: trimmedMediaId,
-        text: null,
-        props: null,
-      });
-    }
-  }
-
-  for (const extra of scene.extraLayers) {
-    layers.push(extra);
-  }
-
-  const trimmedTitleOverlay = scene.titleOverlay.trim();
-  const trimmedShortHook = scene.shortHookHint.trim();
-
-  return {
-    sceneId: scene.sceneId,
-    chapterTitle: scene.chapterTitle.trim(),
-    narrationText: scene.narrationText,
-    visualPreset: scene.visualPreset,
-    layers,
-    titleOverlay: trimmedTitleOverlay ? trimmedTitleOverlay : null,
-    generatedVisualMediaId: scene.generatedVisualMediaId,
-    shortCandidate: scene.shortCandidate,
-    shortHookHint: scene.shortCandidate && trimmedShortHook ? trimmedShortHook : null,
-    estimatedDurationMs: scene.estimatedDurationMs,
-  };
-}
-
-function parseTagsInput(raw: string): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const part of raw.split(",")) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    const key = trimmed.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(trimmed);
-  }
-  return result;
-}
-
-function isWarningIssue(issue: GuardrailIssue): boolean {
-  return issue.severity.toLowerCase() === "warning";
-}
-
-function FieldGuardrailIssues({
-  fieldKey,
-  issues,
-}: {
-  fieldKey: string;
-  issues: GuardrailIssue[];
-}) {
-  if (issues.length === 0) return null;
-
-  return (
-    <ul
-      data-testid={`guardrail-field-${fieldKey}`}
-      className="mt-1.5 space-y-1.5 text-xs"
-    >
-      {issues.map((issue, idx) => {
-        const warning = isWarningIssue(issue);
-        return (
-          <li
-            key={`${issue.code}-${idx}`}
-            className={`rounded-md border px-2.5 py-1.5 ${
-              warning
-                ? "border-status-wait/35 bg-status-wait-bg text-[#744200]"
-                : "border-status-bad/35 bg-status-bad-bg text-status-bad"
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone={warning ? "warn" : "bad"}>{warning ? "Warning" : "Blocker"}</Badge>
-              <span className="font-medium">{issue.message}</span>
-            </div>
-            {issue.suggestion ? (
-              <p className="m-0 mt-0.5 text-[11px] opacity-90">Suggestion: {issue.suggestion}</p>
-            ) : null}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
 
 export function StoryboardEditor({
   project,
