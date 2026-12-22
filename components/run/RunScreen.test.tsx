@@ -129,7 +129,7 @@ test("a new run is the run screen's new state: Project, Brief and Pieces, with C
   brief.getByText("month end close checklist");
   brief.getByRole("region", { name: "Content type" });
   brief.getByText(/^An Ad is a post you don't pay for\./);
-  brief.getByText("Emails come in Stage 5, once Geek-Accounting's CRM exists.");
+  brief.getByText("Email campaigns are coming soon.");
   brief.getByText(/^The run writes one article of its own, copied out from the planner/);
   for (const kind of ["Text post", "Ad", "Carousel", "Video script"]) brief.getByRole("checkbox", { name: kind });
   for (const place of ["LinkedIn Page", "Facebook Page", "Instagram", "YouTube", "Meta ads", "Google ads"]) brief.getByRole("checkbox", { name: place });
@@ -436,7 +436,7 @@ test("a run is the same screen in its run state: four columns, and the choices i
   assert.equal(brief.queryAllByRole("checkbox").length, 0);
   assert.equal(brief.queryAllByRole("spinbutton").length, 0);
   brief.getByText(/^An Ad is a post you don't pay for\./);
-  brief.getByText("Emails come in Stage 5, once Geek-Accounting's CRM exists.");
+  brief.getByText("Email campaigns are coming soon.");
   brief.getByText("LinkedIn Page, Facebook Page, Instagram and Meta ads");
   brief.getByText("Not ticked: YouTube and Google ads");
 
