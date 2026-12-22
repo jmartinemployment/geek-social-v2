@@ -49,6 +49,7 @@ next-env.d.ts
 # Hootsuite and frames of a YouTube video; catalogued in docs/design-references/README.md). Geek-Social's own screens are committed.
 /plans/screenshots/2026-12-07T14-26-19-*.jpg
 /plans/screenshots/2026-12-07T14-34-41-24.jpg
+/plans/screenshots/2026-12-09T06-12-blotato-sidebar-menu.png
 
 # python
 __pycache__/
