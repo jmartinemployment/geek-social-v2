@@ -44,6 +44,7 @@ test("NewPostDialog creates and schedules a manual LinkedIn text post with hasht
       <NewPostDialog
         accounts={[linkedInAccount]}
         mediaFiles={[sampleImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
         onClose={() => {
           closed = true;
         }}
@@ -106,6 +107,7 @@ test("NewPostDialog saves a draft without scheduling when unchecked", async () =
       <NewPostDialog
         accounts={[linkedInAccount]}
         mediaFiles={[sampleImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
         onClose={() => {
           closed = true;
         }}
@@ -151,6 +153,7 @@ test("NewPostDialog requires choosing a media file for graphic posts", async () 
       <NewPostDialog
         accounts={[linkedInAccount]}
         mediaFiles={[sampleImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
         onClose={() => {}}
         onCreate={async () => {
           called = true;
@@ -164,6 +167,6 @@ test("NewPostDialog requires choosing a media file for graphic posts", async () 
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Check out this image." } });
   fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
 
-  await waitFor(() => assert.ok(view.getByText(/Choose an image from Media Server/)));
+  await waitFor(() => assert.ok(view.getByText(/Upload an image or choose one from Media Server/)));
   assert.equal(called, false);
 });

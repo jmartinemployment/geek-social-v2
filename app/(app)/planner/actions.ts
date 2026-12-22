@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
 import type { ReleaseOutcome, ScheduleRequest, YouTubeSettings } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, CarouselEditRequest, CreateDraftRequest, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, CarouselEditRequest, CreateDraftRequest, DraftEdit, DraftWords, MediaItem } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -117,6 +117,17 @@ export async function deleteDraft(draftId: string): Promise<ActionResult> {
   });
   if (result.ok) refresh();
   return result;
+}
+
+/** Lists the workspace's current Media Server files so the New post composer always shows freshly uploaded media. */
+export async function listMediaFiles(): Promise<{ ok: true; media: MediaItem[] } | { ok: false; error: string }> {
+  try {
+    const view = await actionApi.media();
+    return { ok: true, media: view.media };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
 }
 
 /** A manual post creation result: the saved draft and whether it was also scheduled. */

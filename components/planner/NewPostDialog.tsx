@@ -2,13 +2,16 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
-import { createManualPost, type CreateManualPostResult } from "@/app/(app)/planner/actions";
+import { createManualPost, listMediaFiles, type CreateManualPostResult } from "@/app/(app)/planner/actions";
+import { askUploadTicket } from "@/app/(app)/uploads/actions";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass, fieldClass, labelClass } from "@/components/ui";
 import { instantOf, isYouTubeVideo, networkOf, supportsFirstComment } from "@/lib/accounts";
+import type { GeekSocialApp } from "@/lib/browser/app-bridge";
+import { useHost } from "@/lib/browser/use-app";
 import type { SocialAccount, YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
-import { accountPlatformWords, platformWords, postTypeWords } from "@/lib/words";
+import { accountPlatformWords, platformWords } from "@/lib/words";
 
 type ManualPlatform = "linkedin" | "facebook" | "instagram" | "google_business" | "youtube";
 type ManualPostType = "authority_post" | "graphic" | "short_video" | "video_long_form";
@@ -21,13 +24,21 @@ const PLATFORM_TYPES: Record<ManualPlatform, ManualPostType[]> = {
   youtube: ["short_video", "video_long_form"],
 };
 
+const FORMAT_LABELS: Record<ManualPostType, string> = {
+  authority_post: "Text post",
+  graphic: "Image / graphic",
+  short_video: "Short video / Reel",
+  video_long_form: "Long-form YouTube video",
+};
+
 const PLATFORMS: ManualPlatform[] = ["linkedin", "facebook", "instagram", "google_business", "youtube"];
 
 const NEEDS_MEDIA = (postType: ManualPostType) => postType !== "authority_post";
 
 const MEDIA_MATCHES = (file: MediaItem, postType: ManualPostType) => {
-  if (postType === "graphic") return file.contentType.startsWith("image/");
-  if (postType === "short_video" || postType === "video_long_form") return file.contentType.startsWith("video/");
+  const type = file.contentType.toLowerCase();
+  if (postType === "graphic") return type.startsWith("image/");
+  if (postType === "short_video" || postType === "video_long_form") return type.startsWith("video/");
   return false;
 };
 
@@ -55,6 +66,7 @@ export interface NewPostDialogProps {
   mediaFiles?: MediaItem[];
   onClose: () => void;
   onCreate?: typeof createManualPost;
+  onListMedia?: typeof listMediaFiles;
 }
 
 /**
@@ -66,11 +78,17 @@ export function NewPostDialog({
   mediaFiles = [],
   onClose,
   onCreate = createManualPost,
+  onListMedia = listMediaFiles,
 }: NewPostDialogProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const toast = useToast();
+  const host = useHost();
   const [pending, startTransition] = useTransition();
+  const [refreshingMedia, setRefreshingMedia] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
+  const [allMedia, setAllMedia] = useState<MediaItem[]>(mediaFiles);
 
   const initialPlatform: ManualPlatform = useMemo(() => {
     const first = accounts?.find((a) => a.status === "connected");
@@ -115,10 +133,105 @@ export function NewPostDialog({
     }
   }, []);
 
+  const refreshMedia = async () => {
+    setRefreshingMedia(true);
+    try {
+      const answer = await onListMedia();
+      if (answer.ok) {
+        setAllMedia((current) => {
+          const seen = new Set(answer.media.map((m) => m.mediaId));
+          const extras = current.filter((m) => !seen.has(m.mediaId));
+          return [...extras, ...answer.media];
+        });
+      }
+    } finally {
+      setRefreshingMedia(false);
+    }
+  };
+
+  // Fetch the latest Media Server list when the modal opens so freshly uploaded files appear immediately.
+  useEffect(() => {
+    let active = true;
+    void onListMedia()
+      .then((answer) => {
+        if (!active || !answer.ok) return;
+        setAllMedia((current) => {
+          const seen = new Set(answer.media.map((m) => m.mediaId));
+          const extras = current.filter((m) => !seen.has(m.mediaId));
+          return [...extras, ...answer.media];
+        });
+      })
+      .catch(() => {
+        // Keep SSR media list if refresh fails silently.
+      });
+    return () => {
+      active = false;
+    };
+  }, [onListMedia]);
+
   const compatibleMedia = useMemo(
-    () => mediaFiles.filter((file) => MEDIA_MATCHES(file, postType)),
-    [mediaFiles, postType],
+    () =>
+      [...allMedia]
+        .filter((file) => MEDIA_MATCHES(file, postType))
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    [allMedia, postType],
   );
+
+  const handleUploadInline = async (app: GeekSocialApp) => {
+    setProblem(null);
+    setUploading(true);
+    setUploadPercent(null);
+    const stopProgress = app.onProgress((progress) => {
+      if (progress.phase === "sending") setUploadPercent(progress.percent);
+      else if (progress.phase === "confirming") setUploadPercent(100);
+    });
+    try {
+      const picked = await app.chooseMedia();
+      if (picked.kind === "cancelled") return;
+      if (picked.kind === "refused") {
+        setProblem(picked.why);
+        return;
+      }
+      const chosen = picked.file;
+      if (postType === "graphic" && !chosen.type.toLowerCase().startsWith("image/")) {
+        setProblem("Choose an image file (PNG, JPEG, WebP, AVIF, or GIF) for an image post.");
+        return;
+      }
+      if ((postType === "short_video" || postType === "video_long_form") && !chosen.type.toLowerCase().startsWith("video/")) {
+        setProblem("Choose a video file for a video post.");
+        return;
+      }
+      const reading = await askUploadTicket({ fileName: chosen.name, contentType: chosen.type, bytes: chosen.bytes });
+      if (!reading.ok) {
+        setProblem(reading.error);
+        return;
+      }
+      const outcome = await app.upload(chosen.id, reading.ticket);
+      if (outcome.kind === "uploaded") {
+        const uploadedItem: MediaItem = {
+          mediaId: outcome.mediaId,
+          kind: "source",
+          contentType: chosen.type,
+          bytes: outcome.bytes,
+          name: outcome.name,
+          createdAt: new Date().toISOString(),
+        };
+        setAllMedia((current) => [uploadedItem, ...current.filter((item) => item.mediaId !== uploadedItem.mediaId)]);
+        setMediaId(outcome.mediaId);
+        toast.success(`Uploaded "${outcome.name}" and selected it.`);
+      } else if (outcome.kind === "failed") {
+        setProblem(outcome.why);
+      } else {
+        setProblem(outcome.why);
+      }
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : String(err));
+    } finally {
+      stopProgress();
+      setUploading(false);
+      setUploadPercent(null);
+    }
+  };
 
   const handlePlatformChange = (next: ManualPlatform) => {
     setPlatform(next);
@@ -142,6 +255,8 @@ export function NewPostDialog({
   const isYt = isYouTubeVideo(postType, platform);
   const canFirstComment = supportsFirstComment(platform);
   const canHashtags = platform === "linkedin";
+  const busy = pending || uploading;
+  const canUploadHere = host.kind === "app";
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -156,8 +271,8 @@ export function NewPostDialog({
     if (NEEDS_MEDIA(postType) && !mediaId) {
       setProblem(
         postType === "graphic"
-          ? "Choose an image from Media Server, or upload one first."
-          : "Choose a video from Media Server, or upload one first.",
+          ? "Upload an image or choose one from Media Server."
+          : "Upload a video or choose one from Media Server.",
       );
       return;
     }
@@ -227,7 +342,7 @@ export function NewPostDialog({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        if (!pending) onClose();
+        if (!busy) onClose();
       }}
       className="fixed inset-0 z-[100] m-auto max-h-[92vh] w-[min(640px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-line bg-white p-0 shadow-2xl backdrop:bg-navy/50"
     >
@@ -238,7 +353,7 @@ export function NewPostDialog({
           </h2>
           <button
             type="button"
-            disabled={pending}
+            disabled={busy}
             onClick={onClose}
             aria-label="Close"
             className="rounded-lg px-2 py-1 text-sm font-semibold text-white/80 hover:bg-white/10 hover:text-white"
@@ -258,7 +373,7 @@ export function NewPostDialog({
               <select
                 id="new-post-platform"
                 value={platform}
-                disabled={pending}
+                disabled={busy}
                 onChange={(e) => handlePlatformChange(e.target.value as ManualPlatform)}
                 className={fieldClass}
               >
@@ -277,13 +392,13 @@ export function NewPostDialog({
               <select
                 id="new-post-type"
                 value={postType}
-                disabled={pending}
+                disabled={busy}
                 onChange={(e) => handlePostTypeChange(e.target.value as ManualPostType)}
                 className={fieldClass}
               >
                 {PLATFORM_TYPES[platform].map((type) => (
                   <option key={type} value={type}>
-                    {postTypeWords(type)}
+                    {FORMAT_LABELS[type]}
                   </option>
                 ))}
               </select>
@@ -299,7 +414,7 @@ export function NewPostDialog({
               type="text"
               maxLength={255}
               value={title}
-              disabled={pending}
+              disabled={busy}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Short internal label or YouTube title"
               className={fieldClass}
@@ -318,7 +433,7 @@ export function NewPostDialog({
               rows={5}
               required
               value={bodyText}
-              disabled={pending}
+              disabled={busy}
               onChange={(e) => setBodyText(e.target.value)}
               placeholder="Write your post caption..."
               className={fieldClass}
@@ -326,15 +441,45 @@ export function NewPostDialog({
           </div>
 
           {NEEDS_MEDIA(postType) ? (
-            <div>
-              <label htmlFor="new-post-media" className={labelClass}>
-                {postType === "graphic" ? "Image file" : "Video file"}
-              </label>
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor="new-post-media" className={labelClass}>
+                  {postType === "graphic" ? "Image file" : "Video file"}{" "}
+                  <span className="font-normal text-soft">({compatibleMedia.length} available)</span>
+                </label>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={busy || refreshingMedia}
+                    onClick={() => void refreshMedia()}
+                    className="text-xs font-semibold text-navy underline hover:text-orange disabled:opacity-50"
+                  >
+                    {refreshingMedia ? "Refreshing..." : "Refresh list"}
+                  </button>
+                  {canUploadHere ? (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleUploadInline(host.app)}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-navy hover:border-navy hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      {uploading
+                        ? uploadPercent !== null
+                          ? `Uploading ${uploadPercent}%`
+                          : "Uploading..."
+                        : postType === "graphic"
+                          ? "Upload image"
+                          : "Upload video"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
               {compatibleMedia.length > 0 ? (
                 <select
                   id="new-post-media"
                   value={mediaId}
-                  disabled={pending}
+                  disabled={busy}
                   onChange={(e) => setMediaId(e.target.value)}
                   className={fieldClass}
                 >
@@ -348,10 +493,13 @@ export function NewPostDialog({
               ) : (
                 <Notice tone="info">
                   No matching {postType === "graphic" ? "image" : "video"} is on the Media Server yet.{" "}
-                  <Link href="/uploads" className="font-semibold underline">
-                    Upload one on Media Server
-                  </Link>
-                  .
+                  {canUploadHere ? (
+                    "Click Upload above to add one right now."
+                  ) : (
+                    <Link href="/uploads" className="font-semibold underline">
+                      Upload one on Media Server
+                    </Link>
+                  )}
                 </Notice>
               )}
             </div>
@@ -366,7 +514,7 @@ export function NewPostDialog({
                 id="new-post-link"
                 type="url"
                 value={linkUrl}
-                disabled={pending}
+                disabled={busy}
                 onChange={(e) => setLinkUrl(e.target.value)}
                 placeholder="https://..."
                 className={fieldClass}
@@ -382,7 +530,7 @@ export function NewPostDialog({
                   id="new-post-hashtags"
                   type="text"
                   value={hashtagsRaw}
-                  disabled={pending}
+                  disabled={busy}
                   onChange={(e) => setHashtagsRaw(e.target.value)}
                   placeholder="#ai #automation"
                   className={fieldClass}
@@ -400,7 +548,7 @@ export function NewPostDialog({
                 id="new-post-first-comment"
                 rows={2}
                 value={firstCommentText}
-                disabled={pending}
+                disabled={busy}
                 onChange={(e) => setFirstCommentText(e.target.value)}
                 placeholder="Optional follow-up comment posted right after publish"
                 className={fieldClass}
@@ -413,7 +561,7 @@ export function NewPostDialog({
               <input
                 type="checkbox"
                 checked={scheduleNow}
-                disabled={pending}
+                disabled={busy}
                 onChange={(e) => setScheduleNow(e.target.checked)}
                 className="h-4 w-4 accent-[#c83803]"
               />
@@ -430,7 +578,7 @@ export function NewPostDialog({
                     <select
                       id="new-post-account"
                       value={accountId}
-                      disabled={pending}
+                      disabled={busy}
                       onChange={(e) => setAccountId(e.target.value)}
                       className={fieldClass}
                     >
@@ -451,7 +599,7 @@ export function NewPostDialog({
                       type="datetime-local"
                       required
                       value={whenLocal}
-                      disabled={pending}
+                      disabled={busy}
                       onChange={(e) => setWhenLocal(e.target.value)}
                       className={fieldClass}
                     />
@@ -479,7 +627,7 @@ export function NewPostDialog({
                   <select
                     id="new-post-yt-privacy"
                     value={youTubePrivacy}
-                    disabled={pending}
+                    disabled={busy}
                     onChange={(e) => setYouTubePrivacy(e.target.value as YouTubeSettings["privacy"] | "")}
                     className={fieldClass}
                   >
@@ -496,7 +644,7 @@ export function NewPostDialog({
                   <select
                     id="new-post-yt-kids"
                     value={youTubeMadeForKids === null ? "" : String(youTubeMadeForKids)}
-                    disabled={pending}
+                    disabled={busy}
                     onChange={(e) =>
                       setYouTubeMadeForKids(e.target.value === "" ? null : e.target.value === "true")
                     }
@@ -514,7 +662,7 @@ export function NewPostDialog({
                   <select
                     id="new-post-yt-altered"
                     value={youTubeAlteredContent === null ? "" : String(youTubeAlteredContent)}
-                    disabled={pending}
+                    disabled={busy}
                     onChange={(e) =>
                       setYouTubeAlteredContent(e.target.value === "" ? null : e.target.value === "true")
                     }
@@ -531,10 +679,10 @@ export function NewPostDialog({
         </div>
 
         <div className="flex items-center justify-end gap-2 border-t border-line bg-slate-50/70 px-5 py-3">
-          <button type="button" disabled={pending} onClick={onClose} className={buttonClass.secondary}>
+          <button type="button" disabled={busy} onClick={onClose} className={buttonClass.secondary}>
             Cancel
           </button>
-          <button type="submit" disabled={pending} className={buttonClass.primary}>
+          <button type="submit" disabled={busy} className={buttonClass.primary}>
             {pending ? "Saving..." : scheduleNow ? "Schedule post" : "Save draft"}
           </button>
         </div>
