@@ -27,7 +27,6 @@ import {
   YOUTUBE_TITLE_TARGET,
   createBlankScene,
   findVisualCopyHintError,
-  isWarningIssue,
   parseTagsInput,
   toEditableScene,
   toPayloadScene,

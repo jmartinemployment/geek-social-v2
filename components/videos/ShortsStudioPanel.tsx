@@ -15,22 +15,42 @@ import {
   counted,
   fieldClass,
   labelClass,
-  type BadgeTone,
 } from "@/components/ui";
 import type { RenderJobActionResult } from "@/components/videos/RenderProgressPanel";
 import {
   ShortDraftsModal,
   type CreateShortDraftsActionResult,
 } from "@/components/videos/ShortDraftsModal";
+import {
+  ACTIVE_JOB_STATUSES,
+  CAPTION_STYLE_OPTIONS,
+  DEFAULT_SCENE_PAD_MS,
+  JOB_STATUS_META,
+  MAX_SCENE_PAD_MS,
+  MIN_SCENE_PAD_MS,
+  NATIVE_CROP_OPTIONS,
+  SHORT_STATUS_META,
+  VIDEO_CROP_OPTIONS,
+  buildDraftMap,
+  clampScenePadMs,
+  defaultJobStatusForEvent,
+  detectCopyHints,
+  isRenderJobStatus,
+  isVideoShortStatus,
+  mergePlannedShorts,
+  parseShortEvent,
+  sortJobsNewestFirst,
+  toShortDraft,
+  toShortJobDisplay,
+  type ShortFormDraft,
+  type ShortJobDisplay,
+} from "@/components/videos/shorts-helpers";
 import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
 import {
-  RENDER_JOB_STATUSES,
-  VIDEO_SHORT_STATUSES,
   type CreateShortDraftsInput,
   type PlanVideoShortsInput,
   type PlannedShortsResult,
   type RenderJob,
-  type RenderJobStatus,
   type UpdateVideoShortInput,
   type VideoProject,
   type VideoShort,
@@ -38,6 +58,8 @@ import {
   type VideoShortStatus,
   type VideoStoryboard,
 } from "@/lib/geekapi/video/types";
+
+export { CAPTION_STYLE_OPTIONS };
 
 export type { CreateShortDraftsActionResult };
 
@@ -92,243 +114,6 @@ export interface ShortsStudioPanelProps {
   renderSendToPlannerButton?: (short: VideoShort) => React.ReactNode;
   onShortsChange?: (shorts: VideoShort[]) => void;
   onDirtyChange?: (hasDirtyShorts: boolean) => void;
-}
-
-export const CAPTION_STYLE_OPTIONS = [
-  { value: "word_highlight", label: "Word highlight" },
-  { value: "bold_boxed", label: "Bold boxed" },
-  { value: "clean_lower_third", label: "Clean lower third" },
-  { value: "none", label: "None" },
-] as const;
-
-const NATIVE_CROP_OPTIONS: ReadonlyArray<{ value: VideoShortCropMode; label: string }> = [
-  { value: "native_vertical", label: "Native vertical (9:16)" },
-];
-
-const VIDEO_CROP_OPTIONS: ReadonlyArray<{ value: VideoShortCropMode; label: string }> = [
-  { value: "center_reframe", label: "Center reframe" },
-  { value: "branded_split", label: "Branded split" },
-];
-
-const SHORT_STATUS_META: Record<VideoShortStatus, { label: string; tone: BadgeTone }> = {
-  planned: { label: "Planned", tone: "neutral" },
-  queued: { label: "Queued", tone: "warn" },
-  rendering: { label: "Rendering", tone: "busy" },
-  rendered: { label: "Rendered", tone: "good" },
-  source_changed: { label: "Source changed", tone: "warn" },
-  failed: { label: "Failed", tone: "bad" },
-};
-
-const JOB_STATUS_META: Record<RenderJobStatus, { label: string; tone: BadgeTone }> = {
-  queued: { label: "Queued", tone: "warn" },
-  claimed: { label: "Claimed", tone: "busy" },
-  generating_speech: { label: "Generating speech", tone: "busy" },
-  assembling: { label: "Assembling", tone: "busy" },
-  exporting: { label: "Exporting", tone: "busy" },
-  uploading: { label: "Uploading", tone: "busy" },
-  ready: { label: "Ready", tone: "good" },
-  failed: { label: "Failed", tone: "bad" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
-
-const ACTIVE_JOB_STATUSES = new Set<RenderJobStatus>([
-  "queued",
-  "claimed",
-  "generating_speech",
-  "assembling",
-  "exporting",
-  "uploading",
-]);
-
-const KNOWN_JOB_STATUSES = new Set<string>(RENDER_JOB_STATUSES);
-const KNOWN_SHORT_STATUSES = new Set<string>(VIDEO_SHORT_STATUSES);
-
-const DEFAULT_SCENE_PAD_MS = 300;
-const MIN_SCENE_PAD_MS = 0;
-const MAX_SCENE_PAD_MS = 60000;
-
-const EM_DASH_PATTERN = /\u2014/;
-const EN_DASH_PATTERN = /\u2013/;
-const ABBREVIATED_BUSINESS_PATTERN = /\bsmbs?\b/i;
-
-interface ShortFormDraft {
-  title: string;
-  hookText: string;
-  sceneIds: string[];
-  cropMode: VideoShortCropMode;
-  captionStyle: string;
-  ctaText: string;
-  baseUpdatedAt: string;
-  dirty: boolean;
-}
-
-interface ShortJobDisplay {
-  id: string;
-  videoShortId: string;
-  status: RenderJobStatus;
-  progressPct: number;
-  outputMediaId: string | null;
-  thumbnailMediaId: string | null;
-  localProjectPath: string | null;
-  errorMessage: string | null;
-  createdAt: string;
-  updatedAt: string;
-  completedAt: string | null;
-}
-
-interface ParsedShortEvent {
-  projectId: string | null;
-  shortId: string | null;
-  jobId: string | null;
-  jobType: string | null;
-  status: string | null;
-  progressPct: number | null;
-  outputMediaId: string | null;
-  localProjectPath: string | null;
-  errorMessage: string | null;
-}
-
-function toShortDraft(short: VideoShort): ShortFormDraft {
-  return {
-    title: short.title,
-    hookText: short.hookText,
-    sceneIds: [...short.sceneIds],
-    cropMode: short.cropMode,
-    captionStyle: short.captionStyle || "word_highlight",
-    ctaText: short.ctaText ?? "",
-    baseUpdatedAt: short.updatedAt,
-    dirty: false,
-  };
-}
-
-function buildDraftMap(
-  shorts: VideoShort[],
-  previous?: Record<string, ShortFormDraft>,
-): Record<string, ShortFormDraft> {
-  const next: Record<string, ShortFormDraft> = {};
-  for (const short of shorts) {
-    const existing = previous?.[short.id];
-    if (existing?.dirty) {
-      next[short.id] = existing;
-    } else {
-      next[short.id] = toShortDraft(short);
-    }
-  }
-  return next;
-}
-
-function toShortJobDisplay(job: RenderJob): ShortJobDisplay | null {
-  if (!job.videoShortId || job.jobType === "preview_frame") return null;
-  return {
-    id: job.id,
-    videoShortId: job.videoShortId,
-    status: job.status,
-    progressPct: job.progressPct,
-    outputMediaId: job.outputMediaId ?? null,
-    thumbnailMediaId: job.thumbnailMediaId ?? null,
-    localProjectPath: job.localProjectPath ?? null,
-    errorMessage: job.errorMessage ?? null,
-    createdAt: job.createdAt,
-    updatedAt: job.updatedAt,
-    completedAt: job.completedAt ?? null,
-  };
-}
-
-function sortJobsNewestFirst(items: ShortJobDisplay[]): ShortJobDisplay[] {
-  return [...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-}
-
-function parseShortEvent(body: unknown): ParsedShortEvent | null {
-  if (!body || typeof body !== "object") return null;
-  const record = body as Record<string, unknown>;
-  const str = (value: unknown) =>
-    typeof value === "string" && value.trim() ? value.trim() : null;
-  const num = (value: unknown) =>
-    typeof value === "number" && Number.isFinite(value)
-      ? Math.max(0, Math.min(100, Math.round(value)))
-      : null;
-
-  return {
-    projectId: str(record.projectId),
-    shortId: str(record.shortId),
-    jobId: str(record.jobId),
-    jobType: str(record.jobType),
-    status: str(record.status),
-    progressPct: num(record.progressPct),
-    outputMediaId: str(record.outputMediaId),
-    localProjectPath: str(record.localProjectPath),
-    errorMessage: str(record.errorMessage),
-  };
-}
-
-function isRenderJobStatus(value: string | null): value is RenderJobStatus {
-  return value !== null && KNOWN_JOB_STATUSES.has(value);
-}
-
-function isVideoShortStatus(value: string | null): value is VideoShortStatus {
-  return value !== null && KNOWN_SHORT_STATUSES.has(value);
-}
-
-function defaultJobStatusForEvent(eventName: LiveEventName): RenderJobStatus | null {
-  switch (eventName) {
-    case "JobQueued":
-      return "queued";
-    case "JobClaimed":
-      return "claimed";
-    case "JobCompleted":
-      return "ready";
-    case "JobFailed":
-      return "failed";
-    case "JobCancelled":
-      return "cancelled";
-    default:
-      return null;
-  }
-}
-
-function clampScenePadMs(raw: string | undefined): number {
-  if (raw === undefined || raw.trim() === "") return DEFAULT_SCENE_PAD_MS;
-  const parsed = Number.parseInt(raw, 10);
-  if (!Number.isFinite(parsed)) return DEFAULT_SCENE_PAD_MS;
-  return Math.max(MIN_SCENE_PAD_MS, Math.min(MAX_SCENE_PAD_MS, parsed));
-}
-
-function detectCopyHints(values: string[]): string[] {
-  let hasEmDash = false;
-  let hasEnDash = false;
-  let hasAbbreviation = false;
-
-  for (const value of values) {
-    if (EM_DASH_PATTERN.test(value)) hasEmDash = true;
-    if (EN_DASH_PATTERN.test(value)) hasEnDash = true;
-    if (ABBREVIATED_BUSINESS_PATTERN.test(value)) hasAbbreviation = true;
-  }
-
-  const hints: string[] = [];
-  if (hasEmDash) {
-    hints.push("Avoid em dashes in Short copy. Use commas, colons, or separate sentences instead.");
-  }
-  if (hasEnDash) {
-    hints.push("Avoid en dashes in Short copy. Use hyphens or full words instead.");
-  }
-  if (hasAbbreviation) {
-    hints.push('Write "small businesses" in full rather than using the abbreviation.');
-  }
-  return hints;
-}
-
-function mergePlannedShorts(
-  existing: VideoShort[],
-  incoming: VideoShort[],
-  replaceExistingPlanned: boolean,
-): VideoShort[] {
-  const incomingIds = new Set(incoming.map((item) => item.id));
-  const kept = existing.filter((item) => {
-    if (incomingIds.has(item.id)) return false;
-    if (replaceExistingPlanned && item.status === "planned") return false;
-    return true;
-  });
-  return [...kept, ...incoming];
 }
 
 export function ShortsStudioPanel({
