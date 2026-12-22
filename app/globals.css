@@ -80,11 +80,11 @@ html, body {
   --color-brand-brown-suede: #733e1f;
   --color-brand-maastricht-blue: #012840;
 
-  /* Modern Geek @ Your Spot palette: signature navy and burnt orange paired with cool-neutral canvas,
-     subtle slate borders, and high-contrast semantic status tokens. */
-  --color-navy: #0b162a;
-  --color-orange: #c83803;
-  --color-ground: #f5f7fb;
+  /* Tenant-overridable white-label palette: reads --brand-* injected by BrandThemeProvider,
+     falling back to the default navy/orange SaaS palette. */
+  --color-navy: var(--brand-primary, #0b162a);
+  --color-orange: var(--brand-accent, #c83803);
+  --color-ground: var(--brand-ground, #f5f7fb);
   --color-line: #e2e8f0;
   --color-field: #cbd5e1;
   --color-soft: #526075;

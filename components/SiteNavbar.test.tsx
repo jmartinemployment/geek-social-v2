@@ -19,5 +19,5 @@ test("the navbar holds Home and Dashboard and nothing else, with the page's own 
   );
   assert.equal(screen.queryByRole("button"), null, "no menu opens from the navbar");
   assert.equal(screen.getByRole("link", { name: "Sign in" }).getAttribute("href"), "/api/auth/login");
-  assert.equal(screen.getByRole("link", { name: "Geek-Social-v2 home" }).getAttribute("href"), "/");
+  assert.equal(screen.getByRole("link", { name: "Social Studio home" }).getAttribute("href"), "/");
 });

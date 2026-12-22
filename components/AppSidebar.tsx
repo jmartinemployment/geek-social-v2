@@ -60,19 +60,19 @@ export function AppSidebarList({ pathname }: { pathname: string | null }) {
                         aria-current={here ? "page" : undefined}
                         className={`relative flex items-center gap-2.5 whitespace-nowrap rounded-lg px-3 py-2 text-sm no-underline transition-colors ${
                           here
-                            ? "bg-[#c83803]/10 font-semibold text-[#c83803]"
+                            ? "bg-orange/10 font-semibold text-orange"
                             : "font-medium text-slate-700 hover:bg-slate-100/80 hover:text-navy"
                         }`}
                       >
                         {here ? (
                           <span
                             aria-hidden="true"
-                            className="hidden h-4 w-[3px] rounded-full bg-[#c83803] lg:absolute lg:left-0 lg:block"
+                            className="hidden h-4 w-[3px] rounded-full bg-orange lg:absolute lg:left-0 lg:block"
                           />
                         ) : null}
                         <SectionIcon
                           href={section.href}
-                          className={`shrink-0 ${here ? "text-[#c83803]" : "text-slate-500"}`}
+                          className={`shrink-0 ${here ? "text-orange" : "text-slate-500"}`}
                         />
                         {section.label}
                       </Link>

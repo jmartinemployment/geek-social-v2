@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { BrandThemeProvider } from "@/components/BrandThemeProvider";
 import { ToastProvider } from "@/components/Toaster";
-import { SiteFooter } from "@/components/SiteFooter";
+import { getTenantBrand } from "@/lib/tenant/brand-config";
 import "./globals.css";
 
 // Served from the installed @fontsource-variable packages, not fetched from Google Fonts at build time: that request failed
@@ -30,21 +31,25 @@ const figtree = localFont({
   style: "normal",
 });
 
+const defaultBrand = getTenantBrand();
+
 export const metadata: Metadata = {
-  title: { default: "Geek-Social-v2", template: "%s | Geek-Social-v2" },
-  description: "Turn one source into an article, a LinkedIn post, a carousel and a video script or Shorts, checked before they reach your planner.",
+  title: { default: defaultBrand.appName, template: `%s | ${defaultBrand.appName}` },
+  description: defaultBrand.tagline,
   icons: {
-    icon: { url: "/favicon.gif", type: "image/gif" },
+    icon: { url: defaultBrand.faviconUrl ?? "/favicon.gif", type: defaultBrand.faviconUrl ? undefined : "image/gif" },
     apple: "/icon.png",
   },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  const brand = getTenantBrand();
   return (
     <html lang="en" className={`${jetbrainsMono.variable} ${sora.variable} ${figtree.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
-        <ToastProvider>{children}</ToastProvider>
-        <SiteFooter />
+        <BrandThemeProvider brand={brand}>
+          <ToastProvider>{children}</ToastProvider>
+        </BrandThemeProvider>
       </body>
     </html>
   );
