@@ -1,9 +1,8 @@
 import Link from "next/link";
 
 /**
- * Core UI primitives for Geek-Social-v2 in the Modern Geek Brand design system:
- * Geek @ Your Spot signature navy (#0b162a), burnt orange (#c83803), Sora headings, Figtree body,
- * cool-neutral canvas (#f5f7fb), and crisp elevated white cards with clean typography and contrast.
+ * Core UI primitives using the tenant-overridable CSS design tokens (`navy`, `orange`, `ground`),
+ * Sora headings, Figtree body, and crisp elevated white cards with clean typography and contrast.
  * None of these hold client state, so Server and Client Components render them identically.
  */
 

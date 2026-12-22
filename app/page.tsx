@@ -4,9 +4,12 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import { SiteNavbar } from "@/components/SiteNavbar";
 import { readSession } from "@/lib/session";
+import { getTenantBrand } from "@/lib/tenant/brand-config";
+
+const homeBrand = getTenantBrand();
 
 export const metadata: Metadata = {
-  title: "Geek-Social by Geek @ Your Spot LLC",
+  title: `${homeBrand.appName} by ${homeBrand.companyLegalName}`,
   description:
     "Multi-channel social publishing, Brand Brain copy governance, team approvals, and scheduled distribution for LinkedIn, Facebook Pages, Instagram Professional, and YouTube.",
 };
@@ -88,6 +91,7 @@ async function HomeActions() {
  * (Google, Meta, LinkedIn) can read the product overview, supported platforms, and legal policy links.
  */
 export default function Home() {
+  const brand = getTenantBrand();
   return (
     <div className="flex flex-1 flex-col font-(family-name:--font-figtree)">
       <SiteNavbar />
@@ -96,13 +100,13 @@ export default function Home() {
           <div className="container py-16 lg:py-24">
             <div className="max-w-3xl">
               <p className="text-xs font-bold uppercase tracking-[0.14em] text-white/75">
-                Geek-Social by Geek @ Your Spot LLC
+                {brand.appName} by {brand.companyLegalName}
               </p>
               <h1 className="mt-3 font-(family-name:--font-sora) text-4xl font-black leading-[1.02] text-white sm:text-5xl lg:text-6xl">
-                One source. <span className="text-[#C83803]">Every channel.</span>
+                One source. <span className="text-orange">Every channel.</span>
               </h1>
               <p className="mt-5 text-lg leading-relaxed text-white/90 sm:text-xl">
-                Geek-Social helps teams turn source material into channel-ready posts for LinkedIn, Facebook Pages,
+                {brand.appName} helps teams turn source material into channel-ready posts for LinkedIn, Facebook Pages,
                 Instagram Professional, and YouTube. Brand rules, media specifications, and human approvals verify every
                 draft before anything is scheduled or published.
               </p>
@@ -145,7 +149,7 @@ export default function Home() {
           <div className="border border-line bg-white">
             <div className="bg-navy px-6 py-4 text-white">
               <h2 id="platform-capabilities" className="font-heading text-xl font-extrabold">
-                How Geek-Social works
+                How {brand.appName} works
               </h2>
             </div>
             <div className="grid gap-px bg-line lg:grid-cols-3">
@@ -158,7 +162,7 @@ export default function Home() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-[#fafbfd] px-6 py-4 text-sm text-soft">
               <p className="m-0">
-                Operated by <strong className="font-semibold text-navy">Geek @ Your Spot LLC</strong>. Every post and
+                Operated by <strong className="font-semibold text-navy">{brand.companyLegalName}</strong>. Every post and
                 reply requires explicit human approval before publishing.
               </p>
               <div className="flex flex-wrap gap-4 font-semibold">
