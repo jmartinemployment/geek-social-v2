@@ -89,6 +89,8 @@ export function NewPostDialog({
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [allMedia, setAllMedia] = useState<MediaItem[]>(mediaFiles);
+  const [mediaSearch, setMediaSearch] = useState("");
+  const [mediaFilter, setMediaFilter] = useState<"source" | "all">("source");
 
   const initialPlatform: ManualPlatform = useMemo(() => {
     const first = accounts?.find((a) => a.status === "connected");
@@ -169,13 +171,30 @@ export function NewPostDialog({
     };
   }, [onListMedia]);
 
-  const compatibleMedia = useMemo(
+  const allCompatibleMedia = useMemo(
     () =>
       [...allMedia]
         .filter((file) => MEDIA_MATCHES(file, postType))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     [allMedia, postType],
   );
+
+  const sourceCompatibleCount = useMemo(
+    () => allCompatibleMedia.filter((file) => file.kind === "source").length,
+    [allCompatibleMedia],
+  );
+
+  // Show user-uploaded ("source") files by default when any exist so AI-generated graphics do not bury them.
+  const effectiveMediaFilter = mediaFilter === "source" && sourceCompatibleCount === 0 ? "all" : mediaFilter;
+
+  const compatibleMedia = useMemo(() => {
+    const query = mediaSearch.trim().toLowerCase();
+    return allCompatibleMedia.filter((file) => {
+      if (effectiveMediaFilter === "source" && file.kind !== "source" && file.mediaId !== mediaId) return false;
+      if (query && !file.name.toLowerCase().includes(query) && file.mediaId !== mediaId) return false;
+      return true;
+    });
+  }, [allCompatibleMedia, effectiveMediaFilter, mediaSearch, mediaId]);
 
   const handleUploadInline = async (app: GeekSocialApp) => {
     setProblem(null);
@@ -445,7 +464,9 @@ export function NewPostDialog({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="new-post-media" className={labelClass}>
                   {postType === "graphic" ? "Image file" : "Video file"}{" "}
-                  <span className="font-normal text-soft">({compatibleMedia.length} available)</span>
+                  <span className="font-normal text-soft">
+                    ({compatibleMedia.length} of {allCompatibleMedia.length})
+                  </span>
                 </label>
                 <div className="flex items-center gap-2">
                   <button
@@ -475,21 +496,63 @@ export function NewPostDialog({
                 </div>
               </div>
 
-              {compatibleMedia.length > 0 ? (
-                <select
-                  id="new-post-media"
-                  value={mediaId}
-                  disabled={busy}
-                  onChange={(e) => setMediaId(e.target.value)}
-                  className={fieldClass}
-                >
-                  <option value="">Choose a file from Media Server</option>
-                  {compatibleMedia.map((file) => (
-                    <option key={file.mediaId} value={file.mediaId}>
-                      {file.name}
+              {allCompatibleMedia.length > 0 ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="search"
+                      aria-label="Search media files"
+                      value={mediaSearch}
+                      disabled={busy}
+                      onChange={(e) => setMediaSearch(e.target.value)}
+                      placeholder="Filter by filename..."
+                      className={`${fieldClass} flex-1 min-w-[160px]`}
+                    />
+                    {sourceCompatibleCount > 0 ? (
+                      <div role="group" aria-label="Filter media source" className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300 text-xs font-semibold">
+                        <button
+                          type="button"
+                          onClick={() => setMediaFilter("source")}
+                          aria-pressed={effectiveMediaFilter === "source"}
+                          className={`px-2.5 py-1.5 ${effectiveMediaFilter === "source" ? "bg-navy text-white" : "bg-white text-navy hover:bg-slate-50"}`}
+                        >
+                          My uploads ({sourceCompatibleCount})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMediaFilter("all")}
+                          aria-pressed={effectiveMediaFilter === "all"}
+                          className={`border-l border-slate-300 px-2.5 py-1.5 ${effectiveMediaFilter === "all" ? "bg-navy text-white" : "bg-white text-navy hover:bg-slate-50"}`}
+                        >
+                          All ({allCompatibleMedia.length})
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                  <select
+                    id="new-post-media"
+                    value={mediaId}
+                    disabled={busy}
+                    onChange={(e) => setMediaId(e.target.value)}
+                    className={fieldClass}
+                  >
+                    <option value="">
+                      {compatibleMedia.length === 0
+                        ? "No files match your filter"
+                        : `Choose a file (${compatibleMedia.length} shown, newest first)`}
                     </option>
-                  ))}
-                </select>
+                    {compatibleMedia.slice(0, 100).map((file) => (
+                      <option key={file.mediaId} value={file.mediaId}>
+                        {file.name} ({file.createdAt.slice(0, 10)})
+                      </option>
+                    ))}
+                  </select>
+                  {compatibleMedia.length > 100 ? (
+                    <p className="text-xs text-soft">
+                      Showing the newest 100 of {compatibleMedia.length} files. Type in the filter box above to narrow down.
+                    </p>
+                  ) : null}
+                </div>
               ) : (
                 <Notice tone="info">
                   No matching {postType === "graphic" ? "image" : "video"} is on the Media Server yet.{" "}
