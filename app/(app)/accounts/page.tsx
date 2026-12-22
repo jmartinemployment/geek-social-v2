@@ -16,7 +16,7 @@ export default function Accounts() {
   return (
     <PageFrame
       title="Accounts"
-      intro="The accounts Geek-Social-v2 posts to. You sign in on each platform's own page; GeekAPI keeps its access encrypted and this app never sees it."
+      intro="The social accounts this workspace posts to. You sign in on each platform's own page; access tokens are kept encrypted and never exposed to the browser."
     >
       <RefreshOnReturn />
       <Suspense fallback={<Skeleton lines={6} />}>

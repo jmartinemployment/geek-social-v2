@@ -16,7 +16,7 @@ export default function LibrarySettings() {
   return (
     <PageFrame
       title="Media Library settings"
-      intro="Your Media Library is a folder on your own drive, the permanent home of every file you and AI make. Geek-Social never deletes or renames anything in it."
+      intro="Your Media Library is a folder on your own drive, the permanent home of every file you and AI make. This app never deletes or renames anything in it."
     >
       <Panel title="Location">
         <Suspense fallback={<Skeleton lines={3} />}>
@@ -38,20 +38,20 @@ export default function LibrarySettings() {
         </Suspense>
       </Panel>
       <Panel title="Folders">
-        <p className="mb-3 text-sm text-muted-foreground">Below the location, each kind of file has its own folder. Geek-Social makes a folder the first time it saves into it.</p>
+        <p className="mb-3 text-sm text-muted-foreground">Below the location, each kind of file has its own folder. Folders are created automatically the first time a file is saved into them.</p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
           <dt className="font-mono font-semibold">video</dt>
           <dd>Videos. The Shorts AI cuts from them go in video/shorts.</dd>
           <dt className="font-mono font-semibold">Images</dt>
-          <dd>Your images. The graphics Geek-Social makes for posts go in Images/Post graphics.</dd>
+          <dd>Your images. Generated post graphics are saved in Images/Post graphics.</dd>
           <dt className="font-mono font-semibold">Documents</dt>
-          <dd>Your PDFs. The carousels Geek-Social makes go in Documents/Carousels.</dd>
+          <dd>Your PDFs. Generated carousels are saved in Documents/Carousels.</dd>
           <dt className="font-mono font-semibold">Ads</dt>
           <dd>Ads: PNG or JPEG images.</dd>
           <dt className="font-mono font-semibold">Logos</dt>
           <dd>Your logo, white and black: SVG first, and PNG, JPEG, WebP or AVIF. Any folder you choose as your Logos folder above.</dd>
           <dt className="font-mono font-semibold">Post-History</dt>
-          <dd>Yours. Geek-Social never reads or writes it.</dd>
+          <dd>Yours. This app never reads or writes it.</dd>
         </dl>
       </Panel>
     </PageFrame>

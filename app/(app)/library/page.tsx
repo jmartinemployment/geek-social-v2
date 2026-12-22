@@ -17,7 +17,7 @@ export default function Library() {
   return (
     <PageFrame
       title="Media Library"
-      intro="Every file you and AI make, kept on your own drive as the file it is. Nothing here is ever deleted by Geek-Social."
+      intro="Every file you and AI make, kept on your own drive as the file it is. Nothing here is ever deleted automatically."
       actions={
         <Link href="/library/settings" className={buttonClass.secondary}>
           Settings

@@ -70,7 +70,7 @@ export function BrandProfileForm({ profile, role }: { profile: BrandProfile | nu
               required
               maxLength={120}
               defaultValue={profile?.displayName ?? ""}
-              placeholder="Geek @ Your Spot"
+              placeholder="Your brand name"
               className={fieldClass}
             />
           </div>
@@ -84,7 +84,7 @@ export function BrandProfileForm({ profile, role }: { profile: BrandProfile | nu
               required
               maxLength={120}
               defaultValue={profile?.canonicalBrandName ?? ""}
-              placeholder="Geek @ Your Spot"
+              placeholder="Your brand name"
               className={fieldClass}
             />
           </div>
@@ -97,7 +97,7 @@ export function BrandProfileForm({ profile, role }: { profile: BrandProfile | nu
               name="canonicalDomain"
               maxLength={255}
               defaultValue={profile?.canonicalDomain ?? ""}
-              placeholder="geekatyourspot.com"
+              placeholder="example.com"
               className={fieldClass}
             />
           </div>
@@ -124,7 +124,7 @@ export function BrandProfileForm({ profile, role }: { profile: BrandProfile | nu
               type="url"
               maxLength={2048}
               defaultValue={profile?.primaryCtaUrl ?? ""}
-              placeholder="https://geekatyourspot.com/contact"
+              placeholder="https://example.com/contact"
               className={fieldClass}
             />
           </div>
@@ -520,7 +520,7 @@ export function PolicyRulesSection({
                 name="pattern"
                 required
                 maxLength={500}
-                placeholder="e.g. \\bSMBs?\\b or geekatyourspot.com"
+                placeholder="e.g. \\bSMBs?\\b or example.com"
                 className={`${fieldClass} font-mono text-sm`}
               />
             </div>
