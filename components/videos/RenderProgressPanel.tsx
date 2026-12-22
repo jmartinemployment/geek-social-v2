@@ -1,42 +1,41 @@
 "use client";
 
-import Image from "next/image";
 import { useCallback, useMemo, useState, useTransition } from "react";
+import { formatDurationMs } from "@/app/(app)/videos/VideosIndexClient";
 import { useLiveEvent, type LiveEventName } from "@/components/LiveProvider";
 import { LiveRefresh } from "@/components/LiveRefresh";
-import { Time } from "@/components/Time";
 import { useToast } from "@/components/Toaster";
+import { Badge, ErrorNote, Notice, Panel, buttonClass } from "@/components/ui";
 import {
-  Badge,
-  ErrorNote,
-  Notice,
-  Panel,
-  buttonClass,
-  counted,
-  type BadgeTone,
-} from "@/components/ui";
-import { formatDurationMs } from "@/app/(app)/videos/VideosIndexClient";
+  ACTIVE_JOB_STATUSES,
+  JOB_STATUS_META,
+  REFRESH_EVENTS,
+  RENDER_STAGES,
+  defaultStatusForEvent,
+  isRenderJobStatus,
+  isVideoProjectStatus,
+  parseVideoEvent,
+  sortJobsNewestFirst,
+  toDisplayItem,
+  type JobDisplayItem,
+  type ProjectMediaPatch,
+  type RenderJobActionResult,
+} from "@/components/videos/render-job-helpers";
+import {
+  ActiveRenderJobSection,
+  RenderJobHistory,
+  RenderedOutputPreview,
+} from "@/components/videos/RenderOutputSection";
 import { canEditDrafts, roleLabel } from "@/lib/geekapi/team-types";
-import {
-  RENDER_JOB_STATUSES,
-  VIDEO_PROJECT_STATUSES,
-  type RenderJob,
-  type RenderJobStatus,
-  type RenderJobType,
-  type VideoProject,
-  type VideoProjectStatus,
-  type VideoStoryboard,
+import type {
+  RenderJob,
+  RenderJobStatus,
+  RenderJobType,
+  VideoProject,
+  VideoStoryboard,
 } from "@/lib/geekapi/video/types";
 
-export type RenderJobActionResult =
-  | { ok: true; job: RenderJob }
-  | { ok: false; error: string; code?: string | null; status?: number };
-
-export interface ProjectMediaPatch {
-  status?: VideoProjectStatus;
-  longFormMediaId?: string | null;
-  localProjectPath?: string | null;
-}
+export type { ProjectMediaPatch, RenderJobActionResult };
 
 export interface RenderProgressPanelProps {
   project: VideoProject;
@@ -51,150 +50,6 @@ export interface RenderProgressPanelProps {
   onProjectMediaReady?: (patch: ProjectMediaPatch) => void;
   headerActions?: React.ReactNode;
   disableLiveRefresh?: boolean;
-}
-
-interface JobDisplayItem {
-  id: string;
-  jobType: RenderJobType;
-  videoShortId: string | null;
-  status: RenderJobStatus;
-  progressPct: number;
-  outputMediaId: string | null;
-  thumbnailMediaId: string | null;
-  localProjectPath: string | null;
-  errorMessage: string | null;
-  createdAt: string;
-  updatedAt: string;
-  completedAt: string | null;
-}
-
-interface ParsedVideoEvent {
-  projectId: string | null;
-  shortId: string | null;
-  jobId: string | null;
-  jobType: string | null;
-  status: string | null;
-  progressPct: number | null;
-  outputMediaId: string | null;
-  localProjectPath: string | null;
-  errorMessage: string | null;
-}
-
-const ACTIVE_JOB_STATUSES = new Set<RenderJobStatus>([
-  "queued",
-  "claimed",
-  "generating_speech",
-  "assembling",
-  "exporting",
-  "uploading",
-]);
-
-const KNOWN_JOB_STATUSES = new Set<string>(RENDER_JOB_STATUSES);
-const KNOWN_PROJECT_STATUSES = new Set<string>(VIDEO_PROJECT_STATUSES);
-
-const RENDER_STAGES: ReadonlyArray<{ key: RenderJobStatus; label: string }> = [
-  { key: "queued", label: "Queued" },
-  { key: "claimed", label: "Claimed" },
-  { key: "generating_speech", label: "Speech" },
-  { key: "assembling", label: "Assembly" },
-  { key: "exporting", label: "Export" },
-  { key: "uploading", label: "Upload" },
-  { key: "ready", label: "Ready" },
-];
-
-const JOB_TYPE_LABELS: Record<RenderJobType, string> = {
-  long_form: "Long-form render",
-  re_export: "Re-export",
-  short_repurpose: "Short repurpose",
-  preview_frame: "Preview frame",
-};
-
-const JOB_STATUS_META: Record<RenderJobStatus, { label: string; tone: BadgeTone }> = {
-  queued: { label: "Queued", tone: "warn" },
-  claimed: { label: "Claimed", tone: "busy" },
-  generating_speech: { label: "Generating speech", tone: "busy" },
-  assembling: { label: "Assembling", tone: "busy" },
-  exporting: { label: "Exporting", tone: "busy" },
-  uploading: { label: "Uploading", tone: "busy" },
-  ready: { label: "Ready", tone: "good" },
-  failed: { label: "Failed", tone: "bad" },
-  cancelled: { label: "Cancelled", tone: "neutral" },
-};
-
-const REFRESH_EVENTS: LiveEventName[] = [
-  "JobCompleted",
-  "JobFailed",
-  "JobCancelled",
-  "ProjectUpdated",
-  "Resync",
-];
-
-function toDisplayItem(job: RenderJob): JobDisplayItem {
-  return {
-    id: job.id,
-    jobType: job.jobType,
-    videoShortId: job.videoShortId ?? null,
-    status: job.status,
-    progressPct: job.progressPct,
-    outputMediaId: job.outputMediaId ?? null,
-    thumbnailMediaId: job.thumbnailMediaId ?? null,
-    localProjectPath: job.localProjectPath ?? null,
-    errorMessage: job.errorMessage ?? null,
-    createdAt: job.createdAt,
-    updatedAt: job.updatedAt,
-    completedAt: job.completedAt ?? null,
-  };
-}
-
-function sortJobsNewestFirst(items: JobDisplayItem[]): JobDisplayItem[] {
-  return [...items].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
-}
-
-function parseVideoEvent(body: unknown): ParsedVideoEvent | null {
-  if (!body || typeof body !== "object") return null;
-  const record = body as Record<string, unknown>;
-  const str = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
-  const num = (value: unknown) =>
-    typeof value === "number" && Number.isFinite(value)
-      ? Math.max(0, Math.min(100, Math.round(value)))
-      : null;
-
-  return {
-    projectId: str(record.projectId),
-    shortId: str(record.shortId),
-    jobId: str(record.jobId),
-    jobType: str(record.jobType),
-    status: str(record.status),
-    progressPct: num(record.progressPct),
-    outputMediaId: str(record.outputMediaId),
-    localProjectPath: str(record.localProjectPath),
-    errorMessage: str(record.errorMessage),
-  };
-}
-
-function isRenderJobStatus(value: string | null): value is RenderJobStatus {
-  return value !== null && KNOWN_JOB_STATUSES.has(value);
-}
-
-function isVideoProjectStatus(value: string | null): value is VideoProjectStatus {
-  return value !== null && KNOWN_PROJECT_STATUSES.has(value);
-}
-
-function defaultStatusForEvent(eventName: LiveEventName): RenderJobStatus | null {
-  switch (eventName) {
-    case "JobQueued":
-      return "queued";
-    case "JobClaimed":
-      return "claimed";
-    case "JobCompleted":
-      return "ready";
-    case "JobFailed":
-      return "failed";
-    case "JobCancelled":
-      return "cancelled";
-    default:
-      return null;
-  }
 }
 
 export function RenderProgressPanel({
@@ -419,16 +274,13 @@ export function RenderProgressPanel({
       setActionError(null);
       const result = await onRenderLongForm(liveProject.id);
       if (!result.ok) {
-        if (result.code === "demo_preview_only") {
-          setDemoServerRefusal(true);
-        }
+        if (result.code === "demo_preview_only") setDemoServerRefusal(true);
         setActionError(result.error);
         return;
       }
       setJobs((prev) => {
         const nextItem = toDisplayItem(result.job);
-        const filtered = prev.filter((item) => item.id !== nextItem.id);
-        return sortJobsNewestFirst([nextItem, ...filtered]);
+        return sortJobsNewestFirst([nextItem, ...prev.filter((item) => item.id !== nextItem.id)]);
       });
       toast.success("Long-form render queued for your render worker.");
     });
@@ -440,16 +292,13 @@ export function RenderProgressPanel({
       setActionError(null);
       const result = await onReExport(liveProject.id);
       if (!result.ok) {
-        if (result.code === "demo_preview_only") {
-          setDemoServerRefusal(true);
-        }
+        if (result.code === "demo_preview_only") setDemoServerRefusal(true);
         setActionError(result.error);
         return;
       }
       setJobs((prev) => {
         const nextItem = toDisplayItem(result.job);
-        const filtered = prev.filter((item) => item.id !== nextItem.id);
-        return sortJobsNewestFirst([nextItem, ...filtered]);
+        return sortJobsNewestFirst([nextItem, ...prev.filter((item) => item.id !== nextItem.id)]);
       });
       toast.success("Re-export job queued from your local Concat project.");
     });
@@ -465,9 +314,7 @@ export function RenderProgressPanel({
         return;
       }
       const cancelledItem = toDisplayItem(result.job);
-      setJobs((prev) =>
-        prev.map((item) => (item.id === cancelledItem.id ? cancelledItem : item)),
-      );
+      setJobs((prev) => prev.map((item) => (item.id === cancelledItem.id ? cancelledItem : item)));
       toast.info("Render job cancelled.");
     });
   };
@@ -586,78 +433,13 @@ export function RenderProgressPanel({
         ) : null}
 
         {activeJob ? (
-          <section
-            aria-label="Active render job"
-            className="space-y-4 rounded-xl border border-brand-ocean-blue/25 bg-sky-50/40 p-4"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="m-0 font-heading text-sm font-bold text-navy">
-                  {JOB_TYPE_LABELS[activeJob.jobType]}
-                </h3>
-                <Badge tone={JOB_STATUS_META[activeJob.status].tone}>
-                  {JOB_STATUS_META[activeJob.status].label}
-                </Badge>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className="font-mono text-xs font-semibold text-navy">
-                  {activeJob.progressPct}%
-                </span>
-                {editable ? (
-                  <button
-                    type="button"
-                    onClick={() => handleCancelJob(activeJob.id)}
-                    disabled={cancelling}
-                    className={buttonClass.danger}
-                  >
-                    {cancelling ? "Cancelling..." : "Cancel render"}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <div
-                role="progressbar"
-                aria-label="Render progress"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={activeJob.progressPct}
-                className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200"
-              >
-                <div
-                  className="h-full rounded-full bg-orange transition-all duration-300"
-                  style={{ width: `${activeJob.progressPct}%` }}
-                />
-              </div>
-            </div>
-
-            <ol
-              aria-label="Render stages"
-              className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7"
-            >
-              {RENDER_STAGES.map((stage, idx) => {
-                const isComplete = activeStageIndex > idx;
-                const isCurrent = activeStageIndex === idx;
-                return (
-                  <li
-                    key={stage.key}
-                    data-testid={`render-stage-${stage.key}`}
-                    aria-current={isCurrent ? "step" : undefined}
-                    className={`rounded-lg border px-2.5 py-2 text-center text-xs font-semibold ${
-                      isCurrent
-                        ? "border-orange bg-white text-navy ring-2 ring-orange/20"
-                        : isComplete
-                          ? "border-status-good/30 bg-status-good-bg text-status-good"
-                          : "border-line bg-white/80 text-soft"
-                    }`}
-                  >
-                    {stage.label}
-                  </li>
-                );
-              })}
-            </ol>
-          </section>
+          <ActiveRenderJobSection
+            activeJob={activeJob}
+            activeStageIndex={activeStageIndex}
+            editable={editable}
+            cancelling={cancelling}
+            onCancel={handleCancelJob}
+          />
         ) : null}
 
         {!activeJob && latestJob?.status === "failed" ? (
@@ -669,124 +451,16 @@ export function RenderProgressPanel({
           />
         ) : null}
 
-        {videoSrc ? (
-          <section aria-label="Rendered output preview" className="space-y-4">
-            <div className="grid gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="m-0 font-heading text-sm font-bold text-navy">
-                    Rendered 16:9 MP4 preview
-                  </h3>
-                  {liveProject.durationMs != null ? (
-                    <span className="font-mono text-xs text-soft">
-                      Duration: {formatDurationMs(liveProject.durationMs)}
-                    </span>
-                  ) : null}
-                </div>
-                <video
-                  controls
-                  preload="metadata"
-                  src={videoSrc}
-                  poster={thumbnailSrc ?? undefined}
-                  className="aspect-video w-full rounded-xl border border-line bg-slate-950"
-                >
-                  Your browser does not support embedded MP4 playback.
-                </video>
-              </div>
+        <RenderedOutputPreview
+          sourceTitle={liveProject.sourceTitle}
+          videoSrc={videoSrc}
+          thumbnailSrc={thumbnailSrc}
+          durationMs={liveProject.durationMs ?? null}
+          localProjectPath={liveProject.localProjectPath ?? null}
+          onCopyLocalPath={() => void handleCopyLocalPath()}
+        />
 
-              <div className="space-y-4">
-                {thumbnailSrc ? (
-                  <div className="space-y-2">
-                    <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-soft">
-                      Thumbnail preview
-                    </h4>
-                    <div className="overflow-hidden rounded-xl border border-line bg-ground">
-                      <Image
-                        src={thumbnailSrc}
-                        alt={`Rendered video thumbnail for ${liveProject.sourceTitle}`}
-                        width={640}
-                        height={360}
-                        unoptimized
-                        className="aspect-video h-auto w-full object-cover"
-                      />
-                    </div>
-                  </div>
-                ) : null}
-
-                {liveProject.localProjectPath ? (
-                  <div className="space-y-2 rounded-xl border border-line bg-ground p-3.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-soft">
-                        Local Concat project path
-                      </h4>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyLocalPath()}
-                        className={buttonClass.secondary}
-                      >
-                        Copy path
-                      </button>
-                    </div>
-                    <code className="block break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-navy">
-                      {liveProject.localProjectPath}
-                    </code>
-                    <p className="m-0 text-xs text-soft">
-                      Open this folder in Concat to refine cuts, then click Re-export from Local Concat above.
-                    </p>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </section>
-        ) : liveProject.localProjectPath ? (
-          <div className="space-y-2 rounded-xl border border-line bg-ground p-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h4 className="m-0 text-xs font-semibold uppercase tracking-wide text-soft">
-                Local Concat project path
-              </h4>
-              <button
-                type="button"
-                onClick={() => void handleCopyLocalPath()}
-                className={buttonClass.secondary}
-              >
-                Copy path
-              </button>
-            </div>
-            <code className="block break-all rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-navy">
-              {liveProject.localProjectPath}
-            </code>
-          </div>
-        ) : null}
-
-        {projectJobs.length > 0 ? (
-          <section aria-label="Render job history" className="space-y-2 border-t border-line pt-4">
-            <h3 className="m-0 text-xs font-semibold uppercase tracking-wide text-soft">
-              Job history ({counted(projectJobs.length, "job")})
-            </h3>
-            <ul className="divide-y divide-line/80 rounded-xl border border-line bg-white">
-              {projectJobs.slice(0, 8).map((job) => {
-                const meta = JOB_STATUS_META[job.status];
-                return (
-                  <li
-                    key={job.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-navy">
-                        {JOB_TYPE_LABELS[job.jobType]}
-                      </span>
-                      <Badge tone={meta.tone}>{meta.label}</Badge>
-                      <span className="font-mono text-soft">{job.progressPct}%</span>
-                    </div>
-                    <span className="text-soft">
-                      <Time value={job.completedAt ?? job.updatedAt ?? job.createdAt} />
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        ) : null}
+        <RenderJobHistory jobs={projectJobs} />
       </div>
     </Panel>
   );
