@@ -221,6 +221,18 @@ export interface DraftEdit {
   hashtags: string[] | null;
 }
 
+/** POST api/geek-content-creator/drafts: a manually authored standalone draft outside an AI run. */
+export interface CreateDraftRequest {
+  platform: string;
+  postType: string;
+  title?: string | null;
+  bodyText: string;
+  mediaId?: string | null;
+  hashtags?: string[] | null;
+  linkUrl?: string | null;
+  firstCommentText?: string | null;
+}
+
 /** GET api/geek-content-creator/rag-projects: the RAG owner's Content Creator projects. */
 export interface RagProject {
   id: string;

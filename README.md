@@ -1,64 +1,70 @@
 # Geek-Social-v2
 
-The signed-in app for planning and publishing social content. A run produces drafts; you schedule them to connected accounts; the files they go out with are kept on the media server and in your Media Library.
+The signed-in Next.js app for creating, planning, reviewing, and publishing social content. Create and schedule posts manually in the Calendar, or run AI repurposing workflows from your projects, pages, videos, or text.
 
 ## What it does
 
-- **Accounts:** connect LinkedIn (a company page or your profile), a Facebook Page, Instagram and YouTube. You sign in on each platform's own page. GeekAPI keeps the access, encrypted; this app never sees it.
-- **Runs:** AI runs that produce drafts. Once every piece of a run has passed, its drafts appear in the planner.
-- **Planner:** schedule a text post, a graphic, a carousel or a Short through one or more connected accounts. Articles, scripts and ads are copied out.
-- **Media Server (`/uploads`):** the files your posts go out with. Each stays until it is saved to your Media Library and nothing waiting needs it.
-- **Media Library (`/library`):** a folder on your own drive, the permanent home of every file. Geek-Social never deletes or renames anything in it.
+- **Post (`/post`):** launch AI repurposing runs and inspect earlier runs and outputs.
+- **Videos (`/videos`):** turn crawled tool pages into long-form YouTube videos and 9:16 Shorts.
+- **Calendar (`/planner`):** create and schedule manual posts (`New post`), view posts and drafts by week, month, or list, approve, edit, reschedule, or Send now.
+- **Smart Queues (`/queues`):** weekly posting slots and evergreen recycling into Calendar approval.
+- **Analytics (`/analytics`):** cross-platform metrics, strategy reports, best times, and PDF exports.
+- **Inbox (`/inbox`):** unified comment queue, assignments, collision locks, and approved replies.
+- **Ideas (`/ideas`):** trend and competitor listening queue with one-click repurposing.
+- **Brand Brain (`/brand`):** brand profile, copy policy rules, design tokens, and verified facts.
+- **Team (`/team`):** workspace members and role permissions.
+- **Media Library (`/library`):** a folder on your own drive, the permanent home of every original file. Geek-Social never deletes or renames anything in it.
+- **Media Server (`/uploads`):** staged files waiting to be posted on the VPS media server (`geek-media.geekatyourspot.com`).
+- **CTA Library (`/ctas`):** calls to action a run may close an article on.
+- **Accounts (`/accounts`):** connect LinkedIn (company page or profile), Facebook Page, Instagram, Google Business Profile, and YouTube.
 
 ## Layout
 
-- `app/(app)/`: signed-in pages (accounts, ctas, dashboard, library, planner, runs, uploads).
-- `app/api/`: sign-in routes (`auth/`), the live stream (`live/`), and draft and run files (`drafts/[id]/`, `runs/[id]/`).
-- `app/(app)/connect/{meta,linkedin,linkedin-profile,youtube}/callback`: where each network sends the browser back after its sign-in. These are the redirect addresses the first GeekSocial app registered with each network's app, and GeekAPI sends them. Facebook and Instagram share Meta's; GeekAPI reads which one from the state it signed.
-- `app/(app)/accounts/callback/[platform]`: the address GeekAPI sent before, kept working.
-- `lib/geekapi/`: calls to GeekAPI, server-side only.
-- `lib/server/`: the SignalR connection to GeekAPI (`hub-bridge.ts`) and the connect results.
-- `lib/live-protocol.ts`: the messages the live stream forwards.
+- `app/(app)/`: signed-in pages (accounts, analytics, brand, ctas, dashboard, ideas, inbox, library, planner, post, queues, team, uploads, videos).
+- `app/(app)/connect/{meta,linkedin,linkedin-profile,youtube}/callback`: OAuth return pages for each connected network.
+- `app/api/`: sign-in routes (`auth/`), live event stream (`live/`), draft media proxies (`drafts/[id]/`), analytics PDF (`analytics/report.pdf`), client review proxies (`review/[token]/`), run outputs (`runs/[id]/`), and video media (`videos/media/[mediaId]`).
+- `components/`: shared UI and section client components.
+- `lib/geekapi/`: server-side clients calling GeekAPI with the signed-in person's token.
+- `lib/server/`: SignalR bridge (`hub-bridge.ts`) and connect callback helpers.
+- `lib/live-protocol.ts`: forwarded SignalR events for `/hubs/workflow-realtime` and `/hubs/publishing`.
 - `proxy.ts`: renews the session's access token before each render.
-- `electron/`: a desktop app that uploads from the person's computer to the media server. Its own package.
-- `geek-social-vps/media/`: the media server, a Node service that runs on a VPS through `docker compose`. Its own package, with deployment notes in `geek-social-vps/DEPLOY.md`.
-- `plans/`: planning documents. Not tracked by git.
+- `electron/`: desktop helper app that uploads from the person's computer to the media server.
+- `geek-social-vps/media/`: VPS media server package (no dependencies), deployed with `docker compose` (see `geek-social-vps/DEPLOY.md`).
+- `plans/`: planning documents tracked in git (`plans/workflow-ready-to-test.md` is the plan of record).
 
 ## How it talks to other services
 
-- The app has no database. Server code calls GeekAPI with the signed-in person's token. The browser talks only to this app.
-- Live updates: `/api/live` relays GeekAPI's hub messages (`/hubs/workflow-realtime` and `/hubs/publishing`) to the browser as server-sent events. Messages carry ids and states only, and pages read the changed item again. Nothing polls.
-- Postgres and polling rules are set in the GeekBackend repo, in `AGENTS.md`: "Nothing reaches Postgres except GeekRepository" and "Realtime progress (no polling)".
+- This app has no database. Server code calls GeekAPI (`GEEK_API_URL`) with the signed-in person's token. Browser code never calls GeekAPI directly.
+- Live updates: `/api/live` relays GeekAPI's SignalR hub messages (`/hubs/workflow-realtime` and `/hubs/publishing`) to the browser as server-sent events. Nothing polls.
+- Postgres and polling rules live in `GeekBackend/AGENTS.md`: "Nothing reaches Postgres except GeekRepository" and "Realtime progress (no polling)".
 
 ## Setup
 
 1. `npm install`
 2. Create `.env.local` with the variables below.
-3. `npm run dev`, then open http://localhost:3008.
+3. `npm run dev`, then open `http://localhost:3008`.
 
 | Name | Requirement |
 | :--- | :--- |
 | `OAUTH_ISSUER_URL` | GeekOAuth's issuer, over https, with no trailing slash. |
 | `OAUTH_CLIENT_ID` | The public client's id, `geek-social-v2`. There is no client secret. |
-| `OAUTH_REDIRECT_URI` | This app's callback. It must end in `/api/auth/callback` and carry no query. |
+| `OAUTH_REDIRECT_URI` | This app's callback. Must end in `/api/auth/callback` and carry no query. |
 | `SESSION_SECRET` | At least 32 characters. Encrypts the session cookies. Rotating it signs everyone out. |
 | `GEEK_API_URL` | GeekAPI's origin. Read on the server only. |
 
 Startup fails and names any variable that is missing or malformed.
 
-The dev server runs on port 3008 (`package.json`), but the callback registered with GeekOAuth must match the port you use. Check which one is registered before you sign in locally.
-
 ## Commands
 
 - `npm run dev`: development server on port 3008.
-- `npm run build`: production build. Its `postbuild` step fails the build if the live route's SignalR dependencies are missing from the traced files.
-- `npm run start`: serves the build on port 3008.
-- `npm run typecheck`: `next typegen` and `tsc --noEmit`.
+- `npm run build`: production build (runs `scripts/check-live-trace.mjs` in `postbuild`).
+- `npm run start`: serves the production build on port 3008.
+- `npm run typecheck`: `next typegen && tsc --noEmit`.
 - `npm run lint`: ESLint.
-- `npm test`: every test suite.
-- One test file: `node --import ./test/hooks.mjs --import tsx --test lib/staging.test.ts`. The hooks stub `server-only`, so server modules load in plain Node.
+- `npm test`: runs all unit and component tests.
+- One test file: `node --import ./test/hooks.mjs --import tsx --test components/planner/NewPostDialog.test.tsx`.
 
 ## Other packages
 
-- **Electron (`electron/`):** `npm run start` builds and launches it. `npm test`, `npm run typecheck` and `npm run lint` are its own.
-- **Media server (`geek-social-vps/media/`):** `npm test`. Don't run bare `node --test` there, because it picks up a fixture and reports a failure.
+- **Electron (`electron/`):** `npm run start` builds and launches it.
+- **Media server (`geek-social-vps/media/`):** `npm test` (do not run bare `node --test`, which picks up a fixture).

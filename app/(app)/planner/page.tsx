@@ -18,6 +18,7 @@ import { OrphanPost } from "@/app/(app)/planner/DraftCard";
 import { PlannerListBoard } from "@/app/(app)/planner/PlannerListBoard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { NewPostButton } from "@/components/planner/NewPostDialog";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
 import { Notice, PageFrame, Panel, ReadFailed, Skeleton, buttonClass, counted } from "@/components/ui";
 import type { Outcome } from "@/lib/api-error";
@@ -63,13 +64,15 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
       </PageFrame>
     );
   }
-  const [drafts, posts, accounts, plans] = await Promise.all([
+  const [drafts, posts, accounts, plans, media] = await Promise.all([
     outcome(() => renderApi.drafts(PAGE)),
     outcome(() => renderApi.posts(PAGE)),
     outcome(() => renderApi.accounts()),
     // The calendar moves a daily draft at its plan's hour, which only the plan says; the list does not need it.
     view === "calendar" ? outcome(() => renderApi.dailyPlans()) : null,
+    outcome(() => renderApi.media()),
   ]);
+  const mediaFiles = media.ok ? media.value.media : [];
 
   if (view === "calendar") {
     if (!posts.ok) {
@@ -95,6 +98,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           drafts={drafts.ok ? drafts.value : []}
           accounts={accounts.ok ? accounts.value.accounts : null}
           accountsProblem={accounts.ok ? null : `Your accounts could not be read: ${accounts.error.message}`}
+          mediaFiles={mediaFiles}
           runOfDraft={runOfDraft}
           capped={posts.value.length === PAGE}
           draftsCapped={drafts.ok && drafts.value.length === PAGE}
@@ -129,6 +133,12 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           <span className={`${buttonClass.primary} pointer-events-none`} aria-current="page">
             List
           </span>
+          <NewPostButton
+            accounts={accounts.ok ? accounts.value.accounts : null}
+            mediaFiles={mediaFiles}
+            className={buttonClass.primary}
+            label="New post"
+          />
         </>
       }
     >

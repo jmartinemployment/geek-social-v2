@@ -39,6 +39,7 @@ import type {
 import { PostLine, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
+import { NewPostButton } from "@/components/planner/NewPostDialog";
 import { Badge, ErrorNote, Notice, buttonClass, type BadgeTone } from "@/components/ui";
 import { clockIn, dayAndClockIn, dayKey, longDay, minutesIn, monthOf, monthTitle, monthWeeks, shiftMonth, type Month } from "@/lib/calendar";
 import type { CarouselBlueprint } from "@/lib/carousel-layout";
@@ -59,7 +60,7 @@ import {
 import { headlineOf } from "@/lib/draft-edit";
 import { errorText } from "@/lib/errors";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, DailyPlanTime, DraftWords, MediaItem } from "@/lib/geekapi/runs/types";
 import {
   FIRST_ROW,
   LAST_ROW,
@@ -342,6 +343,7 @@ export function PlannerCalendar({
   drafts,
   accounts,
   accountsProblem,
+  mediaFiles = [],
   runOfDraft,
   capped,
   draftsCapped,
@@ -366,6 +368,8 @@ export function PlannerCalendar({
   /** The connected accounts, or null when they could not be read (`accountsProblem` says why). */
   accounts: SocialAccount[] | null;
   accountsProblem: string | null;
+  /** Staged files from the Media Server, offered when creating a manual graphic or video post. */
+  mediaFiles?: MediaItem[];
   /** The run each listed draft came from, by draft id. */
   runOfDraft: Record<string, string | null>;
   /** True when GeekAPI's page of posts was full, so older posts may be missing. */
@@ -709,6 +713,7 @@ export function PlannerCalendar({
             <Link href="/planner?view=list" className={buttonClass.onNavy}>
               List
             </Link>
+            <NewPostButton accounts={accounts} mediaFiles={mediaFiles} className={buttonClass.primary} label="New post" />
           </div>
         </div>
         {capped ? (

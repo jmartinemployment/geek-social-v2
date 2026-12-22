@@ -14,6 +14,7 @@ import type {
   DailyPlanTime,
   ProjectBriefView,
   CtaInput,
+  CreateDraftRequest,
   DraftEdit,
   DraftWords,
   MediaView,
@@ -162,6 +163,9 @@ export function runsApi(send: Send) {
 
     drafts: async (limit = 200) => readChecked(await send(`${base}/drafts?limit=${limit}`), z.array(draftSchema), "your drafts"),
     draft: async (draftId: string) => readChecked(await send(`${base}/drafts/${id(draftId)}`), draftSchema, "the draft"),
+    /** Creates a manually authored standalone draft outside an AI run, validated by UnifiedCopyGuardrail and stored approved. */
+    createDraft: async (request: CreateDraftRequest) =>
+      readChecked(await send(`${base}/drafts`, json(request)), draftSchema, "the new draft"),
     /** A post already scheduled from the draft keeps the copy it was scheduled with. A graphic's or an ad's words are refused. */
     editDraft: async (draftId: string, edit: DraftEdit) =>
       readChecked(await send(`${base}/drafts/${id(draftId)}`, json(edit, "PATCH")), draftSchema, "the edited draft"),

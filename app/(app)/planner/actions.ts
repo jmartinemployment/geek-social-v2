@@ -4,8 +4,8 @@ import { refresh } from "next/cache";
 import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
-import type { ReleaseOutcome, ScheduleRequest } from "@/lib/geekapi/publishing/types";
-import type { AgentRunDraft, CarouselEditRequest, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
+import type { ReleaseOutcome, ScheduleRequest, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import type { AgentRunDraft, CarouselEditRequest, CreateDraftRequest, DraftEdit, DraftWords } from "@/lib/geekapi/runs/types";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -117,6 +117,59 @@ export async function deleteDraft(draftId: string): Promise<ActionResult> {
   });
   if (result.ok) refresh();
   return result;
+}
+
+/** A manual post creation result: the saved draft and whether it was also scheduled. */
+export type CreateManualPostResult =
+  | { ok: true; draft: AgentRunDraft; scheduled: boolean }
+  | { ok: false; error: string; draftSaved?: AgentRunDraft };
+
+/**
+ * Creates a manually authored standalone draft outside an AI run, and optionally schedules it immediately on a connected account.
+ * If the draft saves cleanly but scheduling is refused, the draft stays saved and `draftSaved` is returned so the user never loses copy.
+ */
+export async function createManualPost(input: {
+  draft: CreateDraftRequest;
+  schedule?: {
+    accountId: string;
+    scheduledFor: string;
+    youTube?: YouTubeSettings;
+    firstCommentText?: string;
+  };
+}): Promise<CreateManualPostResult> {
+  let created: AgentRunDraft;
+  try {
+    created = await actionApi.createDraft(input.draft);
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
+
+  if (!input.schedule) {
+    refresh();
+    return { ok: true, draft: created, scheduled: false };
+  }
+
+  try {
+    await actionApi.schedule({
+      draftId: created.id,
+      accountId: input.schedule.accountId,
+      scheduledFor: input.schedule.scheduledFor,
+      ...(input.schedule.youTube ? { youTube: input.schedule.youTube } : {}),
+      ...(input.schedule.firstCommentText !== undefined ? { firstCommentText: input.schedule.firstCommentText } : {}),
+    });
+  } catch (err) {
+    refresh();
+    if (!(err instanceof ApiError)) throw err;
+    return {
+      ok: false,
+      error: `Draft saved, but scheduling failed: ${err.message}`,
+      draftSaved: created,
+    };
+  }
+
+  refresh();
+  return { ok: true, draft: created, scheduled: true };
 }
 
 /**
