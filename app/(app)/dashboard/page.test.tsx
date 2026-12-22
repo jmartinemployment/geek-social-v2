@@ -1,7 +1,7 @@
 import "@/test/dom";
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import Dashboard from "@/app/(app)/dashboard/page";
 
 afterEach(cleanup);
@@ -10,7 +10,7 @@ test("the dashboard lists every section of the app, in order, each a link to its
   render(<Dashboard />);
 
   assert.deepEqual(
-    screen.getAllByRole("link").map((link) => [link.querySelector("span")?.textContent, link.getAttribute("href")]),
+    within(screen.getByRole("list")).getAllByRole("link").map((link) => [link.querySelector("span")?.textContent, link.getAttribute("href")]),
     [
       ["Post", "/post"],
       ["Videos", "/videos"],

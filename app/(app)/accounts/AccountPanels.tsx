@@ -17,6 +17,15 @@ const SHOWN_ORDER = [
   "google_business",
 ] as const satisfies readonly AccountPlatform[];
 
+const DM_CAPABILITY_NOTE: Record<AccountPlatform, string> = {
+  facebook: "Inbox: Comments + Direct Messages supported (24-hour Meta reply window; requires pages_messaging permission).",
+  instagram: "Inbox: Comments + Direct Messages supported (24-hour Meta reply window; requires instagram_manage_messages permission).",
+  linkedin_organization: "Inbox: Comments supported. LinkedIn does not offer a public Company Page DM API.",
+  linkedin_member: "Inbox: Publish-only. LinkedIn does not offer public comment or DM APIs for personal profiles.",
+  youtube: "Inbox: Comments supported. YouTube does not offer a private DM API.",
+  google_business: "Inbox: Publish-only. Google deprecated Business Messages.",
+};
+
 const DEMO_HELP =
   "The demo account connects no real account. A demo connection has a name and no sign-in, and a post scheduled through it is never sent: it ends as Not sent.";
 
@@ -79,6 +88,11 @@ export function AccountPanels({ view, demo }: { view: AccountsView; demo: boolea
               empty={demo ? `No demo ${accountPlatformWords(platform)} yet.` : `No ${accountPlatformWords(platform)} is connected.`}
               reconnect={!demo && state?.configured === true}
             />
+            {!demo ? (
+              <p className="border-t border-line bg-slate-50/60 px-[22px] py-2.5 text-xs text-soft">
+                {DM_CAPABILITY_NOTE[platform]}
+              </p>
+            ) : null}
             {demo ? (
               <div className="border-t border-line px-[22px] py-4">
                 <DemoConnectionForm platform={platform} />
