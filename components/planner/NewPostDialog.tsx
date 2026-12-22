@@ -42,6 +42,14 @@ const MEDIA_MATCHES = (file: MediaItem, postType: ManualPostType) => {
   return false;
 };
 
+/** Formats supported by every selected platform. */
+function sharedFormats(selected: ManualPlatform[]): ManualPostType[] {
+  if (selected.length === 0) return [];
+  return PLATFORM_TYPES[selected[0]].filter((type) =>
+    selected.every((platform) => PLATFORM_TYPES[platform].includes(type)),
+  );
+}
+
 /** Default local datetime-local value: 15 minutes ahead, rounded up to the next 5 minutes. */
 function defaultLocalTime(): string {
   const target = new Date(Date.now() + 15 * 60_000);
@@ -70,8 +78,8 @@ export interface NewPostDialogProps {
 }
 
 /**
- * Modal composer to manually author a standalone post draft and optionally schedule it immediately
- * on a connected account without running an AI repurposing workflow.
+ * Modal composer to manually author standalone post drafts for one or more platforms and optionally
+ * schedule them immediately on connected accounts without running an AI repurposing workflow.
  */
 export function NewPostDialog({
   accounts,
@@ -101,7 +109,7 @@ export function NewPostDialog({
     return "linkedin";
   }, [accounts]);
 
-  const [platform, setPlatform] = useState<ManualPlatform>(initialPlatform);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<ManualPlatform[]>([initialPlatform]);
   const [postType, setPostType] = useState<ManualPostType>(PLATFORM_TYPES[initialPlatform][0]);
   const [title, setTitle] = useState("");
   const [bodyText, setBodyText] = useState("");
@@ -110,12 +118,33 @@ export function NewPostDialog({
   const [firstCommentText, setFirstCommentText] = useState("");
   const [mediaId, setMediaId] = useState("");
 
-  const matchingAccounts = useMemo(
-    () => (accounts ?? []).filter((a) => networkOf(a.platform) === platform),
-    [accounts, platform],
-  );
-  const [scheduleNow, setScheduleNow] = useState(matchingAccounts.length > 0);
-  const [accountId, setAccountId] = useState(matchingAccounts[0]?.id ?? "");
+  const accountsByPlatform = useMemo(() => {
+    const map: Record<ManualPlatform, SocialAccount[]> = {
+      linkedin: [],
+      facebook: [],
+      instagram: [],
+      google_business: [],
+      youtube: [],
+    };
+    for (const acc of accounts ?? []) {
+      const net = networkOf(acc.platform);
+      if (net && PLATFORMS.includes(net as ManualPlatform)) {
+        map[net as ManualPlatform].push(acc);
+      }
+    }
+    return map;
+  }, [accounts]);
+
+  const [accountByPlatform, setAccountByPlatform] = useState<Record<ManualPlatform, string>>(() => ({
+    linkedin: accountsByPlatform.linkedin[0]?.id ?? "",
+    facebook: accountsByPlatform.facebook[0]?.id ?? "",
+    instagram: accountsByPlatform.instagram[0]?.id ?? "",
+    google_business: accountsByPlatform.google_business[0]?.id ?? "",
+    youtube: accountsByPlatform.youtube[0]?.id ?? "",
+  }));
+
+  const anyConnectedAccount = selectedPlatforms.some((p) => accountsByPlatform[p].length > 0);
+  const [scheduleNow, setScheduleNow] = useState(anyConnectedAccount);
   const [whenLocal, setWhenLocal] = useState(defaultLocalTime);
 
   const [youTubePrivacy, setYouTubePrivacy] = useState<YouTubeSettings["privacy"] | "">("");
@@ -170,6 +199,8 @@ export function NewPostDialog({
       active = false;
     };
   }, [onListMedia]);
+
+  const availableFormats = useMemo(() => sharedFormats(selectedPlatforms), [selectedPlatforms]);
 
   const allCompatibleMedia = useMemo(
     () =>
@@ -238,8 +269,6 @@ export function NewPostDialog({
         setAllMedia((current) => [uploadedItem, ...current.filter((item) => item.mediaId !== uploadedItem.mediaId)]);
         setMediaId(outcome.mediaId);
         toast.success(`Uploaded "${outcome.name}" and selected it.`);
-      } else if (outcome.kind === "failed") {
-        setProblem(outcome.why);
       } else {
         setProblem(outcome.why);
       }
@@ -252,17 +281,21 @@ export function NewPostDialog({
     }
   };
 
-  const handlePlatformChange = (next: ManualPlatform) => {
-    setPlatform(next);
-    const allowed = PLATFORM_TYPES[next];
-    if (!allowed.includes(postType)) {
-      setPostType(allowed[0]);
-      setMediaId("");
-    }
-    const nextAccounts = (accounts ?? []).filter((a) => networkOf(a.platform) === next);
-    setAccountId(nextAccounts[0]?.id ?? "");
-    if (nextAccounts.length === 0) setScheduleNow(false);
+  const togglePlatform = (platform: ManualPlatform) => {
     setProblem(null);
+    const exists = selectedPlatforms.includes(platform);
+    const next = exists
+      ? selectedPlatforms.filter((p) => p !== platform)
+      : PLATFORMS.filter((p) => p === platform || selectedPlatforms.includes(p));
+    setSelectedPlatforms(next);
+    const shared = sharedFormats(next);
+    if (shared.length > 0 && !shared.includes(postType)) {
+      setPostType(shared[0]);
+      if (shared[0] === "authority_post") setMediaId("");
+    }
+    if (!next.some((p) => accountsByPlatform[p].length > 0)) {
+      setScheduleNow(false);
+    }
   };
 
   const handlePostTypeChange = (next: ManualPostType) => {
@@ -271,15 +304,25 @@ export function NewPostDialog({
     setProblem(null);
   };
 
-  const isYt = isYouTubeVideo(postType, platform);
-  const canFirstComment = supportsFirstComment(platform);
-  const canHashtags = platform === "linkedin";
+  const hasYouTubeVideo = selectedPlatforms.some((p) => isYouTubeVideo(postType, p));
+  const canFirstComment = selectedPlatforms.some((p) => supportsFirstComment(p));
+  const canHashtags = selectedPlatforms.includes("linkedin");
   const busy = pending || uploading;
   const canUploadHere = host.kind === "app";
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setProblem(null);
+
+    if (selectedPlatforms.length === 0) {
+      setProblem("Choose at least one platform.");
+      return;
+    }
+
+    if (availableFormats.length === 0 || !availableFormats.includes(postType)) {
+      setProblem("The selected platforms do not share a common format. Adjust your platform checkboxes.");
+      return;
+    }
 
     const trimmedBody = bodyText.trim();
     if (!trimmedBody) {
@@ -296,63 +339,105 @@ export function NewPostDialog({
       return;
     }
 
-    let schedulePayload: Parameters<typeof onCreate>[0]["schedule"] | undefined;
+    let scheduledForIso: string | undefined;
     if (scheduleNow) {
-      if (!accountId) {
-        setProblem(`Connect a ${platformWords(platform)} account first, or save as a draft instead.`);
+      const missingAccount = selectedPlatforms.find((p) => !accountByPlatform[p]);
+      if (missingAccount) {
+        setProblem(`Connect a ${platformWords(missingAccount)} account first, uncheck it, or save as drafts instead.`);
         return;
       }
-      const scheduledFor = instantOf(whenLocal);
-      if (!scheduledFor) {
+      const parsed = instantOf(whenLocal);
+      if (!parsed) {
         setProblem("Choose a valid date and time.");
         return;
       }
-      if (isYt) {
-        if (!youTubePrivacy || youTubeMadeForKids === null || youTubeAlteredContent === null) {
-          setProblem("Answer all three YouTube questions before scheduling.");
-          return;
-        }
+      scheduledForIso = parsed.toISOString();
+      if (hasYouTubeVideo && (!youTubePrivacy || youTubeMadeForKids === null || youTubeAlteredContent === null)) {
+        setProblem("Answer all three YouTube questions before scheduling.");
+        return;
       }
-      schedulePayload = {
-        accountId,
-        scheduledFor: scheduledFor.toISOString(),
-        ...(isYt && youTubePrivacy && youTubeMadeForKids !== null && youTubeAlteredContent !== null
-          ? {
-              youTube: {
-                privacy: youTubePrivacy,
-                madeForKids: youTubeMadeForKids,
-                alteredContent: youTubeAlteredContent,
-              },
-            }
-          : {}),
-        ...(canFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
-      };
     }
 
     startTransition(async () => {
-      const result: CreateManualPostResult = await onCreate({
-        draft: {
-          platform,
-          postType,
-          title: title.trim() || null,
-          bodyText: trimmedBody,
-          mediaId: NEEDS_MEDIA(postType) ? mediaId : null,
-          hashtags: canHashtags ? parseHashtags(hashtagsRaw) : null,
-          linkUrl: linkUrl.trim() || null,
-          firstCommentText: canFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
-        },
-        ...(schedulePayload ? { schedule: schedulePayload } : {}),
-      });
+      const succeeded: ManualPlatform[] = [];
+      const failures: string[] = [];
 
-      if (!result.ok) {
-        setProblem(result.error);
+      for (const platform of selectedPlatforms) {
+        const allowFirstComment = supportsFirstComment(platform);
+        const allowHashtags = platform === "linkedin";
+        const isYt = isYouTubeVideo(postType, platform);
+
+        const result: CreateManualPostResult = await onCreate({
+          draft: {
+            platform,
+            postType,
+            title: title.trim() || null,
+            bodyText: trimmedBody,
+            mediaId: NEEDS_MEDIA(postType) ? mediaId : null,
+            hashtags: allowHashtags ? parseHashtags(hashtagsRaw) : null,
+            linkUrl: linkUrl.trim() || null,
+            firstCommentText: allowFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
+          },
+          ...(scheduleNow && scheduledForIso
+            ? {
+                schedule: {
+                  accountId: accountByPlatform[platform],
+                  scheduledFor: scheduledForIso,
+                  ...(isYt && youTubePrivacy && youTubeMadeForKids !== null && youTubeAlteredContent !== null
+                    ? {
+                        youTube: {
+                          privacy: youTubePrivacy,
+                          madeForKids: youTubeMadeForKids,
+                          alteredContent: youTubeAlteredContent,
+                        },
+                      }
+                    : {}),
+                  ...(allowFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
+                },
+              }
+            : {}),
+        });
+
+        if (result.ok) {
+          succeeded.push(platform);
+        } else {
+          failures.push(`${platformWords(platform)}: ${result.error}`);
+        }
+      }
+
+      if (failures.length === 0) {
+        const count = succeeded.length;
+        toast.success(
+          scheduleNow
+            ? count === 1
+              ? "Post created and scheduled."
+              : `Created and scheduled ${count} posts.`
+            : count === 1
+              ? "Draft saved to Calendar."
+              : `Saved ${count} drafts to Calendar.`,
+        );
+        onClose();
         return;
       }
 
-      toast.success(result.scheduled ? "Post created and scheduled." : "Draft saved to Calendar.");
-      onClose();
+      // Uncheck platforms that already succeeded so retrying never creates duplicates.
+      if (succeeded.length > 0) {
+        setSelectedPlatforms((current) => current.filter((p) => !succeeded.includes(p)));
+        toast.success(`Saved ${succeeded.map(platformWords).join(", ")}.`);
+      }
+      setProblem(failures.join(" | "));
     });
   };
+
+  const submitLabel = pending
+    ? "Saving..."
+    : scheduleNow
+      ? selectedPlatforms.length > 1
+        ? `Schedule ${selectedPlatforms.length} posts`
+        : "Schedule post"
+      : selectedPlatforms.length > 1
+        ? `Save ${selectedPlatforms.length} drafts`
+        : "Save draft";
 
   return (
     <dialog
@@ -384,44 +469,59 @@ export function NewPostDialog({
         <div className="space-y-4 p-5">
           {problem ? <ErrorNote message={problem} /> : null}
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="new-post-platform" className={labelClass}>
-                Platform
-              </label>
-              <select
-                id="new-post-platform"
-                value={platform}
-                disabled={busy}
-                onChange={(e) => handlePlatformChange(e.target.value as ManualPlatform)}
-                className={fieldClass}
-              >
-                {PLATFORMS.map((p) => (
-                  <option key={p} value={p}>
-                    {platformWords(p)}
-                  </option>
-                ))}
-              </select>
+          <fieldset className="space-y-2">
+            <legend className={labelClass}>Platforms</legend>
+            <div className="flex flex-wrap gap-2">
+              {PLATFORMS.map((platform) => {
+                const checked = selectedPlatforms.includes(platform);
+                return (
+                  <label
+                    key={platform}
+                    className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                      checked
+                        ? "border-navy bg-navy/5 text-navy"
+                        : "border-slate-300 bg-white text-slate-700 hover:border-slate-400"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={busy}
+                      onChange={() => togglePlatform(platform)}
+                      className="h-4 w-4 accent-[#c83803]"
+                    />
+                    {platformWords(platform)}
+                  </label>
+                );
+              })}
             </div>
+          </fieldset>
 
-            <div>
-              <label htmlFor="new-post-type" className={labelClass}>
-                Format
-              </label>
+          <div>
+            <label htmlFor="new-post-type" className={labelClass}>
+              Format
+            </label>
+            {availableFormats.length > 0 ? (
               <select
                 id="new-post-type"
-                value={postType}
+                value={availableFormats.includes(postType) ? postType : availableFormats[0]}
                 disabled={busy}
                 onChange={(e) => handlePostTypeChange(e.target.value as ManualPostType)}
                 className={fieldClass}
               >
-                {PLATFORM_TYPES[platform].map((type) => (
+                {availableFormats.map((type) => (
                   <option key={type} value={type}>
                     {FORMAT_LABELS[type]}
                   </option>
                 ))}
               </select>
-            </div>
+            ) : (
+              <Notice tone="warn">
+                {selectedPlatforms.length === 0
+                  ? "Select at least one platform above."
+                  : "These platforms do not share a common post format. Adjust your platform selection."}
+              </Notice>
+            )}
           </div>
 
           <div>
@@ -459,7 +559,7 @@ export function NewPostDialog({
             />
           </div>
 
-          {NEEDS_MEDIA(postType) ? (
+          {availableFormats.length > 0 && NEEDS_MEDIA(postType) ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="new-post-media" className={labelClass}>
@@ -506,7 +606,7 @@ export function NewPostDialog({
                       disabled={busy}
                       onChange={(e) => setMediaSearch(e.target.value)}
                       placeholder="Filter by filename..."
-                      className={`${fieldClass} flex-1 min-w-[160px]`}
+                      className={`${fieldClass} min-w-[160px] flex-1`}
                     />
                     {sourceCompatibleCount > 0 ? (
                       <div role="group" aria-label="Filter media source" className="flex shrink-0 overflow-hidden rounded-lg border border-slate-300 text-xs font-semibold">
@@ -587,7 +687,7 @@ export function NewPostDialog({
             {canHashtags ? (
               <div>
                 <label htmlFor="new-post-hashtags" className={labelClass}>
-                  Hashtags (optional)
+                  Hashtags (LinkedIn, optional)
                 </label>
                 <input
                   id="new-post-hashtags"
@@ -605,7 +705,7 @@ export function NewPostDialog({
           {canFirstComment ? (
             <div>
               <label htmlFor="new-post-first-comment" className={labelClass}>
-                First comment (optional)
+                First comment (LinkedIn / Facebook, optional)
               </label>
               <textarea
                 id="new-post-first-comment"
@@ -628,60 +728,67 @@ export function NewPostDialog({
                 onChange={(e) => setScheduleNow(e.target.checked)}
                 className="h-4 w-4 accent-[#c83803]"
               />
-              Schedule this post now
+              Schedule {selectedPlatforms.length > 1 ? "these posts" : "this post"} now
             </label>
 
             {scheduleNow ? (
-              matchingAccounts.length > 0 ? (
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <label htmlFor="new-post-account" className={labelClass}>
-                      Account
-                    </label>
-                    <select
-                      id="new-post-account"
-                      value={accountId}
-                      disabled={busy}
-                      onChange={(e) => setAccountId(e.target.value)}
-                      className={fieldClass}
-                    >
-                      {matchingAccounts.map((acc) => (
-                        <option key={acc.id} value={acc.id}>
-                          {accountPlatformWords(acc.platform)}: {acc.displayName}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label htmlFor="new-post-when" className={labelClass}>
-                      Date and time
-                    </label>
-                    <input
-                      id="new-post-when"
-                      type="datetime-local"
-                      required
-                      value={whenLocal}
-                      disabled={busy}
-                      onChange={(e) => setWhenLocal(e.target.value)}
-                      className={fieldClass}
-                    />
-                  </div>
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor="new-post-when" className={labelClass}>
+                    Date and time
+                  </label>
+                  <input
+                    id="new-post-when"
+                    type="datetime-local"
+                    required
+                    value={whenLocal}
+                    disabled={busy}
+                    onChange={(e) => setWhenLocal(e.target.value)}
+                    className={fieldClass}
+                  />
                 </div>
-              ) : (
-                <Notice tone="warn">
-                  No {platformWords(platform)} account is connected.{" "}
-                  <Link href="/accounts" className="font-semibold underline">
-                    Connect one on Accounts
-                  </Link>
-                  , or uncheck scheduling to save as a draft.
-                </Notice>
-              )
+
+                {selectedPlatforms.map((platform) => {
+                  const list = accountsByPlatform[platform];
+                  return (
+                    <div key={platform}>
+                      <label htmlFor={`new-post-account-${platform}`} className={labelClass}>
+                        {platformWords(platform)} account
+                      </label>
+                      {list.length > 0 ? (
+                        <select
+                          id={`new-post-account-${platform}`}
+                          value={accountByPlatform[platform]}
+                          disabled={busy}
+                          onChange={(e) =>
+                            setAccountByPlatform((current) => ({ ...current, [platform]: e.target.value }))
+                          }
+                          className={fieldClass}
+                        >
+                          {list.map((acc) => (
+                            <option key={acc.id} value={acc.id}>
+                              {accountPlatformWords(acc.platform)}: {acc.displayName}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <Notice tone="warn">
+                          No {platformWords(platform)} account is connected.{" "}
+                          <Link href="/accounts" className="font-semibold underline">
+                            Connect one on Accounts
+                          </Link>
+                          .
+                        </Notice>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
-              <p className="text-xs text-soft">Saves immediately as an approved draft in Calendar → List.</p>
+              <p className="text-xs text-soft">Saves immediately as approved drafts in Calendar → List.</p>
             )}
 
-            {scheduleNow && isYt ? (
+            {scheduleNow && hasYouTubeVideo ? (
               <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
                 <div>
                   <label htmlFor="new-post-yt-privacy" className={labelClass}>
@@ -746,7 +853,7 @@ export function NewPostDialog({
             Cancel
           </button>
           <button type="submit" disabled={busy} className={buttonClass.primary}>
-            {pending ? "Saving..." : scheduleNow ? "Schedule post" : "Save draft"}
+            {submitLabel}
           </button>
         </div>
       </form>

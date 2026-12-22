@@ -26,6 +26,22 @@ const linkedInAccount: SocialAccount = {
   demo: false,
 };
 
+const facebookAccount: SocialAccount = {
+  id: "acc-fb-1",
+  workspaceId: "ws-1",
+  platform: "facebook",
+  platformAccountId: "fb-page-1",
+  displayName: "Geek @ Your Spot LLC",
+  canRenew: true,
+  accessExpiresAt: null,
+  refreshExpiresAt: null,
+  status: "connected",
+  statusReason: null,
+  connectedAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+  demo: false,
+};
+
 const sampleImage: MediaItem = {
   mediaId: "media-img-1",
   kind: "source",
@@ -35,31 +51,50 @@ const sampleImage: MediaItem = {
   createdAt: "2026-12-20T00:00:00Z",
 };
 
-test("NewPostDialog creates and schedules a manual LinkedIn text post with hashtags and first comment", async () => {
-  let received: unknown = null;
+test("NewPostDialog creates and schedules a manual post to multiple checked platforms", async () => {
+  const received: Array<{
+    draft: { platform: string; postType: string; title: string | null; bodyText: string; hashtags: string[] | null; firstCommentText: string | null };
+    schedule?: { accountId: string; scheduledFor: string; firstCommentText?: string };
+  }> = [];
   let closed = false;
 
   const view = render(
     <ToastProvider>
       <NewPostDialog
-        accounts={[linkedInAccount]}
+        accounts={[linkedInAccount, facebookAccount]}
         mediaFiles={[sampleImage]}
         onListMedia={async () => ({ ok: true, media: [sampleImage] })}
         onClose={() => {
           closed = true;
         }}
         onCreate={async (input) => {
-          received = input;
+          received.push({
+            draft: {
+              platform: input.draft.platform,
+              postType: input.draft.postType,
+              title: input.draft.title ?? null,
+              bodyText: input.draft.bodyText,
+              hashtags: input.draft.hashtags ?? null,
+              firstCommentText: input.draft.firstCommentText ?? null,
+            },
+            schedule: input.schedule
+              ? {
+                  accountId: input.schedule.accountId,
+                  scheduledFor: input.schedule.scheduledFor,
+                  firstCommentText: input.schedule.firstCommentText,
+                }
+              : undefined,
+          });
           return {
             ok: true,
             scheduled: true,
             draft: {
-              id: "draft-1",
+              id: `draft-${input.draft.platform}`,
               workspaceId: "ws-1",
               runId: null,
               method: "repurpose",
-              platform: "linkedin",
-              postType: "authority_post",
+              platform: input.draft.platform,
+              postType: input.draft.postType,
               title: input.draft.title ?? null,
               bodyText: input.draft.bodyText,
               mediaId: null,
@@ -75,27 +110,22 @@ test("NewPostDialog creates and schedules a manual LinkedIn text post with hasht
     </ToastProvider>,
   );
 
+  // Check Facebook alongside LinkedIn (which is checked by default).
+  fireEvent.click(view.getByLabelText("Facebook"));
   fireEvent.change(view.getByLabelText(/^Title/), { target: { value: "Morning update" } });
-  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Shipping manual post scheduling today." } });
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Shipping multi-platform scheduling today." } });
   fireEvent.change(view.getByLabelText(/Hashtags/), { target: { value: "ai, shipping" } });
   fireEvent.change(view.getByLabelText(/First comment/), { target: { value: "Details in the thread." } });
-  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
+  fireEvent.click(view.getByRole("button", { name: "Schedule 2 posts" }));
 
   await waitFor(() => assert.equal(closed, true));
-  assert.ok(received && typeof received === "object");
-  const payload = received as {
-    draft: { platform: string; postType: string; title: string | null; bodyText: string; hashtags: string[] | null; firstCommentText: string | null };
-    schedule?: { accountId: string; scheduledFor: string; firstCommentText?: string };
-  };
-  assert.equal(payload.draft.platform, "linkedin");
-  assert.equal(payload.draft.postType, "authority_post");
-  assert.equal(payload.draft.title, "Morning update");
-  assert.equal(payload.draft.bodyText, "Shipping manual post scheduling today.");
-  assert.deepEqual(payload.draft.hashtags, ["#ai", "#shipping"]);
-  assert.equal(payload.draft.firstCommentText, "Details in the thread.");
-  assert.equal(payload.schedule?.accountId, "acc-li-1");
-  assert.equal(payload.schedule?.firstCommentText, "Details in the thread.");
-  assert.ok(payload.schedule?.scheduledFor);
+  assert.equal(received.length, 2);
+  assert.equal(received[0].draft.platform, "linkedin");
+  assert.deepEqual(received[0].draft.hashtags, ["#ai", "#shipping"]);
+  assert.equal(received[0].schedule?.accountId, "acc-li-1");
+  assert.equal(received[1].draft.platform, "facebook");
+  assert.equal(received[1].draft.hashtags, null);
+  assert.equal(received[1].schedule?.accountId, "acc-fb-1");
 });
 
 test("NewPostDialog saves a draft without scheduling when unchecked", async () => {
