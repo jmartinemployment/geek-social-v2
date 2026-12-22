@@ -44,6 +44,12 @@ const THREAD_OPEN: InboxThread = {
   latestSnippet: "Do you handle Microsoft 365 migrations?",
   latestAuthorName: "Alice Owner",
   messageCount: 2,
+  channelType: "comment",
+  participantExternalId: null,
+  participantDisplayName: null,
+  messagingWindowExpiresAt: null,
+  lastInboundAt: null,
+  unreadCount: 0,
 };
 
 const THREAD_BREACHED_LOCKED: InboxThread = {
@@ -81,6 +87,10 @@ const DETAIL_OPEN: InboxThreadDetail = {
       textExpiresAt: "2027-01-10T15:00:00Z",
       authorExpiresAt: "2027-01-10T15:00:00Z",
       createdAt: "2026-12-11T15:00:00Z",
+      messageKind: "text",
+      attachmentsJson: "[]",
+      deliveryStatus: null,
+      readAt: null,
     },
     {
       id: "msg-2",
@@ -97,6 +107,10 @@ const DETAIL_OPEN: InboxThreadDetail = {
       textExpiresAt: "2026-12-11T10:00:00Z",
       authorExpiresAt: "2026-12-10T10:00:00Z",
       createdAt: "2026-12-09T10:00:00Z",
+      messageKind: "text",
+      attachmentsJson: "[]",
+      deliveryStatus: null,
+      readAt: null,
     },
   ],
   auditEvents: [],

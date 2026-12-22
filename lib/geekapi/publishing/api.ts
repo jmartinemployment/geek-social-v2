@@ -211,10 +211,13 @@ export function publishingApi(send: Send) {
       const qs = new URLSearchParams({ limit: String(limit) });
       if (filter.status) qs.set("status", filter.status);
       if (filter.platform) qs.set("platform", filter.platform);
+      if (filter.channelType) qs.set("channelType", filter.channelType);
       if (filter.assignedToUserId) qs.set("assignedToUserId", filter.assignedToUserId);
       if (filter.slaBreachedOnly) qs.set("slaBreachedOnly", "true");
       return readChecked(await send(`/api/publishing/inbox/threads?${qs.toString()}`), z.array(inboxThreadSchema), "your inbox threads");
     },
+    markInboxThreadRead: async (threadId: string) =>
+      readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}/read`, { method: "POST" }), inboxThreadSchema, "the read thread"),
     inboxThreadDetail: async (threadId: string) =>
       readChecked(await send(`/api/publishing/inbox/threads/${id(threadId)}`), inboxThreadDetailSchema, "the inbox thread"),
     assignInboxThread: async (threadId: string, assignedToUserId: string | null) =>

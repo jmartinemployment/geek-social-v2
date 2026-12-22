@@ -42,6 +42,12 @@ const THREAD_OPEN: InboxThread = {
   latestSnippet: "We had an outage and need a refund now.",
   latestAuthorName: "Taylor Client",
   messageCount: 1,
+  channelType: "comment",
+  participantExternalId: null,
+  participantDisplayName: null,
+  messagingWindowExpiresAt: null,
+  lastInboundAt: null,
+  unreadCount: 0,
 };
 
 const DETAIL_OPEN: InboxThreadDetail = {
@@ -62,6 +68,10 @@ const DETAIL_OPEN: InboxThreadDetail = {
       textExpiresAt: "2027-01-10T15:00:00Z",
       authorExpiresAt: "2027-01-10T15:00:00Z",
       createdAt: "2026-12-11T15:00:00Z",
+      messageKind: "text",
+      attachmentsJson: "[]",
+      deliveryStatus: null,
+      readAt: null,
     },
   ],
   auditEvents: [],

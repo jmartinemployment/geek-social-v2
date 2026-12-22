@@ -3,10 +3,41 @@ import { z } from "zod";
 export const INBOX_PLATFORMS = ["facebook", "instagram", "linkedin_organization", "youtube"] as const;
 export type InboxPlatform = (typeof INBOX_PLATFORMS)[number];
 
+export const INBOX_CHANNEL_TYPES = ["comment", "dm"] as const;
+export type InboxChannelType = (typeof INBOX_CHANNEL_TYPES)[number];
+
+export const INBOX_MESSAGE_KINDS = ["text", "attachment", "reaction", "unsupported"] as const;
+export type InboxMessageKind = (typeof INBOX_MESSAGE_KINDS)[number];
+
+export const INBOX_DELIVERY_STATUSES = ["sent", "delivered", "read", "failed"] as const;
+export type InboxDeliveryStatus = (typeof INBOX_DELIVERY_STATUSES)[number];
+
 export const INBOX_THREAD_STATUSES = ["open", "pending_review", "resolved", "archived"] as const;
 export type InboxThreadStatus = (typeof INBOX_THREAD_STATUSES)[number];
 
 export const INBOX_MAX_REPLY_CHARS = 2000;
+export const INBOX_IG_DM_MAX_REPLY_CHARS = 1000;
+
+export function maxReplyCharsForChannel(platform: string, channelType: InboxChannelType = "comment"): number {
+  return channelType === "dm" && platform === "instagram" ? INBOX_IG_DM_MAX_REPLY_CHARS : INBOX_MAX_REPLY_CHARS;
+}
+
+export function isDmWindowOpen(thread: Pick<InboxThread, "channelType" | "messagingWindowExpiresAt">, nowMs: number = Date.now()): boolean {
+  if (thread.channelType !== "dm") return true;
+  if (!thread.messagingWindowExpiresAt) return false;
+  const expires = Date.parse(thread.messagingWindowExpiresAt);
+  return Number.isFinite(expires) && expires > nowMs;
+}
+
+export function formatDmWindowRemaining(expiresAt: string | null, nowMs: number = Date.now()): string | null {
+  if (!expiresAt) return "Reply window expired";
+  const diffMs = Date.parse(expiresAt) - nowMs;
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return "Reply window expired";
+  const totalMinutes = Math.floor(diffMs / 60_000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours}h ${minutes}m left to reply` : `${minutes}m left to reply`;
+}
 
 export const inboxThreadSchema = z.object({
   id: z.string().min(1),
@@ -29,6 +60,12 @@ export const inboxThreadSchema = z.object({
   latestSnippet: z.string().nullable().default(null),
   latestAuthorName: z.string().nullable().default(null),
   messageCount: z.number().int().nonnegative().default(0),
+  channelType: z.enum(INBOX_CHANNEL_TYPES).default("comment"),
+  participantExternalId: z.string().nullable().default(null),
+  participantDisplayName: z.string().nullable().default(null),
+  messagingWindowExpiresAt: z.string().nullable().default(null),
+  lastInboundAt: z.string().nullable().default(null),
+  unreadCount: z.number().int().nonnegative().default(0),
 });
 
 export type InboxThread = z.infer<typeof inboxThreadSchema>;
@@ -48,6 +85,10 @@ export const inboxMessageSchema = z.object({
   textExpiresAt: z.string().min(1),
   authorExpiresAt: z.string().min(1),
   createdAt: z.string().min(1),
+  messageKind: z.enum(INBOX_MESSAGE_KINDS).default("text"),
+  attachmentsJson: z.string().default("[]"),
+  deliveryStatus: z.enum(INBOX_DELIVERY_STATUSES).nullable().default(null),
+  readAt: z.string().nullable().default(null),
 });
 
 export type InboxMessage = z.infer<typeof inboxMessageSchema>;
@@ -97,6 +138,7 @@ export type InboxResyncAnswer = z.infer<typeof inboxResyncAnswerSchema>;
 export interface InboxThreadFilter {
   status?: InboxThreadStatus | "";
   platform?: InboxPlatform | "";
+  channelType?: InboxChannelType | "";
   assignedToUserId?: string;
   slaBreachedOnly?: boolean;
 }

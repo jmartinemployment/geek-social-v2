@@ -28,7 +28,7 @@ export default function InboxPage({
   return (
     <PageFrame
       title="Social Inbox"
-      intro="Unified comments across Facebook, Instagram, LinkedIn Pages, and YouTube with team assignments, 120-second collision locks, SLA tracking, and human-approved replies."
+      intro="Unified comments and Facebook/Instagram direct messages with team assignments, 120-second collision locks, 24-hour Meta reply windows, SLA tracking, and human-approved replies."
     >
       <Suspense fallback={<Skeleton lines={6} />}>
         <InboxBody searchParams={searchParams} />

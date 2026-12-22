@@ -47,7 +47,15 @@ export async function resyncInboxAccountAction(accountId: string): Promise<Actio
   return act(async () => {
     const res = await actionApi.resyncInboxAccount(accountId);
     revalidatePath("/inbox");
-    return `Resynced ${res.messagesScanned} comment(s): ${res.messagesInserted} new across ${res.threadsTouched} thread(s).`;
+    return `Resynced ${res.messagesScanned} message(s): ${res.messagesInserted} new across ${res.threadsTouched} thread(s).`;
+  });
+}
+
+export async function markInboxThreadReadAction(threadId: string): Promise<ActionResult> {
+  return act(async () => {
+    await actionApi.markInboxThreadRead(threadId);
+    revalidatePath("/inbox");
+    return "Marked read.";
   });
 }
 
