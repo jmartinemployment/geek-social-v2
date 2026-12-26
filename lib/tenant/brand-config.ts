@@ -63,9 +63,21 @@ export function getTenantBrand(overrides?: Partial<TenantBrand>): TenantBrand {
   return {
     ...base,
     ...overrides,
+    slug: overrides.slug?.trim() || base.slug,
+    appName: overrides.appName?.trim() || base.appName,
+    companyLegalName: overrides.companyLegalName?.trim() || base.companyLegalName,
+    tagline: overrides.tagline?.trim() || base.tagline,
+    logoLightUrl: safeUrl(overrides.logoLightUrl ?? undefined, base.logoLightUrl) ?? base.logoLightUrl,
+    logoDarkUrl: safeUrl(overrides.logoDarkUrl ?? undefined, base.logoDarkUrl) ?? base.logoDarkUrl,
+    faviconUrl: safeUrl(overrides.faviconUrl ?? undefined, base.faviconUrl),
     primaryColor: safeHex(overrides.primaryColor, base.primaryColor),
     accentColor: safeHex(overrides.accentColor, base.accentColor),
     groundColor: safeHex(overrides.groundColor, base.groundColor),
+    supportEmail: overrides.supportEmail?.trim() || base.supportEmail,
+    marketingUrl: safeUrl(overrides.marketingUrl ?? undefined, base.marketingUrl),
+    privacyUrl: safeUrl(overrides.privacyUrl ?? undefined, base.privacyUrl),
+    termsUrl: safeUrl(overrides.termsUrl ?? undefined, base.termsUrl),
+    hidePoweredBy: overrides.hidePoweredBy ?? base.hidePoweredBy,
   };
 }
 

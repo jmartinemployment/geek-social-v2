@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
 import { BrandThemeProvider } from "@/components/BrandThemeProvider";
+import { DynamicBrandHydrator } from "@/components/DynamicBrandHydrator";
 import { ToastProvider } from "@/components/Toaster";
 import { getTenantBrand } from "@/lib/tenant/brand-config";
 import "./globals.css";
@@ -48,6 +50,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${jetbrainsMono.variable} ${sora.variable} ${figtree.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col bg-background text-foreground">
         <BrandThemeProvider brand={brand}>
+          <Suspense fallback={null}>
+            <DynamicBrandHydrator />
+          </Suspense>
           <ToastProvider>{children}</ToastProvider>
         </BrandThemeProvider>
       </body>

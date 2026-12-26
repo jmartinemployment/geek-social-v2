@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { AgencyCommandClient } from "@/app/(app)/agency/AgencyCommandClient";
+import { AgencySubNav } from "@/app/(app)/agency/AgencySubNav";
 import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
@@ -12,6 +13,7 @@ export default function AgencyPage() {
       title="Client workspaces"
       intro="Monitor connected channel health, pending approvals, and failed posts across every client workspace you manage."
     >
+      <AgencySubNav />
       <Suspense fallback={<Skeleton lines={6} />}>
         <AgencyBody />
       </Suspense>

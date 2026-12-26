@@ -2,13 +2,14 @@ import "server-only";
 import { ApiError, readAnswer } from "@/lib/api-error";
 import { apiUrl } from "@/lib/api-url";
 import { errorText } from "@/lib/errors";
+import type { PublicPortalBrand } from "@/lib/geekapi/agency-types";
 import type { DraftComment, PublicReviewView } from "@/lib/geekapi/review-types";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
 import type { WorkspaceInvitePreview } from "@/lib/geekapi/team-types";
 
 /**
  * Unauthenticated server-side client for GeekAPI's public external client review magic-link endpoints
- * (/api/publishing/review/{token}) and public team invitation previews (/api/workspace/invites/preview/{token}).
+ * (/api/publishing/review/{token}), public team invitation previews, and verified white-label host branding.
  * Never sends a session cookie or workspace token.
  */
 async function sendPublic(path: string, init: RequestInit = {}): Promise<Response> {
@@ -17,6 +18,23 @@ async function sendPublic(path: string, init: RequestInit = {}): Promise<Respons
     return await fetch(url, { ...init, cache: "no-store" });
   } catch (err) {
     throw new ApiError(`Could not reach GeekAPI: ${errorText(err)}.`, 0, "unreachable");
+  }
+}
+
+export async function fetchPublicPortalBrand(host: string): Promise<PublicPortalBrand | null> {
+  if (!process.env.GEEK_API_URL?.trim()) return null;
+  const cleanHost = host.trim().toLowerCase().split(":")[0];
+  if (!cleanHost || cleanHost === "localhost" || cleanHost.endsWith(".localhost") || cleanHost.endsWith(".vercel.app")) {
+    return null;
+  }
+  try {
+    const response = await fetch(apiUrl(`/api/public/portal-brand?host=${encodeURIComponent(cleanHost)}`), {
+      next: { revalidate: 60 },
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as PublicPortalBrand;
+  } catch {
+    return null;
   }
 }
 

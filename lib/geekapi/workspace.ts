@@ -16,6 +16,15 @@ import {
 } from "@/lib/geekapi/brand-types";
 import type { AccountRule, AccountRuleChange, LogoColour, MediaLibraryLocation, WorkspaceLogo } from "@/lib/geekapi/library-types";
 import type { CreatedWorkspaceInvite, WorkspaceInvite, WorkspaceMember, WorkspaceRole } from "@/lib/geekapi/team-types";
+import type {
+  AgencyBillingView,
+  AgencyPortalAlias,
+  AgencyPortalView,
+  SendReportNowResult,
+  UpsertAgencyPortalInput,
+  UpsertWorkspaceAlertSettingsInput,
+  WorkspaceAlertSettings,
+} from "@/lib/geekapi/agency-types";
 
 /** The person's workspace: one per GeekOAuth user, holding their runs, drafts, CTA library, accounts and posts. */
 export interface Workspace {
@@ -170,6 +179,37 @@ export function workspaceApi(send: Send) {
         await send(`/api/workspace/invites/${encodeURIComponent(token)}/accept`, { method: "POST" }),
         workspaceViewSchema,
         "the accepted workspace invitation",
+      ),
+
+    /** White-label agency portal branding & custom domain aliases. */
+    agencyPortal: async () => readAnswer<AgencyPortalView>(await send("/api/agency/portal")),
+    saveAgencyPortal: async (input: UpsertAgencyPortalInput) =>
+      readAnswer<AgencyPortalView>(await send("/api/agency/portal", json(input, "PUT"))),
+    addPortalDomain: async (host: string, isPrimary = false) =>
+      readAnswer<AgencyPortalAlias>(await send("/api/agency/portal/domains", json({ host, isPrimary }, "POST"))),
+    verifyPortalDomain: async (host: string, setPrimary = false) =>
+      readAnswer<AgencyPortalAlias>(
+        await send(`/api/agency/portal/domains/${encodeURIComponent(host)}/verify`, json({ setPrimary }, "POST")),
+      ),
+    removePortalDomain: async (host: string) =>
+      readAnswer<{ removed: boolean }>(await send(`/api/agency/portal/domains/${encodeURIComponent(host)}`, { method: "DELETE" })),
+
+    /** Agency subscription tiers, usage meters, and Stripe billing hooks. */
+    agencyBilling: async () => readAnswer<AgencyBillingView>(await send("/api/agency/billing")),
+    selectAgencyPlan: async (planCode: string) =>
+      readAnswer<AgencyBillingView>(await send("/api/agency/billing/plan", json({ planCode }, "POST"))),
+    createBillingCheckout: async (planCode: string, successUrl?: string, cancelUrl?: string) =>
+      readAnswer<{ url: string }>(await send("/api/agency/billing/checkout", json({ planCode, successUrl, cancelUrl }, "POST"))),
+    createBillingPortal: async (returnUrl?: string) =>
+      readAnswer<{ url: string }>(await send("/api/agency/billing/portal", json({ returnUrl }, "POST"))),
+
+    /** Per-workspace automated alert emails and recurring performance reports. */
+    workspaceAlerts: async () => readAnswer<WorkspaceAlertSettings>(await send("/api/workspace/alerts")),
+    saveWorkspaceAlerts: async (input: UpsertWorkspaceAlertSettingsInput) =>
+      readAnswer<WorkspaceAlertSettings>(await send("/api/workspace/alerts", json(input, "PUT"))),
+    sendReportNow: async (recipients?: string[], windowDays?: number) =>
+      readAnswer<SendReportNowResult>(
+        await send("/api/workspace/alerts/send-report-now", json({ recipients, windowDays }, "POST")),
       ),
   };
 }
