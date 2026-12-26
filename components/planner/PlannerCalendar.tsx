@@ -87,6 +87,7 @@ import { headlineOf } from "@/lib/draft-edit";
 import { errorText } from "@/lib/errors";
 import type { Post, SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords, MediaItem } from "@/lib/geekapi/runs/types";
+import { canEditDrafts } from "@/lib/geekapi/team-types";
 import {
   FIRST_ROW,
   LAST_ROW,
@@ -97,7 +98,9 @@ import {
   cellId,
   cellOf,
   dayHeading,
+  dayTitle,
   rowWords,
+  shiftDay,
   shiftWeek,
   weekDays,
   weekStart,
@@ -287,6 +290,8 @@ export function PlannerCalendar({
   addComment,
   resolveComment,
   createReviewLink,
+  deleteDraft,
+  deletePost,
   role = "owner",
 }: {
   posts: Post[];
@@ -322,6 +327,8 @@ export function PlannerCalendar({
   addComment?: (draftId: string, body: string) => Promise<CommentResult>;
   resolveComment?: (draftId: string, commentId: string, resolved: boolean) => Promise<CommentResult>;
   createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number, recipientEmail?: string) => Promise<ReviewLinkResult>;
+  deleteDraft?: (draftId: string, removablePostIds: string[]) => Promise<{ ok: true; message?: string } | { ok: false; error: string }>;
+  deletePost?: (postId: string, draftId?: string | null) => Promise<{ ok: true; message?: string } | { ok: false; error: string }>;
   role?: string;
   /**
    * The hour a daily draft publishes at and its time zone, from the workspace's daily plan (7:00 AM in New York when it has none), or
@@ -345,6 +352,8 @@ export function PlannerCalendar({
   const month = shown ?? monthOf(today);
   const [shownWeek, setShownWeek] = useState<string | null>(null);
   const week = shownWeek ?? weekStart(todayInWeek);
+  const [shownDay, setShownDay] = useState<string | null>(null);
+  const day = shownDay ?? todayInWeek;
   const [todayJump, setTodayJump] = useState(0);
   const calendarRef = useRef<HTMLDivElement | null>(null);
   const [offAccounts, setOffAccounts] = useState<Set<string>>(() => new Set());
@@ -398,11 +407,20 @@ export function PlannerCalendar({
     else setPickedId(post.id);
   };
 
-  const chooseView = (next: CalendarView) => {
+  const chooseView = (next: CalendarView, focusDay?: string) => {
+    if (next === "day") {
+      if (focusDay) setShownDay(focusDay);
+      else if (shownWeek && !weekDays(shownWeek).includes(day)) setShownDay(shownWeek);
+    } else if (next === "week") {
+      if (view === "day" && shownDay) setShownWeek(weekStart(shownDay));
+    } else if (next === "month") {
+      const anchor = view === "day" ? shownDay : shownWeek;
+      if (anchor) setShown(monthOf(anchor));
+    }
     setView(next);
     // The view is kept in the address, so a reload or a shared link opens on it; the week is the address without one.
     const address = new URL(window.location.href);
-    if (next === "month") address.searchParams.set("view", "month");
+    if (next === "day" || next === "month") address.searchParams.set("view", next);
     else address.searchParams.delete("view");
     window.history.replaceState(null, "", `${address.pathname}${address.search}${address.hash}`);
   };
@@ -472,7 +490,7 @@ export function PlannerCalendar({
       return draft?.plannedFor ? `Picked up ${draftWords(draft)} on ${longDay(draft.plannedFor)}.` : undefined;
     },
     onDragOver: ({ over }) => {
-      if (!over) return view === "week" ? "Not over a half hour." : "Not over a day.";
+      if (!over) return view !== "month" ? "Not over a half hour." : "Not over a day.";
       const drop = dropFor(String(over.id));
       const where = capitalised(targetWords(String(over.id)));
       return drop && !drop.ok && !drop.same ? `${where}. ${drop.reason}` : `${where}.`;
@@ -496,11 +514,12 @@ export function PlannerCalendar({
     const key = dayKey(post.scheduledFor, zone);
     byDay.set(key, [...(byDay.get(key) ?? []), post]);
   }
-  const days = weekDays(week);
-  const layout = view === "week" ? weekLayout(live.drafts, visible, days, offReviews, dailyPlan) : null;
+  const days = view === "day" ? [day] : weekDays(week);
+  const layout = view !== "month" ? weekLayout(live.drafts, visible, days, offReviews, dailyPlan) : null;
   const picked = visible.find((post) => post.id === pickedId) ?? null;
 
   const jumpToToday = () => {
+    setShownDay(null);
     setShownWeek(null);
     setShown(null);
     setTodayJump((count) => count + 1);
@@ -512,7 +531,7 @@ export function PlannerCalendar({
     if (!root) return;
     const row = currentWeekRow();
     const target =
-      view === "week"
+      view !== "month"
         ? (root.querySelector<HTMLElement>(`[data-cell="${todayInWeek}@${row}"]`) ??
           root.querySelector<HTMLElement>(`[data-row-minutes="${row}"]`))
         : root.querySelector<HTMLElement>(`[data-day="${today}"]`);
@@ -540,8 +559,8 @@ export function PlannerCalendar({
   };
 
   const navButton = `${buttonClass.onNavy} px-3`;
-  const title = view === "week" ? weekTitle(week) : monthTitle(month);
-  const weekWaitingAll = waitingBetween(live.drafts, days[0], days[6]).length;
+  const title = view === "day" ? dayTitle(day) : view === "week" ? weekTitle(week) : monthTitle(month);
+  const weekWaitingAll = view === "week" ? waitingBetween(live.drafts, days[0], days[days.length - 1]).length : 0;
   const approveDayButton = (day: string, waiting: number) => (
     <button
       type="button"
@@ -599,7 +618,19 @@ export function PlannerCalendar({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line/80 bg-slate-50/70 px-5 py-3.5">
           <h2 className="font-heading text-base font-bold tracking-tight text-navy">{title}</h2>
           <div className="flex flex-wrap gap-2">
-            {view === "week" ? (
+            {view === "day" ? (
+              <>
+                <button type="button" className={navButton} aria-label="The day before" onClick={() => setShownDay(shiftDay(day, -1))}>
+                  ‹
+                </button>
+                <button type="button" className={navButton} aria-label="The day after" onClick={() => setShownDay(shiftDay(day, 1))}>
+                  ›
+                </button>
+                <button type="button" className={buttonClass.onNavy} onClick={jumpToToday}>
+                  Today
+                </button>
+              </>
+            ) : view === "week" ? (
               <>
                 <button type="button" className={navButton} aria-label="The week before" onClick={() => setShownWeek(shiftWeek(week, -1))}>
                   ‹
@@ -625,7 +656,7 @@ export function PlannerCalendar({
               </>
             )}
             <div role="group" aria-label="Calendar view" className="flex gap-2">
-              {(["week", "month"] as const).map((each) => (
+              {(["day", "week", "month"] as const).map((each) => (
                 <button
                   key={each}
                   type="button"
@@ -633,7 +664,7 @@ export function PlannerCalendar({
                   onClick={() => chooseView(each)}
                   className={view === each ? buttonClass.primary : buttonClass.onNavy}
                 >
-                  {each === "week" ? "Week" : "Month"}
+                  {each === "day" ? "Day" : each === "week" ? "Week" : "Month"}
                 </button>
               ))}
             </div>
@@ -663,7 +694,7 @@ export function PlannerCalendar({
             </ErrorNote>
           </div>
         ) : null}
-        {view === "week" ? (
+        {view !== "month" ? (
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 pt-2">
             <p className="text-xs text-soft">
               Times are New York time ({WEEK_ZONE_WORDS}).
@@ -675,7 +706,7 @@ export function PlannerCalendar({
                 type="button"
                 aria-haspopup="dialog"
                 onClick={(event) =>
-                  setApprovingDays({ label: "Approve this week", from: days[0], to: days[6], waiting: weekWaitingAll, opener: event.currentTarget })
+                  setApprovingDays({ label: "Approve this week", from: days[0], to: days[days.length - 1], waiting: weekWaitingAll, opener: event.currentTarget })
                 }
                 className={buttonClass.secondary}
               >
@@ -706,7 +737,7 @@ export function PlannerCalendar({
             announcements,
             screenReaderInstructions: {
               draggable: `${
-                view === "week"
+                view !== "month"
                   ? "To move this draft, press Space to pick it up, the arrow keys to choose the day and the half hour, and Space again to drop it there. Escape cancels. Enter opens the draft."
                   : "To move this draft to another day, press Space to pick it up, the arrow keys to choose the day, and Space again to drop it there. Escape cancels. Enter opens the draft."
               }${anyStale ? ` ${STALE_WORDS}` : ""}`,
@@ -715,7 +746,7 @@ export function PlannerCalendar({
         >
         {layout ? (
           <div ref={calendarRef} className="mt-2 max-h-[82vh] overflow-auto">
-            <table className="w-full min-w-[48rem] table-fixed border-collapse text-xs">
+            <table className={`w-full ${view === "day" ? "min-w-[20rem]" : "min-w-[48rem]"} table-fixed border-collapse text-xs`}>
               <thead className="sticky top-0 z-10 bg-white">
                 <tr>
                   <th scope="col" className="w-[4.5rem] border-b border-r border-line px-1.5 py-2 text-left font-semibold text-soft">
@@ -802,7 +833,11 @@ export function PlannerCalendar({
                     const dayWaiting = waitingBetween(live.drafts, day.key, day.key).length;
                     return (
                     <DayCell key={day.key} day={day.key} inMonth={day.inMonth} drop={dropFor(day.key)}>
-                      <div className={`mb-1 text-[13px] font-semibold ${day.inMonth ? "text-navy" : "text-soft"} ${day.key === today ? "text-orange" : ""}`}>
+                      <div
+                        onClick={() => chooseView("day", day.key)}
+                        title={`Open ${dayTitle(day.key)}`}
+                        className={`mb-1 inline-block cursor-pointer rounded px-1 text-[13px] font-semibold hover:bg-slate-100 ${day.inMonth ? "text-navy" : "text-soft"} ${day.key === today ? "text-orange" : ""}`}
+                      >
                         {day.day === 1 ? `${day.day} ${monthTitle(monthOf(day.key)).slice(0, 3)}` : day.day}
                       </div>
                       <div className="grid gap-1">
@@ -861,7 +896,7 @@ export function PlannerCalendar({
           </table>
         </div>
         )}
-        <DragOverlay dropAnimation={null}>{lifted ? <LiftedDraft lifted={lifted} zone={zone} compact={view === "week"} /> : null}</DragOverlay>
+        <DragOverlay dropAnimation={null}>{lifted ? <LiftedDraft lifted={lifted} zone={zone} compact={view !== "month"} /> : null}</DragOverlay>
         </DndContext>
         </PostsRead.Provider>
       </section>
@@ -895,6 +930,9 @@ export function PlannerCalendar({
                 account={accountName(picked)}
                 runId={picked.draftId ? (runOfDraft[picked.draftId] ?? null) : null}
                 scheduling={scheduling}
+                deletePost={deletePost}
+                role={role}
+                onDeleted={() => setPickedId(null)}
               />
             </div>
           </div>
@@ -916,6 +954,7 @@ export function PlannerCalendar({
           addComment={addComment}
           resolveComment={resolveComment}
           createReviewLink={createReviewLink}
+          deleteDraft={deleteDraft}
           role={role}
           post={postOf(openNow ?? opened.draft, live.posts)}
           posts={live.posts.filter((each) => each.draftId === opened.draft.id)}
@@ -1243,17 +1282,50 @@ function PickedPost({
   account,
   runId,
   scheduling,
+  deletePost,
+  role = "owner",
+  onDeleted,
 }: {
   post: Post;
   matchedDraft: AgentRunDraft | null;
   account: string;
   runId: string | null;
   scheduling: Scheduling;
+  deletePost?: (postId: string, draftId?: string | null) => Promise<{ ok: true; message?: string } | { ok: false; error: string }>;
+  role?: string;
+  onDeleted?: () => void;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleting, startDelete] = useTransition();
   const isGraphicWithDraft = post.postType === "graphic" && Boolean(post.draftId);
   const mediaId = matchedDraft?.mediaId ?? post.mediaId ?? null;
   const graphicAddress = isGraphicWithDraft && post.draftId && mediaId ? graphicOf({ id: post.draftId, mediaId }) : null;
+  const canDelete =
+    Boolean(deletePost) &&
+    canEditDrafts(role) &&
+    post.status !== "publishing" &&
+    post.status !== "published";
+
+  const onConfirmDelete = () => {
+    if (!deletePost) return;
+    setDeleteError(null);
+    startDelete(async () => {
+      try {
+        const res = await deletePost(post.id, post.draftId);
+        if (!res.ok) {
+          setDeleteError(res.error);
+          setConfirmDelete(false);
+          return;
+        }
+        onDeleted?.();
+      } catch (err) {
+        setDeleteError(`Post could not be deleted: ${errorText(err)}`);
+        setConfirmDelete(false);
+      }
+    });
+  };
 
   return (
     <>
@@ -1290,11 +1362,30 @@ function PickedPost({
       <ul className="grid gap-2">
         <PostLine post={post} scheduling={scheduling} />
       </ul>
-      {runId ? (
-        <div className="flex flex-wrap gap-2">
-          <Link href={`/post/${encodeURIComponent(runId)}`} className={buttonClass.secondary}>
-            Open the run
-          </Link>
+      {deleteError ? <ErrorNote message={deleteError} /> : null}
+      {runId || canDelete ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {runId ? (
+            <Link href={`/post/${encodeURIComponent(runId)}`} className={buttonClass.secondary}>
+              Open the run
+            </Link>
+          ) : null}
+          {canDelete ? (
+            confirmDelete ? (
+              <>
+                <button type="button" disabled={deleting} onClick={onConfirmDelete} className={buttonClass.danger}>
+                  {deleting ? "Deleting…" : "Confirm delete"}
+                </button>
+                <button type="button" disabled={deleting} onClick={() => setConfirmDelete(false)} className={buttonClass.secondary}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <button type="button" disabled={deleting} onClick={() => setConfirmDelete(true)} className={buttonClass.danger}>
+                Delete post
+              </button>
+            )
+          ) : null}
         </div>
       ) : null}
       {!post.draftId ? <p className="text-xs text-soft">Its draft was deleted; the post keeps the words it was scheduled with.</p> : null}

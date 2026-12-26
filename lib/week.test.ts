@@ -9,6 +9,7 @@ import {
   cellInstant,
   cellOf,
   dayHeading,
+  dayTitle,
   placeOf,
   rowWords,
   shiftDay,
@@ -94,9 +95,11 @@ test("an instant sits in the half hour it falls in on New York's clock, or the n
   assert.deepEqual(placeOf("2026-07-10T13:00:00Z"), { day: "2026-07-10", minutes: 540, outside: false });
 });
 
-test("the page's address asks for the month with view=month, and opens on the week otherwise", () => {
+test("the page's address asks for day with view=day, month with view=month, and opens on the week otherwise", () => {
+  assert.equal(calendarViewOf("day"), "day");
   assert.equal(calendarViewOf("month"), "month");
   assert.equal(calendarViewOf("week"), "week");
   assert.equal(calendarViewOf(undefined), "week");
   assert.equal(calendarViewOf(["month", "week"]), "week");
+  assert.equal(dayTitle("2026-12-04"), "Friday, 4 December 2026");
 });

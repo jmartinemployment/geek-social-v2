@@ -6,6 +6,8 @@ import {
   approveDays,
   approveDraft,
   createClientReviewLink,
+  deleteCalendarDraft,
+  deleteCalendarPost,
   editCarouselDraft,
   editDraftWords,
   loadDraftComments,
@@ -114,6 +116,8 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           addComment={addDraftComment}
           resolveComment={resolveDraftComment}
           createReviewLink={createClientReviewLink}
+          deleteDraft={deleteCalendarDraft}
+          deletePost={deleteCalendarPost}
           role={workspace.value.role ?? "owner"}
           dailyPlan={plans?.ok ? (plans.value[0] ?? DEFAULT_DAILY_PLAN) : null}
           initialView={calendarViewOf(query.view)}

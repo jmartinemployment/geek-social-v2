@@ -8,11 +8,12 @@ import { dayKey, instantOn, keyOf, minutesIn } from "@/lib/calendar";
  * what today is.
  */
 
-/** The Planner calendar's two views: the week, by the half hour (the default), and the month, by the day. */
-export type CalendarView = "week" | "month";
+/** The Planner calendar's three views: day and week by the half hour, and month by the day. */
+export type CalendarView = "day" | "week" | "month";
 
-/** The view a page address asks for: ?view=month is the month, anything else the week. */
-export const calendarViewOf = (param: string | string[] | undefined): CalendarView => (param === "month" ? "month" : "week");
+/** The view a page address asks for: ?view=day is the day, ?view=month is the month, anything else the week. */
+export const calendarViewOf = (param: string | string[] | undefined): CalendarView =>
+  param === "day" ? "day" : param === "month" ? "month" : "week";
 
 /** The zone the week is laid out in. */
 export const WEEK_ZONE = "America/New_York";
@@ -53,6 +54,7 @@ export const shiftWeek = (start: string, by: number): string => shiftDay(start, 
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const LONG_WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 const parts = (key: string) => key.split("-").map(Number) as [number, number, number];
 
@@ -67,6 +69,12 @@ export function weekTitle(start: string): string {
   if (y1 !== y2) return `${d1} ${MONTHS[m1 - 1]} ${y1} to ${d2} ${MONTHS[m2 - 1]} ${y2}`;
   if (m1 !== m2) return `${d1} ${MONTHS[m1 - 1]} to ${d2} ${MONTHS[m2 - 1]} ${y2}`;
   return `${d1} to ${d2} ${MONTHS[m2 - 1]} ${y2}`;
+}
+
+/** A single day's heading for Day view: "Friday, 4 December 2026". */
+export function dayTitle(key: string): string {
+  const [year, month, day] = parts(key);
+  return `${LONG_WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()]}, ${day} ${MONTHS[month - 1]} ${year}`;
 }
 
 /** A day's column heading: "Thu 10 Dec". */

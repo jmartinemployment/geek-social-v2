@@ -1030,3 +1030,117 @@ test("an approved draft the schedule refused, at a time still ahead, is schedule
   assert.equal(asked[1], "approve c-fb-refused");
   dialog().getByText(/scheduled for/);
 });
+
+test("Day, Week, and Month pills switch calendar views, keep URL in sync, and navigate day-by-day in Day view", () => {
+  render(
+    planner({
+      drafts: [daily("daily-fb", { plannedFor: "2026-12-04" }), campaign("c-next", { plannedFor: "2026-12-05", plannedAt: "2026-12-05T15:00:00Z" })],
+    }),
+  );
+
+  // Switch to Day view (starts on today: Fri 4 Dec 2026).
+  fireEvent.click(screen.getByRole("button", { name: "Day" }));
+  screen.getByRole("heading", { name: "Friday, 4 December 2026" });
+  assert.equal(window.location.search, "?view=day");
+  assert.equal(screen.getByRole("button", { name: "Day" }).getAttribute("aria-pressed"), "true");
+  assert.ok(cardIn("2026-12-04@420", /Leads go cold after five/));
+  assert.equal(document.querySelector('[data-cell="2026-12-05@600"]'), null);
+
+  // Move to next day and back.
+  fireEvent.click(screen.getByRole("button", { name: "The day after" }));
+  screen.getByRole("heading", { name: "Saturday, 5 December 2026" });
+  assert.ok(cardIn("2026-12-05@600", /Payroll taxes done right/));
+
+  fireEvent.click(screen.getByRole("button", { name: "The day before" }));
+  screen.getByRole("heading", { name: "Friday, 4 December 2026" });
+
+  // Switch from Day -> Month -> Week cleanly.
+  fireEvent.click(screen.getByRole("button", { name: "Month" }));
+  screen.getByRole("heading", { name: "December 2026" });
+  assert.equal(window.location.search, "?view=month");
+
+  fireEvent.click(screen.getByRole("button", { name: "Week" }));
+  screen.getByRole("heading", { name: "29 November to 5 December 2026" });
+  assert.equal(window.location.search, "");
+});
+
+test("Calendar dialogs offer Delete post with confirmation for drafts and non-published posts, and hide it for published posts", async () => {
+  const deletedDrafts: [string, string[]][] = [];
+  const deletedPosts: [string, string | null | undefined][] = [];
+  const scheduledDraft = campaign("c-sched", {
+    plannedFor: "2026-12-05",
+    plannedAt: "2026-12-05T15:00:00Z",
+    reviewState: "approved",
+    publishState: "scheduled",
+    publishAt: "2026-12-05T15:00:00Z",
+  });
+  const linkedPost = post("p-linked", {
+    draftId: "c-sched",
+    status: "scheduled",
+    scheduledFor: "2026-12-05T15:00:00Z",
+    platform: "facebook",
+  });
+  const standaloneFailed = post("p-fail-solo", {
+    draftId: "d-solo",
+    status: "failed",
+    scheduledFor: "2026-12-03T15:30:00Z",
+    platform: "facebook",
+    bodyText: "Standalone failed post",
+  });
+  const publishedSolo = post("p-pub-solo", {
+    draftId: "d-pub",
+    status: "published",
+    scheduledFor: "2026-12-02T15:00:00Z",
+    platform: "linkedin",
+    bodyText: "Already published post",
+  });
+
+  render(
+    <ToastProvider>
+      <PlannerCalendar
+        posts={[linkedPost, standaloneFailed, publishedSolo]}
+        drafts={[scheduledDraft]}
+        accounts={[]}
+        accountsProblem={null}
+        runOfDraft={{}}
+        capped={false}
+        draftsCapped={false}
+        approve={never("approved") as (draftId: string) => Promise<ApproveResult>}
+        approveDays={never("approved") as (from: string, to: string) => Promise<ApproveDaysResult>}
+        reschedule={never("moved") as (draftId: string, plannedAt: string) => Promise<RescheduleResult>}
+        editWords={never("edited") as (draftId: string, words: DraftWords) => Promise<EditWordsResult>}
+        deleteDraft={async (draftId, removableIds) => {
+          deletedDrafts.push([draftId, removableIds]);
+          return { ok: true, message: "Post deleted." };
+        }}
+        deletePost={async (postId, draftId) => {
+          deletedPosts.push([postId, draftId]);
+          return { ok: true, message: "Post deleted." };
+        }}
+        dailyPlan={DEFAULT_DAILY_PLAN}
+      />
+    </ToastProvider>,
+  );
+
+  // 1. Delete scheduled draft from DailyDraftDialog passes linked scheduled post id to unschedule first.
+  fireEvent.click(cardIn("2026-12-05@600", /Payroll taxes done right/)!);
+  fireEvent.click(dialog().getByRole("button", { name: "Delete post" }));
+  await act(async () => {
+    fireEvent.click(dialog().getByRole("button", { name: "Confirm delete" }));
+  });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.deepEqual(deletedDrafts, [["c-sched", ["p-linked"]]]);
+
+  // 2. Delete standalone failed post from PickedPost dialog.
+  fireEvent.click(within(cell("2026-12-03@630")).getByRole("button", { name: /Standalone failed post/ }));
+  fireEvent.click(dialog().getByRole("button", { name: "Delete post" }));
+  await act(async () => {
+    fireEvent.click(dialog().getByRole("button", { name: "Confirm delete" }));
+  });
+  assert.equal(screen.queryByRole("dialog"), null);
+  assert.deepEqual(deletedPosts, [["p-fail-solo", "d-solo"]]);
+
+  // 3. Published post never shows Delete post.
+  fireEvent.click(within(cell("2026-12-02@600")).getByRole("button", { name: /Already published post/ }));
+  assert.equal(dialog().queryByRole("button", { name: "Delete post" }), null);
+});

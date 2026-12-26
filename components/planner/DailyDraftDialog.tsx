@@ -40,7 +40,7 @@ import { errorText } from "@/lib/errors";
 import type { Post } from "@/lib/geekapi/publishing/types";
 import { parseValidationReport, type DraftComment } from "@/lib/geekapi/review-types";
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
-import { canApproveOrRequestChanges, canCreateReviewLinks, canSubmitForReview } from "@/lib/geekapi/team-types";
+import { canApproveOrRequestChanges, canCreateReviewLinks, canEditDrafts, canSubmitForReview } from "@/lib/geekapi/team-types";
 import { FAILED_STANDINGS, approvedSentence, publishStanding } from "@/lib/publish-state";
 import { buildUtmPreview, parseUtmParams } from "@/lib/utm";
 import { WEEK_ZONE, WEEK_ZONE_WORDS } from "@/lib/week";
@@ -141,6 +141,7 @@ export function DailyDraftDialog({
   addComment,
   resolveComment,
   createReviewLink,
+  deleteDraft,
   role = "owner",
   post = null,
   posts = [],
@@ -170,6 +171,7 @@ export function DailyDraftDialog({
   addComment?: (draftId: string, body: string) => Promise<CommentResult>;
   resolveComment?: (draftId: string, commentId: string, resolved: boolean) => Promise<CommentResult>;
   createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number, recipientEmail?: string) => Promise<ReviewLinkResult>;
+  deleteDraft?: (draftId: string, removablePostIds: string[]) => Promise<{ ok: true; message?: string } | { ok: false; error: string }>;
   role?: string;
   /** The post that publishes the draft, when it has one and it is read. */
   post?: Pick<Post, "status" | "firstCommentText" | "firstCommentStatus" | "utmParamsJson" | "mediaPreflightJson" | "errorMessage"> | null;
@@ -198,6 +200,8 @@ export function DailyDraftDialog({
   const [reviewPending, startReview] = useTransition();
   const [commentPending, startComment] = useTransition();
   const [linkPending, startLink] = useTransition();
+  const [deleting, startDelete] = useTransition();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [reviewNotice, setReviewNotice] = useState<string | null>(null);
   const [answered, setAnswered] = useState<AgentRunDraft | null>(null);
@@ -1049,11 +1053,64 @@ export function DailyDraftDialog({
             <button
               type="button"
               onClick={() => setLinkOpen((was) => !was)}
-              disabled={linkPending}
+              disabled={linkPending || deleting}
               className={buttonClass.secondary}
             >
               Copy client review link
             </button>
+          ) : null}
+          {deleteDraft &&
+          listed &&
+          canEditDrafts(role) &&
+          !posts.some((each) => each.status === "publishing") ? (
+            confirmDelete ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deleting || approving || saving}
+                  onClick={() => {
+                    const removableIds = posts
+                      .filter((each) => each.status === "scheduled" || each.status === "failed" || each.status === "not_sent")
+                      .map((each) => each.id);
+                    startDelete(async () => {
+                      setProblem(null);
+                      try {
+                        const res = await deleteDraft(current.id, removableIds);
+                        if (!res.ok) {
+                          setProblem(res.error);
+                          setConfirmDelete(false);
+                          return;
+                        }
+                        onClose();
+                      } catch (err) {
+                        setProblem(`Post could not be deleted: ${errorText(err)}`);
+                        setConfirmDelete(false);
+                      }
+                    });
+                  }}
+                  className={buttonClass.danger}
+                >
+                  {deleting ? "Deleting…" : "Confirm delete"}
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setConfirmDelete(false)}
+                  className={buttonClass.secondary}
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={deleting || approving || saving}
+                onClick={() => setConfirmDelete(true)}
+                className={buttonClass.danger}
+              >
+                Delete post
+              </button>
+            )
           ) : null}
           {canScheduleAgain && slot ? (
             <p className="text-sm text-soft">Schedules it again for {dayAndClockIn(slot.at, zone)}, its time now.</p>

@@ -122,6 +122,43 @@ export async function deleteDraft(draftId: string): Promise<ActionResult> {
   return result;
 }
 
+/**
+ * Deletes a draft from the Calendar, first unscheduling or removing any attached non-published posts
+ * (scheduled, failed, or not_sent) so the card disappears cleanly in one step.
+ */
+export async function deleteCalendarDraft(draftId: string, removablePostIds: string[] = []): Promise<ActionResult> {
+  const result = await act(async () => {
+    for (const postId of removablePostIds) {
+      await actionApi.deletePost(postId);
+    }
+    await actionApi.deleteDraft(draftId);
+    return "Post deleted.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
+/**
+ * Deletes a scheduled, failed, or not-sent post directly from the Calendar and cleans up its draft
+ * when no other scheduled/publishing posts depend on that draft.
+ */
+export async function deleteCalendarPost(postId: string, draftId?: string | null): Promise<ActionResult> {
+  const result = await act(async () => {
+    await actionApi.deletePost(postId);
+    if (draftId) {
+      try {
+        await actionApi.deleteDraft(draftId);
+      } catch (err) {
+        if (!(err instanceof ApiError) || err.status !== 409) throw err;
+        return "Post deleted from this account.";
+      }
+    }
+    return "Post deleted.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 /** Lists the workspace's current Media Server files so the New post composer always shows freshly uploaded media. */
 export async function listMediaFiles(): Promise<{ ok: true; media: MediaItem[] } | { ok: false; error: string }> {
   try {
