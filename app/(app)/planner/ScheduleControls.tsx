@@ -19,11 +19,12 @@ import {
   scheduleProblem,
   supportsFirstComment,
 } from "@/lib/accounts";
+import { UtmParamsField } from "@/components/planner/UtmParamsField";
 import { firstCommentCount, firstCommentHints } from "@/lib/draft-edit";
 import { MOVE_TO_RETRY } from "@/lib/publish-state";
 import type { AgentRunDraft } from "@/lib/geekapi/runs/types";
-import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
-import { buildUtmPreview } from "@/lib/utm";
+import { isTryAgain, type Post, type ScheduleRequest, type SocialAccount, type UtmParams, type YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import { buildUtmPreview, normalizeUtmParams } from "@/lib/utm";
 import {
   NOT_SENT_REASON,
   UNDER_WAY_POST_STATUSES,
@@ -367,7 +368,7 @@ function ScheduleForm({
   const [alteredContent, setAlteredContent] = useState<Answer>(() => (youTube ? preflightMeta.youTubeAlteredContent : null));
   const [editedFirstComment, setEditedFirstComment] = useState<string | null>(null);
   const [allowWithoutYouTubeUrl, setAllowWithoutYouTubeUrl] = useState(false);
-  const [utmCampaign, setUtmCampaign] = useState("");
+  const [utmParams, setUtmParams] = useState<UtmParams>(() => (draft.campaign ? { campaign: draft.campaign } : {}));
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
 
@@ -375,7 +376,7 @@ function ScheduleForm({
   const blockedByYouTubeUrl = awaitingYouTubeUrl && !allowWithoutYouTubeUrl;
   const igCarousel = isInstagramCarousel(draft.postType, draft.platform);
   const commentHints = allowFirstComment ? firstCommentHints(firstComment, draft.platform) : [];
-  const utmPreview = buildUtmPreview(draft.linkUrl, draft.platform, draft.id, utmCampaign.trim() ? { campaign: utmCampaign.trim() } : null);
+  const utmPreview = buildUtmPreview(draft.linkUrl, draft.platform, draft.id, utmParams);
 
   if (usable.length === 0) {
     return (
@@ -430,8 +431,9 @@ function ScheduleForm({
           request.firstCommentText = "";
         }
       }
-      if (utmPreview && utmCampaign.trim()) {
-        request.utmParams = { campaign: utmCampaign.trim() };
+      const normalizedUtm = utmPreview ? normalizeUtmParams(utmParams) : null;
+      if (normalizedUtm) {
+        request.utmParams = normalizedUtm;
       }
 
       // A failed post of this draft through this account is replaced by GeekAPI in the same write as the new one, so nothing is deleted
@@ -521,25 +523,14 @@ function ScheduleForm({
       ) : null}
 
       {utmPreview ? (
-        <div className="space-y-1.5 border-t border-line pt-2.5">
-          <div className="space-y-1">
-            <label htmlFor={`utm-campaign-${draft.id}`} className={labelClass}>
-              UTM campaign (optional)
-            </label>
-            <input
-              id={`utm-campaign-${draft.id}`}
-              type="text"
-              className={fieldClass}
-              value={utmCampaign}
-              onChange={(event) => setUtmCampaign(event.target.value)}
-              placeholder="e.g. q4-launch"
-            />
-          </div>
-          <p className="text-xs text-soft">
-            Outgoing link preview:{" "}
-            <code className="break-all font-mono text-[11px] text-navy">{utmPreview}</code>
-          </p>
-        </div>
+        <UtmParamsField
+          linkUrl={draft.linkUrl}
+          platforms={[draft.platform]}
+          draftId={draft.id}
+          value={utmParams}
+          onChange={setUtmParams}
+          disabled={busy}
+        />
       ) : null}
 
       {youTube ? (

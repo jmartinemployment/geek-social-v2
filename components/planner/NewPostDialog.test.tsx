@@ -384,3 +384,38 @@ test("NewPostDialog submits ordered slideMediaIds for a multi-image Instagram ca
   await waitFor(() => assert.equal(closed, true));
   assert.deepEqual(receivedSlides, [sampleImage.mediaId, secondImage.mediaId]);
 });
+
+test("NewPostDialog previews and submits standardized utmParams when a link URL is entered", async () => {
+  let receivedUtm: Record<string, string | null | undefined> | null | undefined;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount]}
+        mediaFiles={[sampleImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          receivedUtm = input.schedule?.utmParams as Record<string, string | null | undefined> | null | undefined;
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ linkUrl: input.draft.linkUrl ?? null }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Check our latest checklist." } });
+  fireEvent.change(view.getByLabelText(/Link URL/), { target: { value: "https://geekatyourspot.com/checklist" } });
+  fireEvent.change(view.getByLabelText(/UTM campaign/), { target: { value: "  Q4 Launch 2026  " } });
+  assert.ok(view.getByText(/utm_campaign=q4-launch-2026/));
+
+  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
+  await waitFor(() => assert.equal(closed, true));
+  assert.deepEqual(receivedUtm, { campaign: "q4-launch-2026" });
+});

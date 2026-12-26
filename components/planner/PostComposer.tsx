@@ -4,11 +4,13 @@ import Link from "next/link";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
 import { createManualPost, listMediaFiles, type CreateManualPostResult } from "@/app/(app)/planner/actions";
 import { MediaPickerField, type MediaPickerKind } from "@/components/planner/MediaPickerField";
+import { UtmParamsField } from "@/components/planner/UtmParamsField";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass, fieldClass, labelClass } from "@/components/ui";
 import { REEL_LEAD_MINUTES, instantOf, isReel, isYouTubeVideo, networkOf, supportsFirstComment } from "@/lib/accounts";
-import type { SocialAccount, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import type { SocialAccount, UtmParams, YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
+import { normalizeUtmParams } from "@/lib/utm";
 import { accountPlatformWords, platformWords } from "@/lib/words";
 
 export type ManualPlatform = "linkedin" | "facebook" | "instagram" | "google_business" | "youtube";
@@ -234,6 +236,7 @@ export function PostComposer({
   const [platformCaptions, setPlatformCaptions] = useState<Partial<Record<ManualPlatform, string>>>({});
   const [activeCaptionTab, setActiveCaptionTab] = useState<"default" | ManualPlatform>("default");
   const [linkUrl, setLinkUrl] = useState("");
+  const [utmParams, setUtmParams] = useState<UtmParams>({});
   const [hashtagsRaw, setHashtagsRaw] = useState("");
   const [firstCommentText, setFirstCommentText] = useState("");
   const [mediaId, setMediaId] = useState(defaults.mediaId);
@@ -378,6 +381,7 @@ export function PostComposer({
     setPlatformCaptions({});
     setActiveCaptionTab("default");
     setLinkUrl("");
+    setUtmParams({});
     setHashtagsRaw("");
     setFirstCommentText("");
     setMediaId("");
@@ -447,11 +451,14 @@ export function PostComposer({
       const succeeded: ManualPlatform[] = [];
       const failures: string[] = [];
 
+      const normalizedUtm = linkUrl.trim() ? normalizeUtmParams(utmParams) : null;
+
       for (const platform of selectedPlatforms) {
         const allowFirstComment = supportsFirstComment(platform);
         const allowHashtags = platform === "linkedin";
         const isYt = isYouTubeVideo(postType, platform);
         const captionForPlatform = effectiveCaptionFor(platform);
+        const allowUtm = platform !== "instagram" && normalizedUtm !== null;
 
         const result: CreateManualPostResult = await onCreate({
           draft: {
@@ -485,6 +492,7 @@ export function PostComposer({
                       }
                     : {}),
                   ...(allowFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
+                  ...(allowUtm ? { utmParams: normalizedUtm } : {}),
                 },
               }
             : {}),
@@ -751,6 +759,14 @@ export function PostComposer({
             </div>
           ) : null}
         </div>
+
+        <UtmParamsField
+          linkUrl={linkUrl}
+          platforms={selectedPlatforms}
+          value={utmParams}
+          onChange={setUtmParams}
+          disabled={pending}
+        />
 
         {canFirstComment ? (
           <div>

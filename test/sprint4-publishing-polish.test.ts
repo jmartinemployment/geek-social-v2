@@ -4,7 +4,7 @@ import { isInstagramCarousel, isPublishable, PUBLISHABLE_POST_TYPES, supportsFir
 import { firstCommentCount, firstCommentHints } from "@/lib/draft-edit";
 import { publishingApi } from "@/lib/geekapi/publishing/api";
 import { QUOTA_REFUSAL_CODES } from "@/lib/geekapi/publishing/types";
-import { buildUtmPreview } from "@/lib/utm";
+import { buildUtmPreview, normalizeUtmParams, normalizeUtmValue, parseUtmParams } from "@/lib/utm";
 import { firstCommentStatusWords, formatPublishingRefusal, postTypeWords } from "@/lib/words";
 
 describe("Sprint 4: first comments, UTM preview, IG carousels, and Zod contract parsing", () => {
@@ -34,10 +34,11 @@ describe("Sprint 4: first comments, UTM preview, IG carousels, and Zod contract 
     assert.equal(firstCommentStatusWords("pending"), "First comment pending");
   });
 
-  it("builds deterministic UTM previews and excludes Instagram", () => {
+  it("builds deterministic standardized UTM previews, parses canonical/short keys, and excludes Instagram", () => {
     const draftId = "44444444-4444-4444-4444-444444444444";
     const built = buildUtmPreview("https://geekatyourspot.com/pricing?ref=nav&utm_source=old#plans", "linkedin", draftId, {
-      campaign: "q4-launch",
+      campaign: "  Q4 Launch  ",
+      term: "Small Business",
     });
 
     assert.ok(built);
@@ -47,8 +48,17 @@ describe("Sprint 4: first comments, UTM preview, IG carousels, and Zod contract 
     assert.ok(built.includes("utm_medium=social"));
     assert.ok(built.includes("utm_campaign=q4-launch"));
     assert.ok(built.includes(`utm_content=${draftId}`));
+    assert.ok(built.includes("utm_term=small-business"));
     assert.ok(!built.includes("utm_source=old"));
     assert.ok(built.endsWith("#plans"));
+
+    assert.equal(normalizeUtmValue("  Spring  Promo "), "spring-promo");
+    assert.deepEqual(
+      parseUtmParams({ utm_source: "LinkedIn Page", utm_medium: "Organic Social", utm_campaign: "Q4 Launch" }),
+      { source: "linkedin-page", medium: "organic-social", campaign: "q4-launch" },
+    );
+    assert.deepEqual(normalizeUtmParams({ campaign: "  Launch Day ", source: "  " }), { campaign: "launch-day" });
+    assert.equal(normalizeUtmParams({ campaign: "   " }), null);
 
     // Instagram must never receive a caption URL preview.
     assert.equal(buildUtmPreview("https://geekatyourspot.com/pricing", "instagram", draftId), null);

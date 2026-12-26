@@ -4,8 +4,9 @@ import { refresh } from "next/cache";
 import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
-import type { ReleaseOutcome, ScheduleRequest, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import type { ReleaseOutcome, ScheduleRequest, UtmParams, YouTubeSettings } from "@/lib/geekapi/publishing/types";
 import type { AgentRunDraft, CarouselEditRequest, CreateDraftRequest, DraftEdit, DraftWords, MediaItem } from "@/lib/geekapi/runs/types";
+import { normalizeUtmParams } from "@/lib/utm";
 import { RELEASE_REFUSED } from "@/lib/words";
 
 /** A release: the outcome GeekAPI sent, or the sentence that says why it did not release the post. */
@@ -148,6 +149,7 @@ export async function createManualPost(input: {
     publishNow?: boolean;
     youTube?: YouTubeSettings;
     firstCommentText?: string;
+    utmParams?: UtmParams | null;
   };
 }): Promise<CreateManualPostResult> {
   let created: AgentRunDraft;
@@ -168,6 +170,8 @@ export async function createManualPost(input: {
       ? new Date(Date.now() + 2 * 60_000).toISOString()
       : input.schedule.scheduledFor;
 
+  const normalizedUtm = normalizeUtmParams(input.schedule.utmParams);
+
   let scheduledPostId: string;
   try {
     const scheduledPost = await actionApi.schedule({
@@ -176,6 +180,7 @@ export async function createManualPost(input: {
       scheduledFor,
       ...(input.schedule.youTube ? { youTube: input.schedule.youTube } : {}),
       ...(input.schedule.firstCommentText !== undefined ? { firstCommentText: input.schedule.firstCommentText } : {}),
+      ...(normalizedUtm ? { utmParams: normalizedUtm } : {}),
     });
     scheduledPostId = scheduledPost.id;
   } catch (err) {

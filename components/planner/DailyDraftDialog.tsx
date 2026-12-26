@@ -42,7 +42,7 @@ import { parseValidationReport, type DraftComment } from "@/lib/geekapi/review-t
 import type { AgentRunDraft, DailyPlanTime, DraftWords } from "@/lib/geekapi/runs/types";
 import { canApproveOrRequestChanges, canCreateReviewLinks, canSubmitForReview } from "@/lib/geekapi/team-types";
 import { FAILED_STANDINGS, approvedSentence, publishStanding } from "@/lib/publish-state";
-import { buildUtmPreview } from "@/lib/utm";
+import { buildUtmPreview, parseUtmParams } from "@/lib/utm";
 import { WEEK_ZONE, WEEK_ZONE_WORDS } from "@/lib/week";
 import { firstCommentStatusWords, formatPublishingRefusal, platformWords, reviewStateOf } from "@/lib/words";
 
@@ -245,7 +245,7 @@ export function DailyDraftDialog({
     current.linkUrl,
     current.platform,
     current.id,
-    post?.utmParamsJson ? { campaign: post.utmParamsJson.utm_campaign } : null,
+    parseUtmParams(post?.utmParamsJson) ?? (current.campaign ? { campaign: current.campaign } : null),
   );
   // Missed, refused, or past due: its words are edited where it stands, and a time ahead brings it back waiting for approval.
   const rule = moveRule(current, slot, post, new Date());
