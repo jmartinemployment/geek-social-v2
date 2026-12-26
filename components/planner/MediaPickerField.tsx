@@ -303,6 +303,26 @@ export function MediaPickerField({
     onChangeMultiple([...selectedIds, mediaId]);
   };
 
+  const addMultiSlide = (mediaId: string) => {
+    if (!mediaId || !onChangeMultiple) return;
+    if (selectedIds.includes(mediaId)) return;
+    if (selectedIds.length >= MAX_CAROUSEL_SLIDES) {
+      onError?.(`A photo carousel takes at most ${MAX_CAROUSEL_SLIDES} slide images.`);
+      return;
+    }
+    onChangeMultiple([...selectedIds, mediaId]);
+  };
+
+  const addAllShownSlides = () => {
+    if (!onChangeMultiple) return;
+    const next = [...selectedIds];
+    for (const file of filtered) {
+      if (next.length >= MAX_CAROUSEL_SLIDES) break;
+      if (!next.includes(file.mediaId)) next.push(file.mediaId);
+    }
+    onChangeMultiple(next);
+  };
+
   const moveSlide = (index: number, delta: -1 | 1) => {
     if (!onChangeMultiple) return;
     const target = index + delta;
@@ -315,11 +335,16 @@ export function MediaPickerField({
 
   const busy = disabled || uploading;
   const selectedItem = !isMulti && value ? mediaById.get(value) ?? allMedia.find((m) => m.mediaId === value) ?? null : null;
+  const unselectedFilteredCount = isMulti
+    ? filtered.filter((file) => !selectedIds.includes(file.mediaId)).length
+    : 0;
+  const canAddAllShown =
+    isMulti && unselectedFilteredCount > 0 && filtered.length <= MAX_CAROUSEL_SLIDES && selectedIds.length < MAX_CAROUSEL_SLIDES;
 
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor={isMulti ? undefined : selectId} className={labelClass}>
+        <label htmlFor={selectId} className={labelClass}>
           {kindLabel(kind)}{" "}
           <span className="font-normal text-soft">
             ({filtered.length} of {matchingKind.length})
@@ -342,36 +367,59 @@ export function MediaPickerField({
             type="file"
             accept={accept}
             multiple={isMulti}
+            aria-label={uploadButtonLabel(kind)}
             disabled={busy}
             className="sr-only"
             onChange={(e) => void handleFilesPicked(e.target.files)}
           />
-          <label
-            htmlFor={uploadId}
-            className={`cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-navy hover:border-navy hover:bg-slate-50 ${
-              busy ? "pointer-events-none opacity-50" : ""
-            }`}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => inputRef.current?.click()}
+            className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-navy hover:border-navy hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {uploading
               ? uploadPercent !== null
                 ? `Uploading ${uploadPercent}%`
                 : "Uploading..."
               : uploadButtonLabel(kind)}
-          </label>
+          </button>
         </div>
       </div>
 
       {isMulti ? (
         <div className="space-y-2 rounded-xl border border-line bg-slate-50/70 p-3">
-          <div className="flex items-center justify-between text-xs font-semibold text-navy">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-navy">
             <span>
               Selected slides: {selectedIds.length} / {MAX_CAROUSEL_SLIDES}
             </span>
-            <span className={selectedIds.length < MIN_CAROUSEL_SLIDES ? "text-amber-700" : "text-emerald-700"}>
-              {selectedIds.length < MIN_CAROUSEL_SLIDES
-                ? `Pick at least ${MIN_CAROUSEL_SLIDES} images`
-                : "Ready for carousel"}
-            </span>
+            <div className="flex items-center gap-2">
+              {canAddAllShown ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={addAllShownSlides}
+                  className="rounded-md border border-navy/30 bg-white px-2 py-0.5 text-[11px] font-semibold text-navy hover:border-navy hover:bg-slate-50 disabled:opacity-50"
+                >
+                  Add all shown ({Math.min(unselectedFilteredCount, MAX_CAROUSEL_SLIDES - selectedIds.length)})
+                </button>
+              ) : null}
+              {selectedIds.length > 0 ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => onChangeMultiple?.([])}
+                  className="text-[11px] font-semibold text-red-700 underline hover:text-red-900 disabled:opacity-50"
+                >
+                  Clear slides
+                </button>
+              ) : null}
+              <span className={selectedIds.length < MIN_CAROUSEL_SLIDES ? "text-amber-700" : "text-emerald-700"}>
+                {selectedIds.length < MIN_CAROUSEL_SLIDES
+                  ? `Pick at least ${MIN_CAROUSEL_SLIDES} images`
+                  : "Ready for carousel"}
+              </span>
+            </div>
           </div>
           {selectedIds.length > 0 ? (
             <div className="flex flex-wrap gap-2">
@@ -432,7 +480,9 @@ export function MediaPickerField({
               })}
             </div>
           ) : (
-            <p className="text-xs text-soft">Click images below or upload 2 to 10 images to build your slide order.</p>
+            <p className="text-xs text-soft">
+              Choose slides from the dropdown below, click image thumbnails, or click Upload images to pick 2 to 10 image files (.jpg, .png, .webp).
+            </p>
           )}
         </div>
       ) : null}
@@ -575,7 +625,37 @@ export function MediaPickerField({
                 );
               })}
             </select>
-          ) : null}
+          ) : (
+            <select
+              id={selectId}
+              value=""
+              disabled={busy || selectedIds.length >= MAX_CAROUSEL_SLIDES}
+              onChange={(e) => {
+                const picked = e.target.value;
+                if (picked) addMultiSlide(picked);
+              }}
+              className={fieldClass}
+            >
+              <option value="">
+                {selectedIds.length >= MAX_CAROUSEL_SLIDES
+                  ? `Maximum ${MAX_CAROUSEL_SLIDES} slides selected`
+                  : filtered.length === 0
+                    ? "No images match your filter"
+                    : `Add a slide from Media Server (${filtered.length} shown, newest first)`}
+              </option>
+              {filtered.slice(0, 100).map((file) => {
+                const ext = mediaExtensionOf(file);
+                const idx = selectedIds.indexOf(file.mediaId);
+                return (
+                  <option key={file.mediaId} value={file.mediaId} disabled={idx >= 0}>
+                    {idx >= 0 ? `[Slide #${idx + 1}] ` : ""}
+                    {ext ? `[${ext.toUpperCase()}] ` : ""}
+                    {file.name} ({file.createdAt.slice(0, 10)})
+                  </option>
+                );
+              })}
+            </select>
+          )}
 
           {isImageKind && filtered.length > 0 ? (
             <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-line bg-slate-50/50 p-2 sm:grid-cols-4">
@@ -592,7 +672,7 @@ export function MediaPickerField({
                       else onChange?.(file.mediaId);
                     }}
                     aria-pressed={isSelected}
-                    className={`group relative flex flex-col overflow-hidden rounded-lg border text-left transition-all ${
+                    className={`group relative flex cursor-pointer flex-col overflow-hidden rounded-lg border text-left transition-all ${
                       isSelected
                         ? "border-orange ring-2 ring-orange/40 bg-white"
                         : "border-line bg-white hover:border-navy/60"
@@ -609,6 +689,10 @@ export function MediaPickerField({
                         <span className="absolute right-1 top-1 rounded bg-orange px-1.5 py-0.5 text-[10px] font-bold text-white">
                           {isMulti ? `#${selectedIndex + 1}` : "Selected"}
                         </span>
+                      ) : isMulti ? (
+                        <span className="absolute right-1 top-1 rounded bg-navy/80 px-1.5 py-0.5 text-[10px] font-semibold text-white group-hover:bg-orange">
+                          + Add
+                        </span>
                       ) : null}
                     </div>
                     <span className="truncate px-1.5 py-1 text-[11px] font-medium text-navy" title={file.name}>
@@ -620,7 +704,11 @@ export function MediaPickerField({
             </div>
           ) : null}
 
-          {filtered.length > 100 ? (
+          {isImageKind && filtered.length > 32 ? (
+            <p className="text-xs text-soft">
+              Showing the first 32 thumbnails of {filtered.length} images. Use the dropdown above or type in the filter box to pick older files.
+            </p>
+          ) : !isImageKind && filtered.length > 100 ? (
             <p className="text-xs text-soft">
               Showing the newest 100 of {filtered.length} files. Type in the filter box above to narrow down.
             </p>

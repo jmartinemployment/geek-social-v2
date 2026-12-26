@@ -36,7 +36,7 @@ const PLATFORM_TYPES: Record<ManualPlatform, ManualPostType[]> = {
 const FORMAT_LABELS: Record<ManualPostType, string> = {
   authority_post: "Text post (no media)",
   graphic: "Image / graphic (.jpg, .png, .webp, .gif, .avif)",
-  carousel_images: "Multi-image carousel (2 to 10 images: .jpg, .png, .webp)",
+  carousel_images: "Multi-image carousel (2 to 10 images: .jpg, .png, .webp for IG/FB/Threads)",
   carousel_pdf: "PDF carousel (.pdf for LinkedIn)",
   short_video: "Short video / Reel (.mp4, .mov, .webm)",
   video_long_form: "Long-form YouTube video (.mp4, .mov, .webm)",
@@ -50,8 +50,8 @@ const QUICK_MEDIA_TYPES: readonly {
 }[] = [
   { type: "authority_post", label: "Text", hint: ".txt or type", preferredPlatforms: ["linkedin", "facebook", "threads"] },
   { type: "graphic", label: "Image", hint: ".jpg .png .webp .gif", preferredPlatforms: ["linkedin", "facebook", "instagram", "threads", "google_business"] },
-  { type: "carousel_images", label: "Carousel", hint: "2-10 images", preferredPlatforms: ["instagram", "threads", "facebook"] },
-  { type: "carousel_pdf", label: "PDF", hint: ".pdf", preferredPlatforms: ["linkedin"] },
+  { type: "carousel_images", label: "Carousel", hint: "2-10 images (IG/FB/TH)", preferredPlatforms: ["instagram", "threads", "facebook"] },
+  { type: "carousel_pdf", label: "PDF", hint: ".pdf (LinkedIn)", preferredPlatforms: ["linkedin"] },
   { type: "short_video", label: "Video / Reel", hint: ".mp4 .mov .webm", preferredPlatforms: ["instagram", "facebook", "threads", "linkedin", "youtube"] },
 ];
 

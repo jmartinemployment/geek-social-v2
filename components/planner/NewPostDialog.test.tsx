@@ -512,3 +512,57 @@ test("NewPostDialog imports a .txt file into Post text and derives Title when bl
     bodyText: "Match Purchase Orders Before Paying.\n\nThree-way match saves margin.",
   });
 });
+
+test("NewPostDialog Carousel supports selecting slides from dropdown, Add all shown, and multi-file upload trigger", async () => {
+  let receivedSlides: string[] | null | undefined;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[instagramAccount]}
+        mediaFiles={[sampleImage, secondImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage, secondImage] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          receivedSlides = input.draft.slideMediaIds;
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({
+              platform: "instagram",
+              postType: "carousel_images",
+              mediaId: input.draft.mediaId ?? null,
+              slideMediaIds: input.draft.slideMediaIds,
+            }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.change(view.getByLabelText("Format"), { target: { value: "carousel_images" } });
+
+  // Multi-file upload input is present and wired to the Upload images button.
+  const fileInput = view.container.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+  assert.ok(fileInput, "Expected a multi-file input for Carousel uploads");
+  assert.ok(view.getByRole("button", { name: "Upload images" }));
+
+  // Pick first slide from the Media Server dropdown.
+  const slideDropdown = view.getByLabelText(/Carousel slide images/) as HTMLSelectElement;
+  fireEvent.change(slideDropdown, { target: { value: sampleImage.mediaId } });
+  assert.ok(view.getByText("Selected slides: 1 / 10"));
+
+  // Use Add all shown to add the remaining slide in one click.
+  fireEvent.click(view.getByRole("button", { name: "Add all shown (1)" }));
+  assert.ok(view.getByText("Selected slides: 2 / 10"));
+  assert.ok(view.getByText("Ready for carousel"));
+
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Two slides from dropdown and button." } });
+  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.deepEqual(receivedSlides, [sampleImage.mediaId, secondImage.mediaId]);
+});
