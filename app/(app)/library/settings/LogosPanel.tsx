@@ -19,9 +19,9 @@ const WORDS: Record<LogoColour, { title: string; use: string; backdrop: string }
   black: { title: "Black", use: "on light backgrounds", backdrop: "bg-white border border-line" },
 };
 
-/** What the page says in a Geek-Social-v2 window built before it could open a folder inside the library. */
+/** What the page says in a desktop window built before it could open a folder inside the library. */
 export const UPDATE_TO_CHOOSE_FOLDER_WORDS =
-  "This copy of the Geek-Social-v2 app cannot choose a folder inside the library yet. Install the new one, or open this page in Google Chrome, to choose it.";
+  "This copy of the desktop app cannot choose a folder inside the library yet. Install the latest version, or open this page in Google Chrome, to choose it.";
 
 /**
  * The workspace's logos (plans/workflow-ready-to-test.md Step 2a, Phase D): first the folder of the library they are kept in, which the

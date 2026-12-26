@@ -25,8 +25,8 @@ export function useHost(): Host {
   }, [exposed, canOpenFolders]);
 }
 
-/** What the page says inside a window too old for the Media Library. */
-export const OLD_APP_WORDS = "This copy of the Geek-Social-v2 app is older than this site. Install the new one to upload and to use the Media Library.";
+/** What the page says inside a window too old for local folder sync. */
+export const OLD_APP_WORDS = "This copy of the desktop app is older than this site. Install the latest version to sync a local folder.";
 
-/** What the page says in a browser that cannot open a folder. */
-export const NO_FOLDER_WORDS = "Open this in the Geek-Social-v2 app or Google Chrome to use the Media Library: this browser cannot open a folder on your computer.";
+/** What the page says in a browser that cannot open a local folder. */
+export const NO_FOLDER_WORDS = "Open this page in the desktop app or Google Chrome to sync a local folder on your computer. Your Cloud library works in every browser.";

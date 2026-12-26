@@ -1,23 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { LibraryView } from "@/app/(app)/library/LibraryView";
-import { Notice, PageFrame, ReadFailed, Skeleton, buttonClass } from "@/components/ui";
+import { CloudLibraryClient } from "@/app/(app)/library/CloudLibraryClient";
+import { PageFrame, ReadFailed, Skeleton, buttonClass } from "@/components/ui";
 import { readLibraryWhileRendering } from "@/lib/geekapi/library";
-import { requireWorkspace } from "@/lib/geekapi/server";
+import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
 export const metadata: Metadata = { title: "Media Library" };
 
 /**
- * The Media Library: the files on the person's own drive, by folder (Video, Images, Documents, Ads). Inside the Geek-Social-v2 app
- * each is listed and can be sent to the media server for a run or a post; in an ordinary browser the page says the files are seen
- * in the app.
+ * Universal Media Library: displays all uploaded images, videos, and PDFs from the workspace's
+ * cloud media server in any browser with 1-click Create post, alongside optional local drive sync.
  */
 export default function Library() {
   return (
     <PageFrame
       title="Media Library"
-      intro="Every file you and AI make, kept on your own drive as the file it is. Nothing here is ever deleted automatically."
+      intro="Browse your uploaded images, videos, and PDFs in any browser and create a post in one click."
       actions={
         <Link href="/library/settings" className={buttonClass.secondary}>
           Settings
@@ -34,18 +33,33 @@ export default function Library() {
 async function Contents() {
   const workspace = await requireWorkspace();
   if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
-  const location = await readLibraryWhileRendering();
-  if (!location.ok) return <ReadFailed what="Your Media Library" error={location.error} />;
-  if (location.value === null) {
-    return (
-      <Notice tone="info">
-        No Media Library is set yet. Choose its folder in{" "}
-        <Link href="/library/settings" className="font-semibold underline">
-          Settings
-        </Link>
-        .
-      </Notice>
-    );
+
+  const [mediaOutcome, accountsOutcome, locationOutcome] = await Promise.all([
+    outcome(() => renderApi.media()),
+    outcome(() => renderApi.accounts()),
+    readLibraryWhileRendering(),
+  ]);
+
+  const accounts = accountsOutcome.ok ? accountsOutcome.value.accounts : null;
+  const localLocation =
+    locationOutcome.ok && locationOutcome.value !== null
+      ? { location: locationOutcome.value.location, volumeId: locationOutcome.value.volumeId }
+      : null;
+
+  if (!mediaOutcome.ok && mediaOutcome.error.code !== "not_configured") {
+    return <ReadFailed what="Your Media Library" error={mediaOutcome.error} />;
   }
-  return <LibraryView location={{ location: location.value.location, volumeId: location.value.volumeId }} />;
+
+  return (
+    <CloudLibraryClient
+      initialMedia={mediaOutcome.ok ? mediaOutcome.value.media : []}
+      accounts={accounts}
+      localLocation={localLocation}
+      mediaUnavailableReason={
+        !mediaOutcome.ok && mediaOutcome.error.code === "not_configured"
+          ? "The cloud media server is not configured yet."
+          : null
+      }
+    />
+  );
 }

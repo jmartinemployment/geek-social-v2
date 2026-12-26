@@ -8,9 +8,9 @@ import { drawLogoFile, listLogosFolder, logoFilesWanted, type LogoFile } from "@
 import { NO_FOLDER_WORDS, OLD_APP_WORDS, useHost } from "@/lib/browser/use-app";
 import { LOGO_COLOURS, type AccountRule, type LogoColour, type WorkspaceLogo } from "@/lib/geekapi/library-types";
 
-/** What the page says in a Geek-Social-v2 window built before it could write files it made. */
+/** What the page says in a desktop window built before it could write files it made. */
 export const UPDATE_TO_MAKE_WORDS =
-  "This copy of the Geek-Social-v2 app cannot make logo files yet. Install the new one, or open this page in Google Chrome, to make them.";
+  "This copy of the desktop app cannot make logo files yet. Install the latest version, or open this page in Google Chrome, to make them.";
 
 type Listing = { kind: "reading" } | { kind: "missing"; why: string } | { kind: "listed"; names: ReadonlySet<string> };
 

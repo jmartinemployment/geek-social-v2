@@ -131,7 +131,6 @@ function ContentTypeFrame({ article, kinds, places, fixed }: { article: string; 
         <p className="text-sm text-soft">
           An Ad is a post you don&apos;t pay for. Its picture is made by the Image Generator; there is no separate Image type.
         </p>
-        <p className="text-sm text-soft">Email campaigns are coming soon.</p>
       </section>
       <section aria-label="Where it goes" className="grid gap-3 border-t border-line pt-4">
         <h3 className="font-heading text-base font-bold text-navy">Where it goes</h3>
@@ -171,7 +170,7 @@ function PlaceTicks({ list, places, onPlace }: { list: readonly Place[]; places:
 }
 
 const NEW_ARTICLE =
-  "The run writes one article of its own, copied out from the planner: LinkedIn has no API for writing one. Pillar, Blog and Tool page are written by their own workflow, not built yet.";
+  "The run writes one article of its own, copied out from the planner: LinkedIn has no API for writing one.";
 const PAGE_ARTICLE = "A run from a page writes no article: the page is its long-form piece.";
 
 export function ChoicesForm({

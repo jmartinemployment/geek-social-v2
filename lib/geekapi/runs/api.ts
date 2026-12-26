@@ -252,6 +252,15 @@ export function runsApi(send: Send) {
     deleteCta: async (ctaId: string) => readAccepted(await send(`${base}/ctas/${id(ctaId)}`, { method: "DELETE" })),
 
     media: async () => readAnswer<MediaView>(await send(`${base}/media`)),
+    /** Streams a workspace media file's bytes for in-app thumbnails and previews (forwards optional Range header). */
+    mediaPreview: async (mediaId: string, range?: string | null) => {
+      const response = await send(
+        `${base}/media/${id(mediaId)}/preview`,
+        range ? { headers: { Range: range } } : undefined,
+      );
+      if (!response.ok) await readAnswer(response);
+      return response;
+    },
     /** An upload ticket for one file, as GeekAPI answers it; the caller reads it with readTicket before using any of it. */
     uploadTicket: async (request: TicketRequest) => readAnswer<unknown>(await send(`${base}/media/upload-tokens`, json(request))),
     /**

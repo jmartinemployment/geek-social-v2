@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
+import { PostComposer } from "@/components/planner/PostComposer";
 import { RunScreen } from "@/components/run/RunScreen";
-import { PageFrame, ReadFailed, Skeleton } from "@/components/ui";
+import { PageFrame, Panel, ReadFailed, Skeleton } from "@/components/ui";
 import { earlierRuns } from "@/lib/earlier-runs";
 import { outcome, renderApi, requireWorkspace } from "@/lib/geekapi/server";
 
@@ -15,11 +17,39 @@ export default function Post({ searchParams }: PageProps<"/post">) {
   );
 }
 
+function ModeTabs({ mode }: { mode: "compose" | "repurpose" }) {
+  return (
+    <div className="flex items-center gap-1 border-b border-line bg-white px-6 pt-3">
+      <Link
+        href="/post"
+        aria-current={mode === "compose" ? "page" : undefined}
+        className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+          mode === "compose"
+            ? "border-orange text-navy"
+            : "border-transparent text-soft hover:border-slate-300 hover:text-navy"
+        }`}
+      >
+        Create post
+      </Link>
+      <Link
+        href="/post?mode=repurpose"
+        aria-current={mode === "repurpose" ? "page" : undefined}
+        className={`border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors ${
+          mode === "repurpose"
+            ? "border-orange text-navy"
+            : "border-transparent text-soft hover:border-slate-300 hover:text-navy"
+        }`}
+      >
+        AI Repurpose
+      </Link>
+    </div>
+  );
+}
+
 /**
- * Reads what the run screen's new state offers: the workspace's runs, for "Earlier posts"; the person's projects when the
- * workspace may use the RAG library, and for the project picked, its brief (so an unfinished one is said before the form is filled) and
- * its long-form pages with their addresses (to start from, or for the short pieces to link to); the videos on the media server; and the
- * CTA library, for the ads.
+ * Two-tab /post workspace:
+ * - Default ("Create post"): direct multi-platform manual composer with visual media picker, Post now, Schedule, and Save draft.
+ * - ?mode=repurpose (or ?project=...): multi-agent AI repurposing workflow (RunScreen).
  */
 async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["searchParams"] }) {
   const workspace = await requireWorkspace();
@@ -31,11 +61,36 @@ async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["se
     );
   }
   const { ragAccess } = workspace.value;
-
   const query = await searchParams;
-  const asked = typeof query.project === "string" && query.project ? query.project : null;
+  const askedProject = typeof query.project === "string" && query.project ? query.project : null;
+  const mode: "compose" | "repurpose" =
+    query.mode === "repurpose" || askedProject !== null ? "repurpose" : "compose";
+
+  if (mode === "compose") {
+    const [accountsOutcome, mediaOutcome] = await Promise.all([
+      outcome(() => renderApi.accounts()),
+      outcome(() => renderApi.media()),
+    ]);
+    const accounts = accountsOutcome.ok ? accountsOutcome.value.accounts : null;
+    const mediaFiles = mediaOutcome.ok ? mediaOutcome.value.media : [];
+
+    return (
+      <div className="flex min-h-full flex-col">
+        <ModeTabs mode="compose" />
+        <PageFrame
+          title="Create post"
+          intro="Write your post, attach an uploaded image, video, PDF, or multi-image carousel, and publish immediately or schedule across your connected accounts."
+        >
+          <Panel title="Compose">
+            <PostComposer mode="inline" accounts={accounts} mediaFiles={mediaFiles} />
+          </Panel>
+        </PageFrame>
+      </div>
+    );
+  }
+
   const projects = ragAccess ? await outcome(() => renderApi.ragProjects()) : null;
-  const projectId = asked && projects?.ok && projects.value.some((project) => project.id === asked) ? asked : null;
+  const projectId = askedProject && projects?.ok && projects.value.some((project) => project.id === askedProject) ? askedProject : null;
   const [earlier, brief, pages, sitePages, media, ctas] = await Promise.all([
     outcome(async () => earlierRuns(await renderApi.runs())),
     projectId ? outcome(() => renderApi.ragProject(projectId)) : Promise.resolve(null),
@@ -46,18 +101,21 @@ async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["se
   ]);
 
   return (
-    <RunScreen
-      mode="new"
-      earlier={earlier}
-      ragAccess={ragAccess}
-      demo={workspace.value.workspace.demo}
-      projects={projects}
-      projectId={projectId}
-      brief={brief}
-      pages={pages}
-      sitePages={sitePages}
-      media={media}
-      ctas={ctas}
-    />
+    <div className="flex min-h-full flex-col">
+      <ModeTabs mode="repurpose" />
+      <RunScreen
+        mode="new"
+        earlier={earlier}
+        ragAccess={ragAccess}
+        demo={workspace.value.workspace.demo}
+        projects={projects}
+        projectId={projectId}
+        brief={brief}
+        pages={pages}
+        sitePages={sitePages}
+        media={media}
+        ctas={ctas}
+      />
+    </div>
   );
 }

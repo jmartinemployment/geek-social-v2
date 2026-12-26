@@ -1,38 +1,89 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { askUploadTicket } from "@/app/(app)/uploads/actions";
 import { useToast } from "@/components/Toaster";
 import { Notice, fieldClass, labelClass } from "@/components/ui";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 
+export type MediaPickerKind = "image" | "video" | "pdf" | "multi_image";
+
 export interface MediaPickerFieldProps {
-  kind: "image" | "video";
+  kind: MediaPickerKind;
   allMedia: MediaItem[];
   onMediaAdded: (item: MediaItem) => void;
-  value: string;
-  onChange: (mediaId: string) => void;
+  value?: string;
+  onChange?: (mediaId: string) => void;
+  selectedIds?: string[];
+  onChangeMultiple?: (mediaIds: string[]) => void;
   disabled?: boolean;
   refreshing?: boolean;
   onRefresh?: () => void;
   onError?: (message: string) => void;
 }
 
+const MAX_CAROUSEL_SLIDES = 10;
+const MIN_CAROUSEL_SLIDES = 2;
+
+export function mediaPreviewUrl(mediaId: string): string {
+  return `/api/media/${encodeURIComponent(mediaId)}/preview`;
+}
+
+function matchesKind(file: MediaItem, kind: MediaPickerKind): boolean {
+  const ct = file.contentType.toLowerCase();
+  if (kind === "image" || kind === "multi_image") return ct.startsWith("image/");
+  if (kind === "video") return ct.startsWith("video/");
+  return ct === "application/pdf";
+}
+
+function acceptForKind(kind: MediaPickerKind): string {
+  if (kind === "image" || kind === "multi_image") {
+    return "image/png,image/jpeg,image/webp,image/avif,image/gif";
+  }
+  if (kind === "video") return "video/*";
+  return "application/pdf";
+}
+
+function fallbackContentType(kind: MediaPickerKind): string {
+  if (kind === "image" || kind === "multi_image") return "image/jpeg";
+  if (kind === "video") return "video/mp4";
+  return "application/pdf";
+}
+
+function kindLabel(kind: MediaPickerKind): string {
+  if (kind === "multi_image") return "Carousel slide images (2 to 10)";
+  if (kind === "image") return "Image file";
+  if (kind === "video") return "Video file";
+  return "PDF document";
+}
+
+function uploadButtonLabel(kind: MediaPickerKind): string {
+  if (kind === "multi_image") return "Upload images";
+  if (kind === "image") return "Upload image";
+  if (kind === "video") return "Upload video";
+  return "Upload PDF";
+}
+
 /**
- * Reusable searchable media picker with a universal browser file upload button
+ * Reusable searchable visual media picker with a universal browser file upload button
  * (works in Chrome, Safari, Firefox, and Edge via standard file input + signed upload ticket).
+ * Supports single image, video, PDF, and ordered multi-image carousels (2 to 10 slides).
  */
 export function MediaPickerField({
   kind,
   allMedia,
   onMediaAdded,
-  value,
+  value = "",
   onChange,
+  selectedIds = [],
+  onChangeMultiple,
   disabled = false,
   refreshing = false,
   onRefresh,
   onError,
 }: MediaPickerFieldProps) {
+  const selectId = useId();
+  const uploadId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const [search, setSearch] = useState("");
@@ -40,16 +91,21 @@ export function MediaPickerField({
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
 
-  const prefix = kind === "image" ? "image/" : "video/";
-  const accept =
-    kind === "image" ? "image/png,image/jpeg,image/webp,image/avif,image/gif" : "video/*";
+  const isMulti = kind === "multi_image";
+  const isImageKind = kind === "image" || kind === "multi_image";
+  const accept = acceptForKind(kind);
 
   const matchingKind = useMemo(
     () =>
       [...allMedia]
-        .filter((file) => file.contentType.toLowerCase().startsWith(prefix))
+        .filter((file) => matchesKind(file, kind))
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [allMedia, prefix],
+    [allMedia, kind],
+  );
+
+  const mediaById = useMemo(
+    () => new Map(matchingKind.map((file) => [file.mediaId, file])),
+    [matchingKind],
   );
 
   const sourceCount = useMemo(
@@ -62,63 +118,108 @@ export function MediaPickerField({
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return matchingKind.filter((file) => {
-      if (effectiveFilter === "source" && file.kind !== "source" && file.mediaId !== value) return false;
-      if (query && !file.name.toLowerCase().includes(query) && file.mediaId !== value) return false;
+      const keepSelected = isMulti ? selectedIds.includes(file.mediaId) : file.mediaId === value;
+      if (effectiveFilter === "source" && file.kind !== "source" && !keepSelected) return false;
+      if (query && !file.name.toLowerCase().includes(query) && !keepSelected) return false;
       return true;
     });
-  }, [matchingKind, effectiveFilter, search, value]);
+  }, [matchingKind, effectiveFilter, search, value, selectedIds, isMulti]);
 
-  const handleFilePicked = async (file: File | null) => {
-    if (!file) return;
-    const contentType = file.type || (kind === "image" ? "image/jpeg" : "video/mp4");
-    if (!contentType.toLowerCase().startsWith(prefix)) {
-      onError?.(`Choose a ${kind} file.`);
-      return;
+  const uploadSingleFile = async (file: File): Promise<MediaItem | null> => {
+    const contentType = file.type || fallbackContentType(kind);
+    const probe: MediaItem = {
+      mediaId: "",
+      kind: "source",
+      contentType,
+      bytes: file.size,
+      name: file.name,
+      createdAt: "",
+    };
+    if (!matchesKind(probe, kind)) {
+      onError?.(
+        kind === "pdf"
+          ? "Choose a PDF file."
+          : kind === "video"
+            ? "Choose a video file."
+            : "Choose an image file.",
+      );
+      return null;
     }
+
+    const reading = await askUploadTicket({
+      fileName: file.name,
+      contentType,
+      bytes: file.size,
+    });
+    if (!reading.ok) {
+      onError?.(reading.error);
+      return null;
+    }
+
+    const { uploadUrl, token, mediaId } = reading.ticket;
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", uploadUrl, true);
+      xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+      xhr.setRequestHeader("Content-Type", contentType);
+      xhr.upload.onprogress = (evt) => {
+        if (evt.lengthComputable && evt.total > 0) {
+          setUploadPercent(Math.min(100, Math.floor((evt.loaded / evt.total) * 100)));
+        }
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) resolve();
+        else reject(new Error(`Upload refused (${xhr.status}).`));
+      };
+      xhr.onerror = () => reject(new Error("Could not reach the media server."));
+      xhr.send(file);
+    });
+
+    return {
+      mediaId,
+      kind: "source",
+      contentType,
+      bytes: file.size,
+      name: file.name,
+      createdAt: new Date().toISOString(),
+    };
+  };
+
+  const handleFilesPicked = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const list = isMulti ? Array.from(files) : [files[0]];
 
     setUploading(true);
     setUploadPercent(0);
     try {
-      const reading = await askUploadTicket({
-        fileName: file.name,
-        contentType,
-        bytes: file.size,
-      });
-      if (!reading.ok) {
-        onError?.(reading.error);
-        return;
+      const uploadedItems: MediaItem[] = [];
+      for (const file of list) {
+        const uploaded = await uploadSingleFile(file);
+        if (uploaded) {
+          onMediaAdded(uploaded);
+          uploadedItems.push(uploaded);
+        }
       }
 
-      const { uploadUrl, token, mediaId } = reading.ticket;
-      await new Promise<void>((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("POST", uploadUrl, true);
-        xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-        xhr.setRequestHeader("Content-Type", contentType);
-        xhr.upload.onprogress = (evt) => {
-          if (evt.lengthComputable && evt.total > 0) {
-            setUploadPercent(Math.min(100, Math.floor((evt.loaded / evt.total) * 100)));
-          }
-        };
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) resolve();
-          else reject(new Error(`Upload refused (${xhr.status}).`));
-        };
-        xhr.onerror = () => reject(new Error("Could not reach the media server."));
-        xhr.send(file);
-      });
+      if (uploadedItems.length === 0) return;
 
-      const uploaded: MediaItem = {
-        mediaId,
-        kind: "source",
-        contentType,
-        bytes: file.size,
-        name: file.name,
-        createdAt: new Date().toISOString(),
-      };
-      onMediaAdded(uploaded);
-      onChange(mediaId);
-      toast.success(`Uploaded "${file.name}" and selected it.`);
+      if (isMulti) {
+        const nextIds = [...selectedIds];
+        for (const item of uploadedItems) {
+          if (!nextIds.includes(item.mediaId) && nextIds.length < MAX_CAROUSEL_SLIDES) {
+            nextIds.push(item.mediaId);
+          }
+        }
+        onChangeMultiple?.(nextIds);
+        toast.success(
+          uploadedItems.length === 1
+            ? `Uploaded "${uploadedItems[0].name}" and added it to your carousel.`
+            : `Uploaded ${uploadedItems.length} images and added them to your carousel.`,
+        );
+      } else {
+        onChange?.(uploadedItems[0].mediaId);
+        toast.success(`Uploaded "${uploadedItems[0].name}" and selected it.`);
+      }
     } catch (err) {
       onError?.(err instanceof Error ? err.message : String(err));
     } finally {
@@ -128,13 +229,37 @@ export function MediaPickerField({
     }
   };
 
+  const toggleMultiSlide = (mediaId: string) => {
+    if (!onChangeMultiple) return;
+    if (selectedIds.includes(mediaId)) {
+      onChangeMultiple(selectedIds.filter((id) => id !== mediaId));
+      return;
+    }
+    if (selectedIds.length >= MAX_CAROUSEL_SLIDES) {
+      onError?.(`A photo carousel takes at most ${MAX_CAROUSEL_SLIDES} slide images.`);
+      return;
+    }
+    onChangeMultiple([...selectedIds, mediaId]);
+  };
+
+  const moveSlide = (index: number, delta: -1 | 1) => {
+    if (!onChangeMultiple) return;
+    const target = index + delta;
+    if (target < 0 || target >= selectedIds.length) return;
+    const next = [...selectedIds];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    onChangeMultiple(next);
+  };
+
   const busy = disabled || uploading;
+  const selectedItem = !isMulti && value ? mediaById.get(value) ?? allMedia.find((m) => m.mediaId === value) ?? null : null;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label htmlFor="new-post-media" className={labelClass}>
-          {kind === "image" ? "Image file" : "Video file"}{" "}
+        <label htmlFor={isMulti ? undefined : selectId} className={labelClass}>
+          {kindLabel(kind)}{" "}
           <span className="font-normal text-soft">
             ({filtered.length} of {matchingKind.length})
           </span>
@@ -152,15 +277,16 @@ export function MediaPickerField({
           ) : null}
           <input
             ref={inputRef}
-            id="new-post-media-upload"
+            id={uploadId}
             type="file"
             accept={accept}
+            multiple={isMulti}
             disabled={busy}
             className="sr-only"
-            onChange={(e) => void handleFilePicked(e.target.files?.[0] ?? null)}
+            onChange={(e) => void handleFilesPicked(e.target.files)}
           />
           <label
-            htmlFor="new-post-media-upload"
+            htmlFor={uploadId}
             className={`cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-navy hover:border-navy hover:bg-slate-50 ${
               busy ? "pointer-events-none opacity-50" : ""
             }`}
@@ -169,12 +295,138 @@ export function MediaPickerField({
               ? uploadPercent !== null
                 ? `Uploading ${uploadPercent}%`
                 : "Uploading..."
-              : kind === "image"
-                ? "Upload image"
-                : "Upload video"}
+              : uploadButtonLabel(kind)}
           </label>
         </div>
       </div>
+
+      {isMulti ? (
+        <div className="space-y-2 rounded-xl border border-line bg-slate-50/70 p-3">
+          <div className="flex items-center justify-between text-xs font-semibold text-navy">
+            <span>
+              Selected slides: {selectedIds.length} / {MAX_CAROUSEL_SLIDES}
+            </span>
+            <span className={selectedIds.length < MIN_CAROUSEL_SLIDES ? "text-amber-700" : "text-emerald-700"}>
+              {selectedIds.length < MIN_CAROUSEL_SLIDES
+                ? `Pick at least ${MIN_CAROUSEL_SLIDES} images`
+                : "Ready for carousel"}
+            </span>
+          </div>
+          {selectedIds.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {selectedIds.map((slideId, idx) => {
+                const item = mediaById.get(slideId) ?? allMedia.find((m) => m.mediaId === slideId);
+                return (
+                  <div
+                    key={slideId}
+                    className="flex w-28 flex-col overflow-hidden rounded-lg border border-navy/30 bg-white shadow-xs"
+                  >
+                    <div className="relative aspect-square w-full bg-slate-100">
+                      <img
+                        src={mediaPreviewUrl(slideId)}
+                        alt={item?.name ?? `Slide ${idx + 1}`}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                      <span className="absolute left-1 top-1 rounded bg-navy/85 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {idx + 1}
+                      </span>
+                    </div>
+                    <div className="truncate px-1.5 py-1 text-[11px] font-medium text-navy" title={item?.name ?? slideId}>
+                      {item?.name ?? "Slide"}
+                    </div>
+                    <div className="flex items-center justify-between border-t border-line px-1 py-0.5 text-[11px]">
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          disabled={busy || idx === 0}
+                          onClick={() => moveSlide(idx, -1)}
+                          aria-label={`Move slide ${idx + 1} left`}
+                          className="rounded px-1 text-navy hover:bg-slate-100 disabled:opacity-30"
+                        >
+                          &larr;
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy || idx === selectedIds.length - 1}
+                          onClick={() => moveSlide(idx, 1)}
+                          aria-label={`Move slide ${idx + 1} right`}
+                          className="rounded px-1 text-navy hover:bg-slate-100 disabled:opacity-30"
+                        >
+                          &rarr;
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => toggleMultiSlide(slideId)}
+                        aria-label={`Remove slide ${idx + 1}`}
+                        className="rounded px-1 font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-soft">Click images below or upload 2 to 10 images to build your slide order.</p>
+          )}
+        </div>
+      ) : null}
+
+      {!isMulti && selectedItem ? (
+        <div className="flex items-center gap-3 rounded-xl border border-navy/25 bg-slate-50/70 p-2.5">
+          {kind === "image" ? (
+            <img
+              src={mediaPreviewUrl(selectedItem.mediaId)}
+              alt={selectedItem.name}
+              className="h-16 w-16 shrink-0 rounded-lg border border-line bg-white object-cover"
+            />
+          ) : kind === "video" ? (
+            <video
+              src={mediaPreviewUrl(selectedItem.mediaId)}
+              controls
+              preload="metadata"
+              className="h-20 w-32 shrink-0 rounded-lg border border-line bg-black object-contain"
+            />
+          ) : (
+            <a
+              href={mediaPreviewUrl(selectedItem.mediaId)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg border border-line bg-white text-xs font-bold text-navy hover:border-orange"
+            >
+              PDF
+            </a>
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-navy">{selectedItem.name}</p>
+            <p className="text-xs text-soft">
+              {selectedItem.contentType} &middot; {selectedItem.createdAt.slice(0, 10)}
+            </p>
+            {kind === "pdf" ? (
+              <a
+                href={mediaPreviewUrl(selectedItem.mediaId)}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-navy underline hover:text-orange"
+              >
+                Open PDF preview
+              </a>
+            ) : null}
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onChange?.("")}
+            className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-navy hover:border-navy"
+          >
+            Clear
+          </button>
+        </div>
+      ) : null}
 
       {matchingKind.length > 0 ? (
         <div className="space-y-2">
@@ -217,24 +469,71 @@ export function MediaPickerField({
               </div>
             ) : null}
           </div>
-          <select
-            id="new-post-media"
-            value={value}
-            disabled={busy}
-            onChange={(e) => onChange(e.target.value)}
-            className={fieldClass}
-          >
-            <option value="">
-              {filtered.length === 0
-                ? "No files match your filter"
-                : `Choose a file (${filtered.length} shown, newest first)`}
-            </option>
-            {filtered.slice(0, 100).map((file) => (
-              <option key={file.mediaId} value={file.mediaId}>
-                {file.name} ({file.createdAt.slice(0, 10)})
+
+          {!isMulti ? (
+            <select
+              id={selectId}
+              value={value}
+              disabled={busy}
+              onChange={(e) => onChange?.(e.target.value)}
+              className={fieldClass}
+            >
+              <option value="">
+                {filtered.length === 0
+                  ? "No files match your filter"
+                  : `Choose a file (${filtered.length} shown, newest first)`}
               </option>
-            ))}
-          </select>
+              {filtered.slice(0, 100).map((file) => (
+                <option key={file.mediaId} value={file.mediaId}>
+                  {file.name} ({file.createdAt.slice(0, 10)})
+                </option>
+              ))}
+            </select>
+          ) : null}
+
+          {isImageKind && filtered.length > 0 ? (
+            <div className="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto rounded-xl border border-line bg-slate-50/50 p-2 sm:grid-cols-4">
+              {filtered.slice(0, 32).map((file) => {
+                const selectedIndex = isMulti ? selectedIds.indexOf(file.mediaId) : file.mediaId === value ? 0 : -1;
+                const isSelected = selectedIndex >= 0;
+                return (
+                  <button
+                    key={file.mediaId}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (isMulti) toggleMultiSlide(file.mediaId);
+                      else onChange?.(file.mediaId);
+                    }}
+                    aria-pressed={isSelected}
+                    className={`group relative flex flex-col overflow-hidden rounded-lg border text-left transition-all ${
+                      isSelected
+                        ? "border-orange ring-2 ring-orange/40 bg-white"
+                        : "border-line bg-white hover:border-navy/60"
+                    }`}
+                  >
+                    <div className="relative aspect-square w-full bg-slate-100">
+                      <img
+                        src={mediaPreviewUrl(file.mediaId)}
+                        alt={file.name}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                      {isSelected ? (
+                        <span className="absolute right-1 top-1 rounded bg-orange px-1.5 py-0.5 text-[10px] font-bold text-white">
+                          {isMulti ? `#${selectedIndex + 1}` : "Selected"}
+                        </span>
+                      ) : null}
+                    </div>
+                    <span className="truncate px-1.5 py-1 text-[11px] font-medium text-navy" title={file.name}>
+                      {file.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
           {filtered.length > 100 ? (
             <p className="text-xs text-soft">
               Showing the newest 100 of {filtered.length} files. Type in the filter box above to narrow down.
@@ -243,7 +542,8 @@ export function MediaPickerField({
         </div>
       ) : (
         <Notice tone="info">
-          No matching {kind} is on the Media Server yet. Click Upload above to add one right now.
+          No matching {kind === "multi_image" ? "images" : kind === "pdf" ? "PDF" : kind} on the Media Server yet. Click{" "}
+          {uploadButtonLabel(kind)} above to add one right now.
         </Notice>
       )}
     </div>

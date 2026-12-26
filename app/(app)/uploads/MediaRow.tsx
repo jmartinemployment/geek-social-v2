@@ -3,20 +3,39 @@
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { deleteMedia } from "@/app/(app)/uploads/actions";
+import { mediaPreviewUrl } from "@/components/planner/MediaPickerField";
+import { NewPostDialog } from "@/components/planner/NewPostDialog";
 import { Time } from "@/components/Time";
 import { useToast } from "@/components/Toaster";
 import { Badge, ErrorNote, buttonClass, tableClass } from "@/components/ui";
 import { bytesWords } from "@/lib/bytes";
+import type { SocialAccount } from "@/lib/geekapi/publishing/types";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 import type { KeptReason, StagingState } from "@/lib/staging";
 import { platformWords, postStatusWords, postTypeWords, runStatusWords } from "@/lib/words";
 
+function canComposeWith(item: MediaItem): boolean {
+  const ct = item.contentType.toLowerCase();
+  return ct.startsWith("image/") || ct.startsWith("video/") || ct === "application/pdf";
+}
+
 /**
- * One staged file, as a row of the Media Server table: what it is, how big, when it arrived, and why it is still here. Only a file in
- * the Media Library that nothing needs can be deleted, after a second click; GeekAPI refuses any other, so no other is offered.
+ * One staged file row on Media Server: thumbnail preview, file details, retention status,
+ * 1-click Create post action, and delete confirmation when deletable.
  */
-export function MediaRow({ item, state }: { item: MediaItem; state: StagingState }) {
+export function MediaRow({
+  item,
+  state,
+  accounts = null,
+  allMedia = [],
+}: {
+  item: MediaItem;
+  state: StagingState;
+  accounts?: SocialAccount[] | null;
+  allMedia?: MediaItem[];
+}) {
   const [confirming, setConfirming] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, startDelete] = useTransition();
   const toast = useToast();
@@ -29,15 +48,52 @@ export function MediaRow({ item, state }: { item: MediaItem; state: StagingState
       setConfirming(false);
     });
 
+  const ct = item.contentType.toLowerCase();
+  const isImage = ct.startsWith("image/");
+  const isVideo = ct.startsWith("video/");
+  const isPdf = ct === "application/pdf";
+
   return (
     <tr className="last:[&>td]:border-b-0">
       <td className={tableClass.cell}>
-        <span className="break-all font-bold">{item.name}</span>
-        {error ? (
-          <div className="mt-2">
-            <ErrorNote message={error} />
+        <div className="flex items-center gap-3">
+          {isImage ? (
+            <img
+              src={mediaPreviewUrl(item.mediaId)}
+              alt={item.name}
+              loading="lazy"
+              className="h-12 w-12 shrink-0 rounded-lg border border-line bg-slate-100 object-cover"
+            />
+          ) : isVideo ? (
+            <a
+              href={mediaPreviewUrl(item.mediaId)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-navy/10 text-[11px] font-bold text-navy hover:border-orange"
+              title="Preview video"
+            >
+              VIDEO
+            </a>
+          ) : isPdf ? (
+            <a
+              href={mediaPreviewUrl(item.mediaId)}
+              target="_blank"
+              rel="noreferrer"
+              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-line bg-orange/10 text-[11px] font-bold text-orange hover:border-orange"
+              title="Preview PDF"
+            >
+              PDF
+            </a>
+          ) : null}
+          <div className="min-w-0">
+            <span className="break-all font-bold text-navy">{item.name}</span>
+            {error ? (
+              <div className="mt-2">
+                <ErrorNote message={error} />
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </div>
       </td>
       <td className={tableClass.cell}>{label(item)}</td>
       <td className={tableClass.cell}>{bytesWords(item.bytes)}</td>
@@ -45,7 +101,7 @@ export function MediaRow({ item, state }: { item: MediaItem; state: StagingState
         <Time value={item.createdAt} />
       </td>
       <td className={tableClass.cell}>
-        {state.inLibrary ? <Badge tone="good">Saved</Badge> : <Badge tone="warn">Not yet</Badge>}
+        {state.inLibrary ? <Badge tone="good">Saved</Badge> : <Badge tone="warn">Cloud only</Badge>}
         <ul className="mt-1 space-y-0.5 text-xs text-soft">
           {state.reasons.map((reason) => (
             <li key={keyOf(reason)}>
@@ -55,12 +111,21 @@ export function MediaRow({ item, state }: { item: MediaItem; state: StagingState
         </ul>
       </td>
       <td className={`${tableClass.cell} text-right`}>
-        {state.deletable ? (
-          <div className="flex justify-end gap-2">
-            {confirming ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {canComposeWith(item) ? (
+            <button
+              type="button"
+              onClick={() => setComposing(true)}
+              className={buttonClass.primary}
+            >
+              Create post
+            </button>
+          ) : null}
+          {state.deletable ? (
+            confirming ? (
               <>
                 <button type="button" onClick={remove} disabled={deleting} className={buttonClass.danger}>
-                  {deleting ? "Deleting…" : "Delete it"}
+                  {deleting ? "Deleting..." : "Delete it"}
                 </button>
                 <button type="button" onClick={() => setConfirming(false)} className={buttonClass.secondary}>
                   Keep
@@ -70,8 +135,16 @@ export function MediaRow({ item, state }: { item: MediaItem; state: StagingState
               <button type="button" onClick={() => setConfirming(true)} className={buttonClass.danger}>
                 Delete
               </button>
-            )}
-          </div>
+            )
+          ) : null}
+        </div>
+        {composing ? (
+          <NewPostDialog
+            accounts={accounts}
+            mediaFiles={allMedia}
+            initialMedia={item}
+            onClose={() => setComposing(false)}
+          />
         ) : null}
       </td>
     </tr>
@@ -84,7 +157,7 @@ function Reason({ reason }: { reason: KeptReason }) {
     case "no-record":
       return <>This workspace has no record of this file, so it stays here and cannot be deleted from this page.</>;
     case "not-saved":
-      return <>Not in your Media Library yet. Save it from the desktop app or Chrome; until it is saved, it stays here.</>;
+      return <>Stored on the cloud media server and ready to post.</>;
     case "logo":
       return <>Kept as your {reason.colour} logo, which every Ad carries, for as long as it is chosen in Media Library settings.</>;
     case "run":
@@ -110,9 +183,9 @@ function Reason({ reason }: { reason: KeptReason }) {
         </>
       );
     case "never-used":
-      return <>No run or post has used it yet. It stays here until one has and is done with it, or until you delete it.</>;
+      return <>No run or post has used it yet. Click Create post to use it now.</>;
     case "nothing-needs-it":
-      return <>Nothing needs it any more. It leaves staging at the next post sent, run finished or file saved, or you can delete it now.</>;
+      return <>Nothing needs it any more. You can still post it again or delete it now.</>;
   }
 }
 

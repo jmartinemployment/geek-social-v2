@@ -130,20 +130,22 @@ export async function listMediaFiles(): Promise<{ ok: true; media: MediaItem[] }
   }
 }
 
-/** A manual post creation result: the saved draft and whether it was also scheduled. */
+/** A manual post creation result: the saved draft, whether it was scheduled, and the release outcome when posted immediately. */
 export type CreateManualPostResult =
-  | { ok: true; draft: AgentRunDraft; scheduled: boolean }
+  | { ok: true; draft: AgentRunDraft; scheduled: boolean; published?: ReleaseOutcome }
   | { ok: false; error: string; draftSaved?: AgentRunDraft };
 
 /**
- * Creates a manually authored standalone draft outside an AI run, and optionally schedules it immediately on a connected account.
- * If the draft saves cleanly but scheduling is refused, the draft stays saved and `draftSaved` is returned so the user never loses copy.
+ * Creates a manually authored standalone draft outside an AI run, and optionally schedules or immediately publishes it
+ * on a connected account. If the draft saves cleanly but scheduling or release is refused, the draft stays saved and
+ * `draftSaved` is returned so the user never loses copy.
  */
 export async function createManualPost(input: {
   draft: CreateDraftRequest;
   schedule?: {
     accountId: string;
-    scheduledFor: string;
+    scheduledFor?: string;
+    publishNow?: boolean;
     youTube?: YouTubeSettings;
     firstCommentText?: string;
   };
@@ -161,14 +163,21 @@ export async function createManualPost(input: {
     return { ok: true, draft: created, scheduled: false };
   }
 
+  const scheduledFor =
+    input.schedule.publishNow || !input.schedule.scheduledFor
+      ? new Date(Date.now() + 2 * 60_000).toISOString()
+      : input.schedule.scheduledFor;
+
+  let scheduledPostId: string;
   try {
-    await actionApi.schedule({
+    const scheduledPost = await actionApi.schedule({
       draftId: created.id,
       accountId: input.schedule.accountId,
-      scheduledFor: input.schedule.scheduledFor,
+      scheduledFor,
       ...(input.schedule.youTube ? { youTube: input.schedule.youTube } : {}),
       ...(input.schedule.firstCommentText !== undefined ? { firstCommentText: input.schedule.firstCommentText } : {}),
     });
+    scheduledPostId = scheduledPost.id;
   } catch (err) {
     refresh();
     if (!(err instanceof ApiError)) throw err;
@@ -177,6 +186,36 @@ export async function createManualPost(input: {
       error: `Draft saved, but scheduling failed: ${err.message}`,
       draftSaved: created,
     };
+  }
+
+  if (input.schedule.publishNow) {
+    try {
+      const answer = await actionApi.release(scheduledPostId);
+      refresh();
+      if (!answer.ok) {
+        return {
+          ok: false,
+          error: answer.reason === "refused" ? answer.message : RELEASE_REFUSED.not_found,
+          draftSaved: created,
+        };
+      }
+      if (answer.outcome.status !== "published") {
+        return {
+          ok: false,
+          error: answer.outcome.error ?? "Post could not be published immediately. Review it in Calendar.",
+          draftSaved: created,
+        };
+      }
+      return { ok: true, draft: created, scheduled: true, published: answer.outcome };
+    } catch (err) {
+      refresh();
+      if (!(err instanceof ApiError)) throw err;
+      return {
+        ok: false,
+        error: `Post scheduled, but immediate publish failed: ${err.message}`,
+        draftSaved: created,
+      };
+    }
   }
 
   refresh();

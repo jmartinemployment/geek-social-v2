@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { NewPostDialog } from "@/components/planner/NewPostDialog";
 import { ToastProvider } from "@/components/Toaster";
 import type { SocialAccount } from "@/lib/geekapi/publishing/types";
-import type { MediaItem } from "@/lib/geekapi/runs/types";
+import type { AgentRunDraft, MediaItem } from "@/lib/geekapi/runs/types";
 
 afterEach(cleanup);
 
@@ -42,8 +42,24 @@ const facebookAccount: SocialAccount = {
   demo: false,
 };
 
+const instagramAccount: SocialAccount = {
+  id: "acc-ig-1",
+  workspaceId: "ws-1",
+  platform: "instagram",
+  platformAccountId: "ig-biz-1",
+  displayName: "geekatyourspot",
+  canRenew: true,
+  accessExpiresAt: null,
+  refreshExpiresAt: null,
+  status: "connected",
+  statusReason: null,
+  connectedAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+  demo: false,
+};
+
 const sampleImage: MediaItem = {
-  mediaId: "media-img-1",
+  mediaId: "11111111-1111-1111-1111-111111111111",
   kind: "source",
   contentType: "image/jpeg",
   bytes: 12000,
@@ -51,10 +67,48 @@ const sampleImage: MediaItem = {
   createdAt: "2026-12-20T00:00:00Z",
 };
 
+const secondImage: MediaItem = {
+  mediaId: "22222222-2222-2222-2222-222222222222",
+  kind: "source",
+  contentType: "image/jpeg",
+  bytes: 14000,
+  name: "slide-two.jpg",
+  createdAt: "2026-12-21T00:00:00Z",
+};
+
+const sampleVideo: MediaItem = {
+  mediaId: "33333333-3333-3333-3333-333333333333",
+  kind: "source",
+  contentType: "video/mp4",
+  bytes: 5_000_000,
+  name: "reel-demo.mp4",
+  createdAt: "2026-12-22T00:00:00Z",
+};
+
+function makeDraft(overrides: Partial<AgentRunDraft> = {}): AgentRunDraft {
+  return {
+    id: "draft-1",
+    workspaceId: "ws-1",
+    runId: null,
+    method: "repurpose",
+    platform: "linkedin",
+    postType: "authority_post",
+    title: null,
+    bodyText: "Body",
+    mediaId: null,
+    carouselSlides: null,
+    hashtags: null,
+    createdAt: "2026-12-22T15:00:00Z",
+    updatedAt: "2026-12-22T15:00:00Z",
+    linkUrl: null,
+    ...overrides,
+  };
+}
+
 test("NewPostDialog creates and schedules a manual post to multiple checked platforms", async () => {
   const received: Array<{
     draft: { platform: string; postType: string; title: string | null; bodyText: string; hashtags: string[] | null; firstCommentText: string | null };
-    schedule?: { accountId: string; scheduledFor: string; firstCommentText?: string };
+    schedule?: { accountId: string; scheduledFor?: string; publishNow?: boolean; firstCommentText?: string };
   }> = [];
   let closed = false;
 
@@ -81,6 +135,7 @@ test("NewPostDialog creates and schedules a manual post to multiple checked plat
               ? {
                   accountId: input.schedule.accountId,
                   scheduledFor: input.schedule.scheduledFor,
+                  publishNow: input.schedule.publishNow,
                   firstCommentText: input.schedule.firstCommentText,
                 }
               : undefined,
@@ -88,29 +143,18 @@ test("NewPostDialog creates and schedules a manual post to multiple checked plat
           return {
             ok: true,
             scheduled: true,
-            draft: {
+            draft: makeDraft({
               id: `draft-${input.draft.platform}`,
-              workspaceId: "ws-1",
-              runId: null,
-              method: "repurpose",
               platform: input.draft.platform,
               postType: input.draft.postType,
-              title: input.draft.title ?? null,
               bodyText: input.draft.bodyText,
-              mediaId: null,
-              carouselSlides: null,
-              hashtags: input.draft.hashtags ?? null,
-              createdAt: "2026-12-22T15:00:00Z",
-              updatedAt: "2026-12-22T15:00:00Z",
-              linkUrl: input.draft.linkUrl ?? null,
-            },
+            }),
           };
         }}
       />
     </ToastProvider>,
   );
 
-  // Check Facebook alongside LinkedIn (which is checked by default).
   fireEvent.click(view.getByLabelText("Facebook"));
   fireEvent.change(view.getByLabelText(/^Title/), { target: { value: "Morning update" } });
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Shipping multi-platform scheduling today." } });
@@ -128,7 +172,7 @@ test("NewPostDialog creates and schedules a manual post to multiple checked plat
   assert.equal(received[1].schedule?.accountId, "acc-fb-1");
 });
 
-test("NewPostDialog saves a draft without scheduling when unchecked", async () => {
+test("NewPostDialog saves a draft without scheduling when Save draft mode is selected", async () => {
   let received: unknown = null;
   let closed = false;
 
@@ -143,37 +187,55 @@ test("NewPostDialog saves a draft without scheduling when unchecked", async () =
         }}
         onCreate={async (input) => {
           received = input;
+          return { ok: true, scheduled: false, draft: makeDraft({ bodyText: input.draft.bodyText }) };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  const deliveryButtons = view.getAllByRole("button", { name: "Save draft" });
+  fireEvent.click(deliveryButtons[0]);
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Saving for later review." } });
+  const saveButtons = view.getAllByRole("button", { name: "Save draft" });
+  fireEvent.click(saveButtons[saveButtons.length - 1]);
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.equal((received as { schedule?: unknown } | null)?.schedule, undefined);
+});
+
+test("NewPostDialog publishes immediately when Post now mode is selected", async () => {
+  let receivedPublishNow: boolean | undefined;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount]}
+        mediaFiles={[sampleImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          receivedPublishNow = input.schedule?.publishNow;
           return {
             ok: true,
-            scheduled: false,
-            draft: {
-              id: "draft-2",
-              workspaceId: "ws-1",
-              runId: null,
-              method: "repurpose",
-              platform: "linkedin",
-              postType: "authority_post",
-              title: null,
-              bodyText: input.draft.bodyText,
-              mediaId: null,
-              carouselSlides: null,
-              hashtags: null,
-              createdAt: "2026-12-22T15:00:00Z",
-              updatedAt: "2026-12-22T15:00:00Z",
-              linkUrl: null,
-            },
+            scheduled: true,
+            published: { status: "published", platformPostId: "urn:li:share:1", error: null, failureKind: null },
+            draft: makeDraft({ bodyText: input.draft.bodyText }),
           };
         }}
       />
     </ToastProvider>,
   );
 
-  fireEvent.click(view.getByLabelText("Schedule this post now"));
-  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Saving for later review." } });
-  fireEvent.click(view.getByRole("button", { name: "Save draft" }));
+  fireEvent.click(view.getByRole("button", { name: "Post now", pressed: false }));
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Publishing right now." } });
+  const postNowButtons = view.getAllByRole("button", { name: "Post now" });
+  fireEvent.click(postNowButtons[postNowButtons.length - 1]);
 
   await waitFor(() => assert.equal(closed, true));
-  assert.equal((received as { schedule?: unknown } | null)?.schedule, undefined);
+  assert.equal(receivedPublishNow, true);
 });
 
 test("NewPostDialog requires choosing a media file for graphic posts", async () => {
@@ -199,4 +261,126 @@ test("NewPostDialog requires choosing a media file for graphic posts", async () 
 
   await waitFor(() => assert.ok(view.getByText(/Upload an image or choose one from Media Server/)));
   assert.equal(called, false);
+});
+
+test("NewPostDialog prefills video on Instagram with Reel 35-minute lead time and disables Post now", async () => {
+  let scheduledIso = "";
+  let sentMediaId: string | null | undefined;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[instagramAccount]}
+        mediaFiles={[sampleVideo]}
+        initialMedia={sampleVideo}
+        onListMedia={async () => ({ ok: true, media: [sampleVideo] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          scheduledIso = input.schedule?.scheduledFor ?? "";
+          sentMediaId = input.draft.mediaId;
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ platform: "instagram", postType: "short_video", mediaId: sampleVideo.mediaId }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  assert.ok(view.getByText(/Meta requires Instagram and Facebook Reels to be scheduled at least 30 minutes ahead/));
+  const postNowButton = view.getByRole("button", { name: "Post now" }) as HTMLButtonElement;
+  assert.equal(postNowButton.disabled, true);
+
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Fresh Reel going up!" } });
+  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.equal(sentMediaId, sampleVideo.mediaId);
+  const diffMinutes = (new Date(scheduledIso).getTime() - Date.now()) / 60_000;
+  assert.ok(diffMinutes >= 30, `Expected Instagram Reel scheduled >= 30 minutes ahead, got ${diffMinutes.toFixed(1)}`);
+});
+
+test("NewPostDialog supports Instagram URL stripping override while keeping shared LinkedIn caption intact", async () => {
+  const captions: Record<string, string> = {};
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount, instagramAccount]}
+        mediaFiles={[sampleImage]}
+        initialMedia={sampleImage}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          captions[input.draft.platform] = input.draft.bodyText;
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ platform: input.draft.platform, postType: "graphic", mediaId: sampleImage.mediaId }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  // Add Instagram alongside LinkedIn (graphic is already selected via initialMedia).
+  fireEvent.click(view.getByLabelText("Instagram"));
+  fireEvent.change(view.getByLabelText(/Post text/), {
+    target: { value: "Read the full guide at https://geekatyourspot.com/guide today!" },
+  });
+
+  // 1-click button strips URLs only for Instagram.
+  fireEvent.click(view.getByRole("button", { name: "Remove links for Instagram" }));
+  fireEvent.click(view.getByRole("button", { name: "Schedule 2 posts" }));
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.equal(captions.linkedin, "Read the full guide at https://geekatyourspot.com/guide today!");
+  assert.equal(captions.instagram, "Read the full guide at today!");
+});
+
+test("NewPostDialog submits ordered slideMediaIds for a multi-image Instagram carousel", async () => {
+  let receivedSlides: string[] | null | undefined;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[instagramAccount]}
+        mediaFiles={[sampleImage, secondImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage, secondImage] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          receivedSlides = input.draft.slideMediaIds;
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({
+              platform: "instagram",
+              postType: "carousel_images",
+              mediaId: sampleImage.mediaId,
+              slideMediaIds: input.draft.slideMediaIds,
+            }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.change(view.getByLabelText("Format"), { target: { value: "carousel_images" } });
+  fireEvent.click(view.getByRole("button", { name: /launch\.jpg/ }));
+  fireEvent.click(view.getByRole("button", { name: /slide-two\.jpg/ }));
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Swipe through both slides." } });
+  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.deepEqual(receivedSlides, [sampleImage.mediaId, secondImage.mediaId]);
 });

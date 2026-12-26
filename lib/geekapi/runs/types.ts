@@ -228,6 +228,7 @@ export interface CreateDraftRequest {
   title?: string | null;
   bodyText: string;
   mediaId?: string | null;
+  slideMediaIds?: string[] | null;
   hashtags?: string[] | null;
   linkUrl?: string | null;
   firstCommentText?: string | null;

@@ -1,18 +1,31 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { askUploadTicket } from "@/app/(app)/uploads/actions";
+import { NewPostDialog } from "@/components/planner/NewPostDialog";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass } from "@/components/ui";
 import { useServerRefresh } from "@/lib/browser/use-server-refresh";
 import { bytesWords } from "@/lib/bytes";
+import type { SocialAccount } from "@/lib/geekapi/publishing/types";
+import type { MediaItem } from "@/lib/geekapi/runs/types";
 
 /**
  * Universal browser uploader: works in Chrome, Safari, Firefox, Edge, and the desktop app.
  * Uses a standard file input and drag-and-drop, requests a signed upload ticket from GeekAPI,
- * and streams the file straight to the media server with live progress.
+ * streams the file straight to the media server with live progress, and offers a 1-click
+ * Create post button immediately after upload completes.
  */
-export function UploadForm() {
+export function UploadForm({
+  accounts = null,
+  mediaFiles = [],
+  onUploaded,
+}: {
+  accounts?: SocialAccount[] | null;
+  mediaFiles?: MediaItem[];
+  onUploaded?: (item: MediaItem) => void;
+}) {
+  const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   const toast = useToast();
@@ -24,6 +37,8 @@ export function UploadForm() {
   const [percent, setPercent] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [lastUploaded, setLastUploaded] = useState<MediaItem | null>(null);
+  const [composing, setComposing] = useState(false);
 
   const pickFile = (file: File | null) => {
     setError(null);
@@ -51,7 +66,7 @@ export function UploadForm() {
         return;
       }
 
-      const { uploadUrl, token } = reading.ticket;
+      const { uploadUrl, token, mediaId } = reading.ticket;
       await new Promise<void>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         xhrRef.current = xhr;
@@ -75,6 +90,16 @@ export function UploadForm() {
         xhr.send(chosen);
       });
 
+      const uploadedItem: MediaItem = {
+        mediaId,
+        kind: "source",
+        contentType,
+        bytes: chosen.size,
+        name: chosen.name,
+        createdAt: new Date().toISOString(),
+      };
+      setLastUploaded(uploadedItem);
+      onUploaded?.(uploadedItem);
       toast.success(`Uploaded "${chosen.name}".`);
       setChosen(null);
       if (inputRef.current) inputRef.current.value = "";
@@ -123,9 +148,9 @@ export function UploadForm() {
           disabled={uploading}
           onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
           className="sr-only"
-          id="universal-media-upload"
+          id={inputId}
         />
-        <label htmlFor="universal-media-upload" className={`${buttonClass.secondary} cursor-pointer`}>
+        <label htmlFor={inputId} className={`${buttonClass.secondary} cursor-pointer`}>
           Choose a file
         </label>
         <p className="mt-2 text-sm text-soft">
@@ -133,7 +158,7 @@ export function UploadForm() {
         </p>
         {chosen ? (
           <p className="mt-3 text-sm font-semibold text-navy">
-            {chosen.name} · <span className="font-normal text-soft">{bytesWords(chosen.size)}</span>
+            {chosen.name} &middot; <span className="font-normal text-soft">{bytesWords(chosen.size)}</span>
           </p>
         ) : null}
       </div>
@@ -154,8 +179,33 @@ export function UploadForm() {
       {uploading && percent !== null ? (
         <progress max={100} value={percent} className="w-full" aria-label="Upload progress" />
       ) : null}
+
+      {lastUploaded ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+          <span className="font-medium">
+            Uploaded <strong>{lastUploaded.name}</strong>. Ready to post!
+          </span>
+          <button
+            type="button"
+            onClick={() => setComposing(true)}
+            className={buttonClass.primary}
+          >
+            Create post with this file
+          </button>
+        </div>
+      ) : null}
+
       {note ? <Notice tone="info">{note}</Notice> : null}
       {error ? <ErrorNote message={error} /> : null}
+
+      {composing && lastUploaded ? (
+        <NewPostDialog
+          accounts={accounts}
+          mediaFiles={[lastUploaded, ...mediaFiles.filter((m) => m.mediaId !== lastUploaded.mediaId)]}
+          initialMedia={lastUploaded}
+          onClose={() => setComposing(false)}
+        />
+      ) : null}
     </div>
   );
 }
