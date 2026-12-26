@@ -67,22 +67,24 @@ async function PostBody({ searchParams }: { searchParams: PageProps<"/post">["se
     query.mode === "repurpose" || askedProject !== null ? "repurpose" : "compose";
 
   if (mode === "compose") {
-    const [accountsOutcome, mediaOutcome] = await Promise.all([
+    const [accountsOutcome, mediaOutcome, queuesOutcome] = await Promise.all([
       outcome(() => renderApi.accounts()),
       outcome(() => renderApi.media()),
+      outcome(() => renderApi.smartQueues()),
     ]);
     const accounts = accountsOutcome.ok ? accountsOutcome.value.accounts : null;
     const mediaFiles = mediaOutcome.ok ? mediaOutcome.value.media : [];
+    const smartQueues = queuesOutcome.ok ? queuesOutcome.value.map((entry) => entry.queue) : [];
 
     return (
       <div className="flex min-h-full flex-col">
         <ModeTabs mode="compose" />
         <PageFrame
           title="Create post"
-          intro="Write your post, attach an uploaded image, video, PDF, or multi-image carousel, and publish immediately or schedule across your connected accounts."
+          intro="Write your post, attach an uploaded image, video, PDF, or multi-image carousel, and publish immediately, schedule, or add to a Smart Queue."
         >
           <Panel title="Compose">
-            <PostComposer mode="inline" accounts={accounts} mediaFiles={mediaFiles} />
+            <PostComposer mode="inline" accounts={accounts} mediaFiles={mediaFiles} smartQueues={smartQueues} />
           </Panel>
         </PageFrame>
       </div>

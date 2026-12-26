@@ -5,6 +5,7 @@ import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
 import type { ReleaseOutcome, ScheduleRequest, UtmParams, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import type { SmartQueue } from "@/lib/geekapi/publishing/strategy-queues-types";
 import type { AgentRunDraft, CarouselEditRequest, CreateDraftRequest, DraftEdit, DraftWords, MediaItem } from "@/lib/geekapi/runs/types";
 import { normalizeUtmParams } from "@/lib/utm";
 import { RELEASE_REFUSED } from "@/lib/words";
@@ -131,18 +132,30 @@ export async function listMediaFiles(): Promise<{ ok: true; media: MediaItem[] }
   }
 }
 
-/** A manual post creation result: the saved draft, whether it was scheduled, and the release outcome when posted immediately. */
+/** Lists the workspace's Smart Queues so PostComposer can enqueue a newly written post directly. */
+export async function listSmartQueues(): Promise<{ ok: true; queues: SmartQueue[] } | { ok: false; error: string }> {
+  try {
+    const entries = await actionApi.smartQueues();
+    return { ok: true, queues: entries.map((entry) => entry.queue) };
+  } catch (err) {
+    if (!(err instanceof ApiError)) throw err;
+    return { ok: false, error: err.message };
+  }
+}
+
+/** A manual post creation result: the saved draft, whether it was scheduled or queued, and the release outcome when posted immediately. */
 export type CreateManualPostResult =
-  | { ok: true; draft: AgentRunDraft; scheduled: boolean; published?: ReleaseOutcome }
+  | { ok: true; draft: AgentRunDraft; scheduled: boolean; queued?: boolean; published?: ReleaseOutcome }
   | { ok: false; error: string; draftSaved?: AgentRunDraft };
 
 /**
- * Creates a manually authored standalone draft outside an AI run, and optionally schedules or immediately publishes it
- * on a connected account. If the draft saves cleanly but scheduling or release is refused, the draft stays saved and
- * `draftSaved` is returned so the user never loses copy.
+ * Creates a manually authored standalone draft outside an AI run, and optionally schedules, enqueues into a Smart Queue,
+ * or immediately publishes it on a connected account. If the draft saves cleanly but scheduling, enqueueing, or release
+ * is refused, the draft stays saved and `draftSaved` is returned so the user never loses copy.
  */
 export async function createManualPost(input: {
   draft: CreateDraftRequest;
+  queueId?: string;
   schedule?: {
     accountId: string;
     scheduledFor?: string;
@@ -158,6 +171,22 @@ export async function createManualPost(input: {
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     return { ok: false, error: err.message };
+  }
+
+  if (input.queueId) {
+    try {
+      await actionApi.enqueueSmartQueueItem(input.queueId, created.id);
+      refresh();
+      return { ok: true, draft: created, scheduled: false, queued: true };
+    } catch (err) {
+      refresh();
+      if (!(err instanceof ApiError)) throw err;
+      return {
+        ok: false,
+        error: `Draft saved, but adding to queue failed: ${err.message}`,
+        draftSaved: created,
+      };
+    }
   }
 
   if (!input.schedule) {

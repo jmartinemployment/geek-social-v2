@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { DemoPillMark, SignedInAsMark } from "@/app/(app)/DemoMarks";
+import { WorkspaceSwitcherSlot } from "@/app/(app)/WorkspaceSwitcherSlot";
 import { AppSidebar, AppSidebarList } from "@/components/AppSidebar";
 import { LibrarySaver } from "@/components/LibrarySaver";
 import { LiveProvider, LiveStatus } from "@/components/LiveProvider";
@@ -32,7 +33,13 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
       />
       <div className="flex flex-1 flex-col lg:flex-row">
         <Suspense fallback={<AppSidebarList pathname={null} />}>
-          <AppSidebar />
+          <AppSidebar
+            header={
+              <Suspense fallback={null}>
+                <WorkspaceSwitcherSlot />
+              </Suspense>
+            }
+          />
         </Suspense>
         <main className="min-w-0 flex-1 bg-ground">{children}</main>
       </div>

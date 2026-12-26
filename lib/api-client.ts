@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ApiError } from "@/lib/api-error";
 import { apiUrl } from "@/lib/api-url";
 import { errorText } from "@/lib/errors";
+import { clearActiveWorkspaceId, readActiveWorkspaceId } from "@/lib/server/active-workspace";
 import { clearSession, readSession, writeSession, type Session } from "@/lib/session";
 import { DEFAULT_MIN_VALIDITY_SECONDS, renewSession, SessionRenewalError, type Renewal } from "@/lib/session-renewal";
 
@@ -23,9 +24,10 @@ export type Send = (path: string, init?: RequestInit) => Promise<Response>;
 const SESSION_ENDED = "Your sign-in has ended. Sign in again.";
 
 export const sendWhileRendering: Send = async (path, init = {}) => {
-  const session = await readSession(await cookies());
+  const jar = await cookies();
+  const session = await readSession(jar);
   if (!session) redirect("/api/auth/login");
-  return send(apiUrl(path), init, session);
+  return send(apiUrl(path), init, session, readActiveWorkspaceId(jar));
 };
 
 /** For a Server Action: an ended sign-in clears the cookies and goes to sign-in. */
@@ -39,13 +41,14 @@ async function sendRenewing(path: string, init: RequestInit, onEnded: "redirect"
   const jar = await cookies();
   const stored = await readSession(jar);
   if (!stored) return endSession(jar, onEnded);
+  const workspaceId = readActiveWorkspaceId(jar);
 
   const first = await renew(stored, DEFAULT_MIN_VALIDITY_SECONDS);
   if (first.kind === "ended") return endSession(jar, onEnded);
   if (first.kind === "renewed") await writeSession(jar, jar, first.session);
   const session = first.session;
 
-  const response = await send(url, init, session);
+  const response = await send(url, init, session, workspaceId);
   if (response.status !== 401) return response;
 
   // GeekAPI refused a token that looked valid (revoked, or the clocks disagree). Renew once and retry once.
@@ -54,7 +57,7 @@ async function sendRenewing(path: string, init: RequestInit, onEnded: "redirect"
   if (second.kind === "current") return response;
   await response.body?.cancel();
   await writeSession(jar, jar, second.session);
-  return send(url, init, second.session);
+  return send(url, init, second.session, workspaceId);
 }
 
 /** GeekOAuth could not be asked: not a verdict on the session, so the cookies stay and the person is told. */
@@ -71,9 +74,12 @@ async function renew(session: Session, minValiditySeconds: number): Promise<Rene
  * The one place a failure to reach GeekAPI is named as that. Only the fetch itself is wrapped, so a bug in this app is never
  * reported as GeekAPI being unreachable.
  */
-async function send(url: URL, init: RequestInit, session: Session): Promise<Response> {
+async function send(url: URL, init: RequestInit, session: Session, workspaceId: string | null): Promise<Response> {
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${session.accessToken}`);
+  if (workspaceId && !headers.has("X-Workspace-Id")) {
+    headers.set("X-Workspace-Id", workspaceId);
+  }
   try {
     return await fetch(url, { ...init, headers, cache: "no-store" });
   } catch (err) {
@@ -83,6 +89,7 @@ async function send(url: URL, init: RequestInit, session: Session): Promise<Resp
 
 async function endSession(jar: Awaited<ReturnType<typeof cookies>>, onEnded: "redirect" | "throw"): Promise<never> {
   clearSession(jar, jar);
+  clearActiveWorkspaceId(jar);
   if (onEnded === "throw") throw new ApiError(SESSION_ENDED, 401, "session_ended");
   redirect("/api/auth/login");
 }

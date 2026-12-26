@@ -2,21 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteNavbar } from "@/components/SiteNavbar";
 import { PageFrame, Panel, buttonClass } from "@/components/ui";
+import { getTenantBrand } from "@/lib/tenant/brand-config";
 
 export const metadata: Metadata = {
   title: "Privacy Policy",
   description:
-    "How Geek-Social by Geek @ Your Spot LLC accesses, stores, protects, and deletes connected social media account data for Google/YouTube, Meta (Facebook and Instagram), and LinkedIn.",
+    "How connected social media account data for Google/YouTube, Meta (Facebook and Instagram), LinkedIn, and Google Business Profile is accessed, stored, protected, and deleted.",
 };
 
 export default function PrivacyPolicyPage() {
+  const brand = getTenantBrand();
+  const appLabel = brand.slug === "default" && !brand.hidePoweredBy ? "Geek-Social" : brand.appName;
   return (
     <div className="flex flex-1 flex-col font-(family-name:--font-figtree)">
       <SiteNavbar />
       <main className="flex-1 bg-ground">
         <PageFrame
           title="Privacy Policy"
-          intro="Geek-Social (including Geek-Social-v2) is operated by Geek @ Your Spot LLC. Effective date: December 11, 2026."
+          intro={`${appLabel} is operated by ${brand.companyLegalName}. Effective date: December 11, 2026.`}
           actions={
             <Link href="/terms" className={`${buttonClass.secondary} no-underline`}>
               Terms of Service
@@ -27,19 +30,15 @@ export default function PrivacyPolicyPage() {
             <Panel title="1. Scope and Operator">
               <div className="space-y-3 text-sm leading-relaxed text-navy">
                 <p>
-                  This Privacy Policy explains how <strong>Geek @ Your Spot LLC</strong> (&quot;we&quot;, &quot;our&quot;,
+                  This Privacy Policy explains how <strong>{brand.companyLegalName}</strong> (&quot;we&quot;, &quot;our&quot;,
                   or &quot;us&quot;) collects, uses, stores, protects, and deletes information when you use{" "}
-                  <strong>Geek-Social</strong> to plan, review, approve, and publish content to connected social media
-                  accounts on LinkedIn, Facebook Pages, Instagram Professional accounts, and YouTube.
+                  <strong>{appLabel}</strong> to plan, review, approve, and publish content to connected social media
+                  accounts on LinkedIn, Facebook Pages, Instagram Professional accounts, YouTube, and Google Business Profile.
                 </p>
                 <p>
                   If you have questions about this policy or wish to exercise your privacy rights, contact us at{" "}
-                  <a href="mailto:privacy@geekatyourspot.com" className="font-semibold text-brand-ocean-blue underline">
-                    privacy@geekatyourspot.com
-                  </a>{" "}
-                  or{" "}
-                  <a href="mailto:support@geekatyourspot.com" className="font-semibold text-brand-ocean-blue underline">
-                    support@geekatyourspot.com
+                  <a href={`mailto:${brand.supportEmail}`} className="font-semibold text-brand-ocean-blue underline">
+                    {brand.supportEmail}
                   </a>
                   .
                 </p>

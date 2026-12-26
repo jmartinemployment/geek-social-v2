@@ -23,12 +23,16 @@ async function TeamBody() {
   const workspace = await requireWorkspace();
   if (!workspace.ok) return <ReadFailed what="Your workspace" error={workspace.error} />;
 
-  const members = await outcome(() => renderApi.members());
+  const [members, invites] = await Promise.all([
+    outcome(() => renderApi.members()),
+    outcome(() => renderApi.workspaceInvites()),
+  ]);
   if (!members.ok) return <ReadFailed what="Your team" error={members.error} />;
 
   return (
     <TeamWorkspaceClient
       members={members.value}
+      invites={invites.ok ? invites.value : []}
       actorRole={workspace.value.role ?? "owner"}
       workspaceOwnerUserId={workspace.value.workspace.ownerUserId}
     />

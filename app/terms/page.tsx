@@ -2,20 +2,23 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { SiteNavbar } from "@/components/SiteNavbar";
 import { PageFrame, Panel, buttonClass } from "@/components/ui";
+import { getTenantBrand } from "@/lib/tenant/brand-config";
 
 export const metadata: Metadata = {
   title: "Terms of Service",
-  description: "Terms of Service governing use of Geek-Social by Geek @ Your Spot LLC.",
+  description: "Terms of Service governing platform access and social publishing integrations.",
 };
 
 export default function TermsOfServicePage() {
+  const brand = getTenantBrand();
+  const appLabel = brand.slug === "default" && !brand.hidePoweredBy ? "Geek-Social" : brand.appName;
   return (
     <div className="flex flex-1 flex-col font-(family-name:--font-figtree)">
       <SiteNavbar />
       <main className="flex-1 bg-ground">
         <PageFrame
           title="Terms of Service"
-          intro="Terms governing access to and use of Geek-Social by Geek @ Your Spot LLC. Effective date: December 11, 2026."
+          intro={`Terms governing access to and use of ${appLabel} by ${brand.companyLegalName}. Effective date: December 11, 2026.`}
           actions={
             <Link href="/privacy" className={`${buttonClass.secondary} no-underline`}>
               Privacy Policy
@@ -27,10 +30,10 @@ export default function TermsOfServicePage() {
               <div className="space-y-3 text-sm leading-relaxed text-navy">
                 <p>
                   These Terms of Service (&quot;Terms&quot;) form a binding agreement between you (or the organization
-                  you represent) and <strong>Geek @ Your Spot LLC</strong> (&quot;we&quot;, &quot;our&quot;, or
-                  &quot;us&quot;) governing your use of <strong>Geek-Social</strong> (including Geek-Social-v2) and its
-                  related APIs and services. By creating a workspace, connecting a social media account, or using
-                  Geek-Social, you agree to these Terms and our{" "}
+                  you represent) and <strong>{brand.companyLegalName}</strong> (&quot;we&quot;, &quot;our&quot;, or
+                  &quot;us&quot;) governing your use of <strong>{appLabel}</strong> and its
+                  related APIs and services. By creating a workspace, connecting a social media account, or using{" "}
+                  {appLabel}, you agree to these Terms and our{" "}
                   <Link href="/privacy" className="font-semibold text-brand-ocean-blue underline">
                     Privacy Policy
                   </Link>

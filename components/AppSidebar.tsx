@@ -22,12 +22,12 @@ export function sectionOf(path: string): string | null {
  * The app's grouped navigation rail down the left of every signed-in page, with crisp stroke icons and
  * soft-orange active pill states. On narrow screens it collapses into a scrollable horizontal strip.
  */
-export function AppSidebar() {
-  return <AppSidebarList pathname={usePathname()} />;
+export function AppSidebar({ header }: { header?: React.ReactNode } = {}) {
+  return <AppSidebarList pathname={usePathname()} header={header} />;
 }
 
 /** The sections, grouped visually while preserving the exact APP_SECTIONS link order and label text. */
-export function AppSidebarList({ pathname }: { pathname: string | null }) {
+export function AppSidebarList({ pathname, header }: { pathname: string | null; header?: React.ReactNode }) {
   const current = pathname === null ? null : sectionOf(pathname);
   const byHref = new Map<string, (typeof APP_SECTIONS)[number]>(APP_SECTIONS.map((s) => [s.href, s]));
   const groupedHrefs = new Set(NAV_GROUPS.flatMap((g) => g.hrefs));
@@ -39,6 +39,7 @@ export function AppSidebarList({ pathname }: { pathname: string | null }) {
       className="border-b border-line bg-white font-(family-name:--font-figtree) lg:w-64 lg:shrink-0 lg:border-r lg:border-b-0"
     >
       <div className="flex gap-1.5 overflow-x-auto px-3 py-2.5 lg:sticky lg:top-16 lg:flex-col lg:gap-5 lg:overflow-visible lg:px-3.5 lg:py-5">
+        {header ? <div className="hidden lg:block">{header}</div> : null}
         {NAV_GROUPS.map((group) => {
           const items = group.hrefs
             .map((href) => byHref.get(href))

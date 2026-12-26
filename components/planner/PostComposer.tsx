@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useState, useTransition } from "react";
-import { createManualPost, listMediaFiles, type CreateManualPostResult } from "@/app/(app)/planner/actions";
+import { createManualPost, listMediaFiles, listSmartQueues, type CreateManualPostResult } from "@/app/(app)/planner/actions";
 import { MediaPickerField, type MediaPickerKind } from "@/components/planner/MediaPickerField";
 import { UtmParamsField } from "@/components/planner/UtmParamsField";
 import { useToast } from "@/components/Toaster";
 import { ErrorNote, Notice, buttonClass, fieldClass, labelClass } from "@/components/ui";
 import { REEL_LEAD_MINUTES, instantOf, isReel, isYouTubeVideo, networkOf, supportsFirstComment } from "@/lib/accounts";
 import type { SocialAccount, UtmParams, YouTubeSettings } from "@/lib/geekapi/publishing/types";
+import type { SmartQueue } from "@/lib/geekapi/publishing/strategy-queues-types";
 import type { MediaItem } from "@/lib/geekapi/runs/types";
 import { normalizeUtmParams } from "@/lib/utm";
 import { accountPlatformWords, platformWords } from "@/lib/words";
@@ -21,7 +22,7 @@ export type ManualPostType =
   | "carousel_pdf"
   | "short_video"
   | "video_long_form";
-export type DeliveryMode = "now" | "schedule" | "draft";
+export type DeliveryMode = "now" | "schedule" | "queue" | "draft";
 
 const PLATFORM_TYPES: Record<ManualPlatform, ManualPostType[]> = {
   linkedin: ["authority_post", "graphic", "carousel_pdf", "short_video"],
@@ -169,6 +170,7 @@ function inferDefaultsFromMedia(
 export interface PostComposerProps {
   accounts: SocialAccount[] | null;
   mediaFiles?: MediaItem[];
+  smartQueues?: SmartQueue[];
   initialMedia?: MediaItem | null;
   initialPostType?: ManualPostType;
   mode?: "inline" | "modal";
@@ -176,17 +178,19 @@ export interface PostComposerProps {
   onCancel?: () => void;
   onCreate?: typeof createManualPost;
   onListMedia?: typeof listMediaFiles;
+  onListQueues?: typeof listSmartQueues;
 }
 
 /**
  * Shared multi-platform manual post composer used inline on /post and inside NewPostDialog.
- * Supports Post now, Schedule, and Save draft, visual media previews, LinkedIn PDF carousels,
+ * Supports Post now, Schedule, Add to Smart Queue, and Save draft, visual media previews, LinkedIn PDF carousels,
  * Instagram/Facebook multi-image carousels (2 to 10 slides), automatic 35-minute Reel scheduling,
  * per-platform caption overrides, character counters, and a 1-click Instagram URL stripper.
  */
 export function PostComposer({
   accounts,
   mediaFiles = [],
+  smartQueues = [],
   initialMedia = null,
   initialPostType,
   mode = "inline",
@@ -194,11 +198,15 @@ export function PostComposer({
   onCancel,
   onCreate = createManualPost,
   onListMedia = listMediaFiles,
+  onListQueues = listSmartQueues,
 }: PostComposerProps) {
   const idPrefix = useId();
   const toast = useToast();
   const [pending, startTransition] = useTransition();
   const [refreshingMedia, setRefreshingMedia] = useState(false);
+  const [allQueues, setAllQueues] = useState<SmartQueue[]>(smartQueues);
+  const [loadedQueues, setLoadedQueues] = useState(smartQueues.length > 0);
+  const [loadingQueues, setLoadingQueues] = useState(false);
 
   const [allMedia, setAllMedia] = useState<MediaItem[]>(() => {
     if (!initialMedia) return mediaFiles;
@@ -221,6 +229,22 @@ export function PostComposer({
     }
     return map;
   }, [accounts]);
+
+  const queuesByPlatform = useMemo(() => {
+    const map: Record<ManualPlatform, SmartQueue[]> = {
+      linkedin: [],
+      facebook: [],
+      instagram: [],
+      google_business: [],
+      youtube: [],
+    };
+    for (const q of allQueues) {
+      if (PLATFORMS.includes(q.platform as ManualPlatform)) {
+        map[q.platform as ManualPlatform].push(q);
+      }
+    }
+    return map;
+  }, [allQueues]);
 
   const defaults = useMemo(
     () => inferDefaultsFromMedia(initialMedia, initialPostType, accounts),
@@ -249,6 +273,37 @@ export function PostComposer({
     google_business: accountsByPlatform.google_business[0]?.id ?? "",
     youtube: accountsByPlatform.youtube[0]?.id ?? "",
   }));
+
+  const [queueByPlatform, setQueueByPlatform] = useState<Record<ManualPlatform, string>>(() => ({
+    linkedin: queuesByPlatform.linkedin[0]?.id ?? "",
+    facebook: queuesByPlatform.facebook[0]?.id ?? "",
+    instagram: queuesByPlatform.instagram[0]?.id ?? "",
+    google_business: queuesByPlatform.google_business[0]?.id ?? "",
+    youtube: queuesByPlatform.youtube[0]?.id ?? "",
+  }));
+
+  const ensureQueuesLoaded = () => {
+    if (loadedQueues || loadingQueues) return;
+    setLoadingQueues(true);
+    void onListQueues()
+      .then((answer) => {
+        if (answer.ok) {
+          setAllQueues(answer.queues);
+          setQueueByPlatform((current) => {
+            const next = { ...current };
+            for (const q of answer.queues) {
+              const p = q.platform as ManualPlatform;
+              if (PLATFORMS.includes(p) && !next[p]) next[p] = q.id;
+            }
+            return next;
+          });
+        }
+      })
+      .finally(() => {
+        setLoadedQueues(true);
+        setLoadingQueues(false);
+      });
+  };
 
   const initialHasReel = defaults.platforms.some((p) => isReel(defaults.postType, p));
   const initialCanSchedule = defaults.platforms.some((p) => accountsByPlatform[p].length > 0);
@@ -418,6 +473,15 @@ export function PostComposer({
       );
     }
 
+    if (deliveryMode === "queue") {
+      const missingQueue = selectedPlatforms.find((p) => !queueByPlatform[p]);
+      if (missingQueue) {
+        return setProblem(
+          `Create a Smart Queue for ${platformWords(missingQueue)} on Queues first, or choose Schedule / Save draft.`,
+        );
+      }
+    }
+
     const willPublishOrSchedule = deliveryMode === "now" || deliveryMode === "schedule";
     let scheduledForIso: string | undefined;
     if (willPublishOrSchedule) {
@@ -477,6 +541,7 @@ export function PostComposer({
             linkUrl: linkUrl.trim() || null,
             firstCommentText: allowFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
           },
+          ...(deliveryMode === "queue" ? { queueId: queueByPlatform[platform] } : {}),
           ...(willPublishOrSchedule
             ? {
                 schedule: {
@@ -508,6 +573,8 @@ export function PostComposer({
           toast.success(count === 1 ? "Post published." : `Published ${count} posts.`);
         } else if (deliveryMode === "schedule") {
           toast.success(count === 1 ? "Post created and scheduled." : `Created and scheduled ${count} posts.`);
+        } else if (deliveryMode === "queue") {
+          toast.success(count === 1 ? "Added post to Smart Queue." : `Added ${count} posts to Smart Queues.`);
         } else {
           toast.success(count === 1 ? "Draft saved to Calendar." : `Saved ${count} drafts to Calendar.`);
         }
@@ -527,7 +594,9 @@ export function PostComposer({
   const submitLabel = pending
     ? deliveryMode === "now"
       ? "Publishing..."
-      : "Saving..."
+      : deliveryMode === "queue"
+        ? "Queueing..."
+        : "Saving..."
     : deliveryMode === "now"
       ? selectedPlatforms.length > 1
         ? `Post ${selectedPlatforms.length} now`
@@ -536,9 +605,13 @@ export function PostComposer({
         ? selectedPlatforms.length > 1
           ? `Schedule ${selectedPlatforms.length} posts`
           : "Schedule post"
-        : selectedPlatforms.length > 1
-          ? `Save ${selectedPlatforms.length} drafts`
-          : "Save draft";
+        : deliveryMode === "queue"
+          ? selectedPlatforms.length > 1
+            ? `Queue ${selectedPlatforms.length} posts`
+            : "Add to queue"
+          : selectedPlatforms.length > 1
+            ? `Save ${selectedPlatforms.length} drafts`
+            : "Save draft";
 
   const overLimit = activeCaptionValue.length > activeLimit;
 
@@ -818,6 +891,20 @@ export function PostComposer({
               <button
                 type="button"
                 disabled={pending}
+                aria-pressed={deliveryMode === "queue"}
+                onClick={() => {
+                  setDeliveryMode("queue");
+                  ensureQueuesLoaded();
+                }}
+                className={`border-l border-slate-300 px-3 py-1.5 transition-colors ${
+                  deliveryMode === "queue" ? "bg-navy text-white" : "bg-white text-navy hover:bg-slate-50"
+                }`}
+              >
+                Add to queue
+              </button>
+              <button
+                type="button"
+                disabled={pending}
                 aria-pressed={deliveryMode === "draft"}
                 onClick={() => setDeliveryMode("draft")}
                 className={`border-l border-slate-300 px-3 py-1.5 transition-colors ${
@@ -829,7 +916,7 @@ export function PostComposer({
             </div>
           </div>
 
-          {hasMetaReel ? (
+          {hasMetaReel && deliveryMode !== "queue" ? (
             <Notice tone="info">
               Meta requires Instagram and Facebook Reels to be scheduled at least {REEL_LEAD_MINUTES} minutes ahead so
               video processing can finish before publish.
@@ -851,7 +938,46 @@ export function PostComposer({
             </div>
           ) : null}
 
-          {deliveryMode === "now" || deliveryMode === "schedule" ? (
+          {deliveryMode === "queue" ? (
+            <div className="space-y-3">
+              {loadingQueues ? (
+                <p className="text-xs text-soft">Loading Smart Queues...</p>
+              ) : (
+                selectedPlatforms.map((platform) => {
+                  const list = queuesByPlatform[platform];
+                  return (
+                    <div key={platform}>
+                      <label htmlFor={`${idPrefix}-queue-${platform}`} className={labelClass}>
+                        {platformWords(platform)} Smart Queue
+                      </label>
+                      {list.length > 0 ? (
+                        <select
+                          id={`${idPrefix}-queue-${platform}`}
+                          value={queueByPlatform[platform]}
+                          disabled={pending}
+                          onChange={(e) =>
+                            setQueueByPlatform((current) => ({ ...current, [platform]: e.target.value }))
+                          }
+                          className={fieldClass}
+                        >
+                          {list.map((q) => (
+                            <option key={q.id} value={q.id}>
+                              {q.name} ({q.category}){q.isPaused ? " - Paused" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <Notice tone="warn">
+                          No Smart Queue exists for {platformWords(platform)} yet.{" "}
+                          <Link href="/queues" className="font-semibold underline">Create one on Queues</Link>.
+                        </Notice>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          ) : deliveryMode === "now" || deliveryMode === "schedule" ? (
             <div className="space-y-3">
               {selectedPlatforms.map((platform) => {
                 const list = accountsByPlatform[platform];

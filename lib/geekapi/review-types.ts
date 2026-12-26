@@ -67,6 +67,9 @@ export interface ScopedReviewDraft {
   plannedFor: string | null;
   plannedAt: string | null;
   hasGraphic: boolean;
+  hasVideo?: boolean;
+  hasCarouselPdf?: boolean;
+  carouselSlideCount?: number;
   validationReport: unknown;
   validationContentHash: string | null;
 }

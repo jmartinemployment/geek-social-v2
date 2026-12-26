@@ -33,6 +33,7 @@ function DraftReviewCard({
   const [commentText, setCommentText] = useState("");
   const [changesReason, setChangesReason] = useState("");
   const [changesOpen, setChangesOpen] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -41,6 +42,9 @@ function DraftReviewCard({
   const place = platformWords(draft.platform);
   const canApprove = draft.reviewState === "waiting" || draft.reviewState === "in_review";
   const canRequestChanges = draft.reviewState === "in_review";
+  const slideCount = draft.carouselSlideCount ?? 0;
+  const encodedToken = encodeURIComponent(token);
+  const encodedDraftId = encodeURIComponent(draft.id);
 
   const runAction = (action: "comment" | "approve" | "request_changes", text?: string) => {
     startTransition(async () => {
@@ -72,9 +76,66 @@ function DraftReviewCard({
     >
       <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div className="space-y-4">
-          {draft.hasGraphic ? (
+          {draft.hasVideo ? (
+            <video
+              src={`/api/review/${encodedToken}/video/${encodedDraftId}`}
+              controls
+              preload="metadata"
+              className="aspect-video w-full rounded border border-line bg-black object-contain"
+            />
+          ) : draft.hasCarouselPdf ? (
+            <div className="space-y-2">
+              <iframe
+                title={`PDF carousel preview for ${place}`}
+                src={`/api/review/${encodedToken}/carousel/${encodedDraftId}#page=1&toolbar=0&navpanes=0`}
+                className="aspect-[4/5] w-full border border-line bg-ground"
+              />
+              <a
+                href={`/api/review/${encodedToken}/carousel/${encodedDraftId}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-xs font-semibold text-brand-ocean-blue underline"
+              >
+                Open full PDF carousel
+              </a>
+            </div>
+          ) : slideCount > 0 ? (
+            <div className="space-y-2">
+              <Image
+                src={`/api/review/${encodedToken}/slides/${encodedDraftId}/${Math.min(slideIndex, slideCount - 1)}`}
+                alt={`Slide ${Math.min(slideIndex, slideCount - 1) + 1} of ${slideCount} for ${place}`}
+                width={1080}
+                height={1080}
+                unoptimized
+                className="h-auto w-full border border-line"
+              />
+              {slideCount > 1 ? (
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    disabled={slideIndex <= 0}
+                    onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}
+                    className={buttonClass.secondary}
+                  >
+                    Previous slide
+                  </button>
+                  <span className="font-semibold text-navy">
+                    Slide {Math.min(slideIndex, slideCount - 1) + 1} of {slideCount}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={slideIndex >= slideCount - 1}
+                    onClick={() => setSlideIndex((i) => Math.min(slideCount - 1, i + 1))}
+                    className={buttonClass.secondary}
+                  >
+                    Next slide
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : draft.hasGraphic ? (
             <Image
-              src={`/api/review/${encodeURIComponent(token)}/graphic/${encodeURIComponent(draft.id)}`}
+              src={`/api/review/${encodedToken}/graphic/${encodedDraftId}`}
               alt={`Graphic for ${place}${draft.title ? `: ${draft.title}` : ""}`}
               width={1080}
               height={1080}

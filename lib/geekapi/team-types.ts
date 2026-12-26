@@ -9,6 +9,44 @@ export interface WorkspaceMember {
   role: WorkspaceRole | string;
   invitedByUserId: string | null;
   createdAt: string;
+  displayName?: string | null;
+  email?: string | null;
+}
+
+export interface WorkspaceInvite {
+  id: string;
+  workspaceId: string;
+  email: string;
+  role: WorkspaceRole | string;
+  invitedByUserId: string;
+  expiresAt: string;
+  acceptedAt: string | null;
+  acceptedByUserId: string | null;
+  revokedAt: string | null;
+  createdAt: string;
+  workspaceName?: string | null;
+}
+
+export interface CreatedWorkspaceInvite {
+  invite: WorkspaceInvite;
+  token: string;
+  invitePath: string;
+  emailSent: boolean;
+}
+
+export interface WorkspaceInvitePreview {
+  workspaceName: string;
+  role: WorkspaceRole | string;
+  email: string;
+  expiresAt: string;
+  valid: boolean;
+  status: "pending" | "expired" | "accepted" | "revoked" | string;
+}
+
+export function memberDisplayLabel(member: Pick<WorkspaceMember, "displayName" | "email" | "userId">): string {
+  if (member.displayName && member.displayName.trim()) return member.displayName.trim();
+  if (member.email && member.email.trim()) return member.email.trim();
+  return `User ${member.userId.slice(0, 8)}`;
 }
 
 const ROLE_LABELS: Record<string, string> = {

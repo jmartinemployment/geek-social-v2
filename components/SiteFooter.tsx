@@ -1,11 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
+import { getTenantBrand, type TenantBrand } from "@/lib/tenant/brand-config";
 
-/**
- * The site's footer, on every page: geekatyourspot.com's own footer, reused as it is for now (Jeff, 5 Dec 2026). Its pages live on
- * geekatyourspot.com, so every link goes there by its full address.
- */
-const SITE = "https://geekatyourspot.com";
+const DEFAULT_SITE = "https://geekatyourspot.com";
 
 const HUB_GROUPS = [
   {
@@ -55,11 +52,6 @@ const SOCIAL = [
   },
 ] as const;
 
-const LEGAL_LINKS = [
-  { label: "Privacy Policy", href: "/privacy" },
-  { label: "Terms of Service", href: "/terms" },
-] as const;
-
 function HubGroup({ group }: { group: (typeof HUB_GROUPS)[number] }) {
   return (
     <div className="pb-4">
@@ -67,7 +59,7 @@ function HubGroup({ group }: { group: (typeof HUB_GROUPS)[number] }) {
       <ul className="m-0 list-none p-0">
         {group.links.map((link) => (
           <li key={link.href} className="py-1">
-            <a href={`${SITE}${link.href}`} className="text-sm font-bold text-white no-underline transition-colors hover:text-[#c83803]">
+            <a href={`${DEFAULT_SITE}${link.href}`} className="text-sm font-bold text-white no-underline transition-colors hover:text-[#c83803]">
               {link.label}
             </a>
           </li>
@@ -77,10 +69,10 @@ function HubGroup({ group }: { group: (typeof HUB_GROUPS)[number] }) {
   );
 }
 
-function Brand() {
+function DefaultBrand() {
   return (
     <>
-      <a href={SITE} className="inline-block py-5">
+      <a href={DEFAULT_SITE} className="inline-block py-5">
         <Image src="/GeekAtYourSpotWhite.svg" alt="Geek @ Your Spot LLC" width={116} height={48} />
       </a>
       <p className="py-5 text-base text-white shadow-text">
@@ -106,29 +98,82 @@ function Brand() {
   );
 }
 
-function Legal() {
+function Legal({ brand }: { brand: TenantBrand }) {
+  const privacyHref = brand.privacyUrl ?? "/privacy";
+  const termsHref = brand.termsUrl ?? "/terms";
+  const legalLinks = [
+    { label: "Privacy Policy", href: privacyHref },
+    { label: "Terms of Service", href: termsHref },
+  ];
   return (
     <>
-      <p className="m-0 inline-block text-center text-xs">&copy; 2026 Geek @ Your Spot LLC</p>
+      <p className="m-0 inline-block text-center text-xs">&copy; 2026 {brand.companyLegalName}</p>
       <p className="m-0 inline-block text-center text-xs">All rights reserved</p>
-      {LEGAL_LINKS.map((link) => (
-        <p key={link.href} className="m-0 inline-block text-center text-xs">
-          <Link href={link.href} className="text-inherit no-underline transition-colors hover:text-white">
-            {link.label}
-          </Link>
+      {legalLinks.map((link) => (
+        <p key={link.label} className="m-0 inline-block text-center text-xs">
+          {link.href.startsWith("/") ? (
+            <Link href={link.href} className="text-inherit no-underline transition-colors hover:text-white">
+              {link.label}
+            </Link>
+          ) : (
+            <a href={link.href} target="_blank" rel="noopener noreferrer" className="text-inherit no-underline transition-colors hover:text-white">
+              {link.label}
+            </a>
+          )}
         </p>
       ))}
     </>
   );
 }
 
-export function SiteFooter() {
+/**
+ * White-label-ready site footer.
+ * When `hidePoweredBy` is enabled or a non-default tenant brand is active, renders a clean
+ * agency-branded footer with zero vendor links or logos. On the default deployment, preserves
+ * the primary Geek @ Your Spot LLC footer.
+ */
+export function SiteFooter({ brand: brandProp }: { brand?: TenantBrand } = {}) {
+  const brand = brandProp ?? getTenantBrand();
+  const isWhiteLabeled = brand.hidePoweredBy || brand.slug !== "default";
+
+  if (isWhiteLabeled) {
+    return (
+      <footer className="bg-[var(--brand-primary,#0B162A)] py-8 font-(family-name:--font-figtree) text-white">
+        <div className="container mx-auto flex flex-col gap-6 px-5">
+          <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="space-y-2">
+              {brand.marketingUrl ? (
+                <a href={brand.marketingUrl} target="_blank" rel="noopener noreferrer" className="inline-block">
+                  <Image src={brand.logoDarkUrl} alt={brand.companyLegalName} width={116} height={48} unoptimized />
+                </a>
+              ) : (
+                <Image src={brand.logoDarkUrl} alt={brand.companyLegalName} width={116} height={48} unoptimized />
+              )}
+              <p className="max-w-md text-sm text-white/80">{brand.tagline}</p>
+            </div>
+            {brand.supportEmail ? (
+              <a
+                href={`mailto:${brand.supportEmail}`}
+                className="text-sm font-semibold text-white/90 underline hover:text-white"
+              >
+                {brand.supportEmail}
+              </a>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5 uppercase tracking-widest text-slate-400">
+            <Legal brand={brand} />
+          </div>
+        </div>
+      </footer>
+    );
+  }
+
   return (
     <footer className="bg-[#0B162A] pt-5 font-(family-name:--font-figtree)">
       <div className="container mt-5 flex flex-col justify-center pt-5 lg:hidden">
         <div className="my-5 grid grid-cols-1 gap-8 py-5">
           <div>
-            <Brand />
+            <DefaultBrand />
           </div>
           <div>
             {HUB_GROUPS.map((group) => (
@@ -138,14 +183,14 @@ export function SiteFooter() {
         </div>
         <div className="mt-5 flex flex-col items-center justify-center border-t border-white/5 py-5">
           <div className="flex w-full flex-col items-center gap-3 px-5 text-center uppercase tracking-widest text-slate-500">
-            <Legal />
+            <Legal brand={brand} />
           </div>
         </div>
       </div>
       <div className="container mt-5 hidden flex-col justify-center pt-5 lg:flex">
         <div className="container my-5 grid grid-cols-12 gap-4 py-5">
           <div className="col-span-3">
-            <Brand />
+            <DefaultBrand />
           </div>
           <div className="col-span-9">
             <div className="grid grid-cols-3 gap-4">
@@ -157,7 +202,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-5 flex flex-col items-center justify-center border-t border-white/5 py-5">
           <div className="flex w-full flex-row items-center justify-between gap-6 px-5 text-center uppercase tracking-widest text-slate-500">
-            <Legal />
+            <Legal brand={brand} />
           </div>
         </div>
       </div>

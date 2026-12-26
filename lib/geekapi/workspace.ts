@@ -15,7 +15,7 @@ import {
   type WorkspaceBrandSummary,
 } from "@/lib/geekapi/brand-types";
 import type { AccountRule, AccountRuleChange, LogoColour, MediaLibraryLocation, WorkspaceLogo } from "@/lib/geekapi/library-types";
-import type { WorkspaceMember, WorkspaceRole } from "@/lib/geekapi/team-types";
+import type { CreatedWorkspaceInvite, WorkspaceInvite, WorkspaceMember, WorkspaceRole } from "@/lib/geekapi/team-types";
 
 /** The person's workspace: one per GeekOAuth user, holding their runs, drafts, CTA library, accounts and posts. */
 export interface Workspace {
@@ -58,7 +58,17 @@ export function workspaceApi(send: Send) {
   const json = (body: unknown, method: string): RequestInit => ({ method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
   return {
     workspace: async () => readChecked(await send("/api/workspace"), workspaceViewSchema, "your workspace"),
+    workspaceById: async (workspaceId: string) =>
+      readChecked(
+        await send("/api/workspace", { headers: { "X-Workspace-Id": workspaceId } }),
+        workspaceViewSchema,
+        "the selected workspace",
+      ),
+    workspaces: async () =>
+      readChecked(await send("/api/workspace/all"), z.array(workspaceViewSchema), "your workspaces"),
     createWorkspace: async (name: string) => readChecked(await send("/api/workspace", json({ name }, "POST")), workspaceViewSchema, "your new workspace"),
+    createClientWorkspace: async (name: string) =>
+      readChecked(await send("/api/workspace/client", json({ name }, "POST")), workspaceViewSchema, "your new client workspace"),
     /** Records owner/admin AI triage and grounded reply drafting consent for this workspace. */
     acceptAiConsent: async () => readChecked(await send("/api/workspace/ai-consent", { method: "POST" }), workspaceViewSchema, "your workspace AI consent"),
     /** The library's location; not_found (404) when none is set yet. */
@@ -120,5 +130,18 @@ export function workspaceApi(send: Send) {
       readAnswer<WorkspaceMember>(await send("/api/workspace/members", json({ userId, role }, "PUT"))),
     removeMember: async (userId: string) =>
       readAnswer<boolean>(await send(`/api/workspace/members/${encodeURIComponent(userId)}`, { method: "DELETE" })),
+
+    /** Email team invitations. */
+    workspaceInvites: async () => readAnswer<WorkspaceInvite[]>(await send("/api/workspace/invites")),
+    createWorkspaceInvite: async (email: string, role: string, appOrigin?: string) =>
+      readAnswer<CreatedWorkspaceInvite>(await send("/api/workspace/invites", json({ email, role, appOrigin }, "POST"))),
+    revokeWorkspaceInvite: async (inviteId: string) =>
+      readAnswer<boolean>(await send(`/api/workspace/invites/${encodeURIComponent(inviteId)}`, { method: "DELETE" })),
+    acceptWorkspaceInvite: async (token: string) =>
+      readChecked(
+        await send(`/api/workspace/invites/${encodeURIComponent(token)}/accept`, { method: "POST" }),
+        workspaceViewSchema,
+        "the accepted workspace invitation",
+      ),
   };
 }
