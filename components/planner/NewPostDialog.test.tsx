@@ -566,3 +566,47 @@ test("NewPostDialog Carousel supports selecting slides from dropdown, Add all sh
   await waitFor(() => assert.equal(closed, true));
   assert.deepEqual(receivedSlides, [sampleImage.mediaId, secondImage.mediaId]);
 });
+
+test("NewPostDialog lets the user select multiple accounts on the same platform and schedules one post per account", async () => {
+  const linkedInOrgAccount: SocialAccount = {
+    ...linkedInAccount,
+    id: "acc-li-org",
+    platform: "linkedin_organization",
+    platformAccountId: "urn:li:organization:2",
+    displayName: "Geek @ Your Spot LLC",
+  };
+  const scheduledAccountIds: string[] = [];
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount, linkedInOrgAccount]}
+        mediaFiles={[]}
+        onListMedia={async () => ({ ok: true, media: [] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          if (input.schedule?.accountId) scheduledAccountIds.push(input.schedule.accountId);
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ id: `draft-${scheduledAccountIds.length}`, bodyText: input.draft.bodyText }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  // First LinkedIn account is checked by default; check the second one via Select all (2) or its checkbox.
+  assert.ok(view.getByRole("button", { name: "Schedule post" }));
+  fireEvent.click(view.getByLabelText("LinkedIn Page: Geek @ Your Spot LLC"));
+  assert.ok(view.getByRole("button", { name: "Schedule 2 posts" }));
+
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Posting to both personal and company LinkedIn." } });
+  fireEvent.click(view.getByRole("button", { name: "Schedule 2 posts" }));
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.deepEqual(scheduledAccountIds, ["acc-li-1", "acc-li-org"]);
+});

@@ -102,6 +102,10 @@ export function defaultLocalTime(leadMinutes = 15): string {
   return `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}T${pad(target.getHours())}:${pad(target.getMinutes())}`;
 }
 
+function isBeforeReelLead(target: Date): boolean {
+  return target.getTime() - Date.now() < REEL_LEAD_MINUTES * 60_000;
+}
+
 function parseHashtags(raw: string): string[] | null {
   const items = raw
     .split(/[\s,]+/)
@@ -286,14 +290,32 @@ export function PostComposer({
   const [mediaId, setMediaId] = useState(defaults.mediaId);
   const [slideMediaIds, setSlideMediaIds] = useState<string[]>([]);
 
-  const [accountByPlatform, setAccountByPlatform] = useState<Record<ManualPlatform, string>>(() => ({
-    linkedin: accountsByPlatform.linkedin[0]?.id ?? "",
-    facebook: accountsByPlatform.facebook[0]?.id ?? "",
-    instagram: accountsByPlatform.instagram[0]?.id ?? "",
-    threads: accountsByPlatform.threads[0]?.id ?? "",
-    google_business: accountsByPlatform.google_business[0]?.id ?? "",
-    youtube: accountsByPlatform.youtube[0]?.id ?? "",
+  const [accountIdsByPlatform, setAccountIdsByPlatform] = useState<Record<ManualPlatform, string[]>>(() => ({
+    linkedin: accountsByPlatform.linkedin[0] ? [accountsByPlatform.linkedin[0].id] : [],
+    facebook: accountsByPlatform.facebook[0] ? [accountsByPlatform.facebook[0].id] : [],
+    instagram: accountsByPlatform.instagram[0] ? [accountsByPlatform.instagram[0].id] : [],
+    threads: accountsByPlatform.threads[0] ? [accountsByPlatform.threads[0].id] : [],
+    google_business: accountsByPlatform.google_business[0] ? [accountsByPlatform.google_business[0].id] : [],
+    youtube: accountsByPlatform.youtube[0] ? [accountsByPlatform.youtube[0].id] : [],
   }));
+
+  const toggleAccountForPlatform = (platform: ManualPlatform, accountId: string) => {
+    setProblem(null);
+    setAccountIdsByPlatform((current) => {
+      const list = current[platform];
+      const next = list.includes(accountId) ? list.filter((id) => id !== accountId) : [...list, accountId];
+      return { ...current, [platform]: next };
+    });
+  };
+
+  const toggleAllAccountsForPlatform = (platform: ManualPlatform) => {
+    setProblem(null);
+    const allIds = accountsByPlatform[platform].map((acc) => acc.id);
+    setAccountIdsByPlatform((current) => {
+      const allSelected = allIds.length > 0 && allIds.every((id) => current[platform].includes(id));
+      return { ...current, [platform]: allSelected ? (allIds[0] ? [allIds[0]] : []) : allIds };
+    });
+  };
 
   const [queueByPlatform, setQueueByPlatform] = useState<Record<ManualPlatform, string>>(() => ({
     linkedin: queuesByPlatform.linkedin[0]?.id ?? "",
@@ -564,11 +586,15 @@ export function PostComposer({
     const willPublishOrSchedule = deliveryMode === "now" || deliveryMode === "schedule";
     let scheduledForIso: string | undefined;
     if (willPublishOrSchedule) {
-      const missingAccount = selectedPlatforms.find((p) => !accountByPlatform[p]);
-      if (missingAccount) {
+      const disconnectedPlatform = selectedPlatforms.find((p) => accountsByPlatform[p].length === 0);
+      if (disconnectedPlatform) {
         return setProblem(
-          `Connect a ${platformWords(missingAccount)} account first, uncheck it, or save as drafts instead.`,
+          `Connect a ${platformWords(disconnectedPlatform)} account first, uncheck it, or save as drafts instead.`,
         );
+      }
+      const uncheckedPlatform = selectedPlatforms.find((p) => accountIdsByPlatform[p].length === 0);
+      if (uncheckedPlatform) {
+        return setProblem(`Choose at least one ${platformWords(uncheckedPlatform)} account to post to.`);
       }
       if (deliveryMode === "now" && hasMetaReel) {
         return setProblem(
@@ -578,7 +604,7 @@ export function PostComposer({
       if (deliveryMode === "schedule") {
         const parsed = instantOf(whenLocal);
         if (!parsed) return setProblem("Choose a valid date and time.");
-        if (hasMetaReel && parsed.getTime() - Date.now() < REEL_LEAD_MINUTES * 60_000) {
+        if (hasMetaReel && isBeforeReelLead(parsed)) {
           return setProblem(
             `Instagram and Facebook Reels must be scheduled at least ${REEL_LEAD_MINUTES} minutes ahead.`,
           );
@@ -596,7 +622,8 @@ export function PostComposer({
     startTransition(async () => {
       let keepLockedForClose = false;
       try {
-        const succeeded: ManualPlatform[] = [];
+        const succeededPlatforms: ManualPlatform[] = [];
+        const succeededAccounts: Array<{ platform: ManualPlatform; accountId: string; label: string }> = [];
         const failures: string[] = [];
 
         const normalizedUtm = linkUrl.trim() ? normalizeUtmParams(utmParams) : null;
@@ -608,51 +635,72 @@ export function PostComposer({
           const captionForPlatform = effectiveCaptionFor(platform);
           const allowUtm = platform !== "instagram" && normalizedUtm !== null;
 
-          const result: CreateManualPostResult = await onCreate({
-            draft: {
-              platform,
-              postType,
-              title: title.trim() || null,
-              bodyText: captionForPlatform,
-              mediaId:
-                postType === "carousel_images"
-                  ? slideMediaIds[0]
-                  : NEEDS_SINGLE_MEDIA(postType)
-                    ? mediaId
-                    : null,
-              ...(postType === "carousel_images" ? { slideMediaIds } : {}),
-              hashtags: allowHashtags ? parseHashtags(hashtagsRaw) : null,
-              linkUrl: linkUrl.trim() || null,
-              firstCommentText: allowFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
-            },
-            ...(deliveryMode === "queue" ? { queueId: queueByPlatform[platform] } : {}),
-            ...(willPublishOrSchedule
-              ? {
-                  schedule: {
-                    accountId: accountByPlatform[platform],
-                    ...(deliveryMode === "now" ? { publishNow: true } : { scheduledFor: scheduledForIso }),
-                    ...(isYt && youTubePrivacy && youTubeMadeForKids !== null && youTubeAlteredContent !== null
-                      ? {
-                          youTube: {
-                            privacy: youTubePrivacy,
-                            madeForKids: youTubeMadeForKids,
-                            alteredContent: youTubeAlteredContent,
-                          },
-                        }
-                      : {}),
-                    ...(allowFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
-                    ...(allowUtm ? { utmParams: normalizedUtm } : {}),
-                  },
-                }
-              : {}),
-          });
+          const baseDraft = {
+            platform,
+            postType,
+            title: title.trim() || null,
+            bodyText: captionForPlatform,
+            mediaId:
+              postType === "carousel_images"
+                ? slideMediaIds[0]
+                : NEEDS_SINGLE_MEDIA(postType)
+                  ? mediaId
+                  : null,
+            ...(postType === "carousel_images" ? { slideMediaIds } : {}),
+            hashtags: allowHashtags ? parseHashtags(hashtagsRaw) : null,
+            linkUrl: linkUrl.trim() || null,
+            firstCommentText: allowFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
+          };
 
-          if (result.ok) succeeded.push(platform);
-          else failures.push(`${platformWords(platform)}: ${result.error}`);
+          if (willPublishOrSchedule) {
+            const targetIds = accountIdsByPlatform[platform];
+            let allPlatformAccountsSucceeded = true;
+            for (const targetAccountId of targetIds) {
+              const targetAccount = accountsByPlatform[platform].find((a) => a.id === targetAccountId);
+              const targetLabel = targetAccount
+                ? `${accountPlatformWords(targetAccount.platform)}: ${targetAccount.displayName}`
+                : platformWords(platform);
+
+              const result: CreateManualPostResult = await onCreate({
+                draft: baseDraft,
+                schedule: {
+                  accountId: targetAccountId,
+                  ...(deliveryMode === "now" ? { publishNow: true } : { scheduledFor: scheduledForIso }),
+                  ...(isYt && youTubePrivacy && youTubeMadeForKids !== null && youTubeAlteredContent !== null
+                    ? {
+                        youTube: {
+                          privacy: youTubePrivacy,
+                          madeForKids: youTubeMadeForKids,
+                          alteredContent: youTubeAlteredContent,
+                        },
+                      }
+                    : {}),
+                  ...(allowFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
+                  ...(allowUtm ? { utmParams: normalizedUtm } : {}),
+                },
+              });
+
+              if (result.ok) {
+                succeededAccounts.push({ platform, accountId: targetAccountId, label: targetLabel });
+              } else {
+                allPlatformAccountsSucceeded = false;
+                failures.push(`${targetLabel}: ${result.error}`);
+              }
+            }
+            if (allPlatformAccountsSucceeded) succeededPlatforms.push(platform);
+          } else {
+            const result: CreateManualPostResult = await onCreate({
+              draft: baseDraft,
+              ...(deliveryMode === "queue" ? { queueId: queueByPlatform[platform] } : {}),
+            });
+
+            if (result.ok) succeededPlatforms.push(platform);
+            else failures.push(`${platformWords(platform)}: ${result.error}`);
+          }
         }
 
         if (failures.length === 0) {
-          const count = succeeded.length;
+          const count = willPublishOrSchedule ? succeededAccounts.length : succeededPlatforms.length;
           if (deliveryMode === "now") {
             toast.success(count === 1 ? "Post published." : `Published ${count} posts.`);
           } else if (deliveryMode === "schedule") {
@@ -668,9 +716,21 @@ export function PostComposer({
           return;
         }
 
-        if (succeeded.length > 0) {
-          setSelectedPlatforms((current) => current.filter((p) => !succeeded.includes(p)));
-          toast.success(`Completed ${succeeded.map(platformWords).join(", ")}.`);
+        if (willPublishOrSchedule && succeededAccounts.length > 0) {
+          setAccountIdsByPlatform((current) => {
+            const next = { ...current };
+            for (const done of succeededAccounts) {
+              next[done.platform] = next[done.platform].filter((id) => id !== done.accountId);
+            }
+            return next;
+          });
+          if (succeededPlatforms.length > 0) {
+            setSelectedPlatforms((current) => current.filter((p) => !succeededPlatforms.includes(p)));
+          }
+          toast.success(`Completed ${succeededAccounts.map((a) => a.label).join(", ")}.`);
+        } else if (succeededPlatforms.length > 0) {
+          setSelectedPlatforms((current) => current.filter((p) => !succeededPlatforms.includes(p)));
+          toast.success(`Completed ${succeededPlatforms.map(platformWords).join(", ")}.`);
         }
         setProblem(failures.join(" | "));
       } finally {
@@ -682,6 +742,11 @@ export function PostComposer({
     });
   };
 
+  const totalTargetPosts =
+    deliveryMode === "now" || deliveryMode === "schedule"
+      ? selectedPlatforms.reduce((sum, p) => sum + Math.max(0, accountIdsByPlatform[p].length), 0)
+      : selectedPlatforms.length;
+
   const submitLabel = pending
     ? deliveryMode === "now"
       ? "Publishing..."
@@ -689,19 +754,19 @@ export function PostComposer({
         ? "Queueing..."
         : "Saving..."
     : deliveryMode === "now"
-      ? selectedPlatforms.length > 1
-        ? `Post ${selectedPlatforms.length} now`
+      ? totalTargetPosts > 1
+        ? `Post ${totalTargetPosts} now`
         : "Post now"
       : deliveryMode === "schedule"
-        ? selectedPlatforms.length > 1
-          ? `Schedule ${selectedPlatforms.length} posts`
+        ? totalTargetPosts > 1
+          ? `Schedule ${totalTargetPosts} posts`
           : "Schedule post"
         : deliveryMode === "queue"
-          ? selectedPlatforms.length > 1
-            ? `Queue ${selectedPlatforms.length} posts`
+          ? totalTargetPosts > 1
+            ? `Queue ${totalTargetPosts} posts`
             : "Add to queue"
-          : selectedPlatforms.length > 1
-            ? `Save ${selectedPlatforms.length} drafts`
+          : totalTargetPosts > 1
+            ? `Save ${totalTargetPosts} drafts`
             : "Save draft";
 
   const overLimit = activeCaptionValue.length > activeLimit;
@@ -1120,34 +1185,64 @@ export function PostComposer({
             <div className="space-y-3">
               {selectedPlatforms.map((platform) => {
                 const list = accountsByPlatform[platform];
+                const selectedIds = accountIdsByPlatform[platform];
+                const allSelected = list.length > 0 && list.every((acc) => selectedIds.includes(acc.id));
                 return (
-                  <div key={platform}>
-                    <label htmlFor={`${idPrefix}-account-${platform}`} className={labelClass}>
-                      {platformWords(platform)} account
-                    </label>
+                  <fieldset key={platform} className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <legend className={labelClass}>
+                        {platformWords(platform)} {list.length > 1 ? "accounts" : "account"}
+                        {list.length > 1 ? (
+                          <span className="ml-1 font-normal text-soft">
+                            ({selectedIds.length} of {list.length} selected)
+                          </span>
+                        ) : null}
+                      </legend>
+                      {list.length > 1 ? (
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => toggleAllAccountsForPlatform(platform)}
+                          className="text-xs font-semibold text-navy underline hover:text-orange disabled:opacity-50"
+                        >
+                          {allSelected ? "Select first only" : `Select all (${list.length})`}
+                        </button>
+                      ) : null}
+                    </div>
                     {list.length > 0 ? (
-                      <select
-                        id={`${idPrefix}-account-${platform}`}
-                        value={accountByPlatform[platform]}
-                        disabled={pending}
-                        onChange={(e) =>
-                          setAccountByPlatform((current) => ({ ...current, [platform]: e.target.value }))
-                        }
-                        className={fieldClass}
-                      >
-                        {list.map((acc) => (
-                          <option key={acc.id} value={acc.id}>
-                            {accountPlatformWords(acc.platform)}: {acc.displayName}
-                          </option>
-                        ))}
-                      </select>
+                      <div className="flex flex-wrap gap-2">
+                        {list.map((acc) => {
+                          const checked = selectedIds.includes(acc.id);
+                          return (
+                            <label
+                              key={acc.id}
+                              className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                                checked
+                                  ? "border-navy bg-white text-navy shadow-2xs"
+                                  : "border-slate-300 bg-white/70 text-slate-700 hover:border-slate-400"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                disabled={pending}
+                                onChange={() => toggleAccountForPlatform(platform, acc.id)}
+                                className="h-4 w-4 accent-orange"
+                              />
+                              <span>
+                                {accountPlatformWords(acc.platform)}: {acc.displayName}
+                              </span>
+                            </label>
+                          );
+                        })}
+                      </div>
                     ) : (
                       <Notice tone="warn">
                         No {platformWords(platform)} account is connected.{" "}
                         <Link href="/accounts" className="font-semibold underline">Connect one on Accounts</Link>.
                       </Notice>
                     )}
-                  </div>
+                  </fieldset>
                 );
               })}
             </div>
