@@ -550,6 +550,14 @@ export function PlannerCalendar({
   }, [picked]);
   const accountName = (post: Post) =>
     accountList.find((option) => option.id === post.accountId)?.name ?? (post.accountId ? "An account no longer connected" : "No account");
+  const destinationOf = (post: Post): string | null => {
+    if (!post.accountId || !accounts) return null;
+    const account = accounts.find((each) => each.id === post.accountId);
+    if (!account) return "Disconnected account";
+    if (account.platform === "linkedin_member") return `Personal: ${account.displayName}`;
+    if (account.platform === "linkedin_organization") return `Page: ${account.displayName}`;
+    return account.displayName;
+  };
 
   const toggle = (set: Set<string>, value: string, update: (next: Set<string>) => void) => {
     const next = new Set(set);
@@ -799,7 +807,13 @@ export function PlannerCalendar({
                         <WeekCell key={id} id={id} hour={minutes % 60 === 0} isToday={isToday} isNow={isNow} drop={dropFor(id)}>
                           {(layout.cells.get(id) ?? []).map((item) =>
                             item.kind === "post" ? (
-                              <WeekPost key={item.post.id} post={item.post} picked={item.post.id === pickedId} onPick={(opener) => openPost(item.post, opener)} />
+                              <WeekPost
+                                key={item.post.id}
+                                post={item.post}
+                                destination={destinationOf(item.post)}
+                                picked={item.post.id === pickedId}
+                                onPick={(opener) => openPost(item.post, opener)}
+                              />
                             ) : (
                               weekDraft(item.draft, item.at)
                             ),
@@ -841,23 +855,30 @@ export function PlannerCalendar({
                         {day.day === 1 ? `${day.day} ${monthTitle(monthOf(day.key)).slice(0, 3)}` : day.day}
                       </div>
                       <div className="grid gap-1">
-                        {(byDay.get(day.key) ?? []).map((post) => (
-                          <button
-                            key={post.id}
-                            type="button"
-                            onClick={(event) => openPost(post, event.currentTarget)}
-                            aria-pressed={post.id === pickedId}
-                            className={`w-full rounded-[3px] border bg-white p-1.5 text-left ${post.id === pickedId ? "border-orange" : "border-line hover:border-navy"}`}
-                          >
-                            <span className="block font-semibold">
-                              {clockIn(post.scheduledFor, zone)} · {platformWords(post.platform)}
-                            </span>
-                            <span className="block truncate">{post.title ?? post.bodyText}</span>
-                            <span className="mt-0.5 block">
-                              <Badge tone={STATUS_TONE[post.status] ?? "neutral"}>{postStatusWords(post.status)}</Badge>
-                            </span>
-                          </button>
-                        ))}
+                        {(byDay.get(day.key) ?? []).map((post) => {
+                          const destination = destinationOf(post);
+                          return (
+                            <button
+                              key={post.id}
+                              type="button"
+                              onClick={(event) => openPost(post, event.currentTarget)}
+                              aria-pressed={post.id === pickedId}
+                              title={destination ?? undefined}
+                              className={`w-full rounded-[3px] border bg-white p-1.5 text-left ${post.id === pickedId ? "border-orange" : "border-line hover:border-navy"}`}
+                            >
+                              <span className="block font-semibold">
+                                {clockIn(post.scheduledFor, zone)} · {platformWords(post.platform)}
+                              </span>
+                              {destination ? (
+                                <span className="block truncate text-[11px] font-medium text-soft">{destination}</span>
+                              ) : null}
+                              <span className="block truncate">{post.title ?? post.bodyText}</span>
+                              <span className="mt-0.5 block">
+                                <Badge tone={STATUS_TONE[post.status] ?? "neutral"}>{postStatusWords(post.status)}</Badge>
+                              </span>
+                            </button>
+                          );
+                        })}
                         {(draftsOn.get(day.key) ?? []).map((draft) => (
                           <CalendarDraft
                             key={draft.id}
@@ -1131,19 +1152,31 @@ function WeekDraft({
 }
 
 /** A post in its half hour of the week, whatever its status: picking it opens it on the right. A post never moves here. */
-function WeekPost({ post, picked, onPick }: { post: Post; picked: boolean; onPick: (opener: HTMLElement) => void }) {
+function WeekPost({
+  post,
+  destination,
+  picked,
+  onPick,
+}: {
+  post: Post;
+  destination: string | null;
+  picked: boolean;
+  onPick: (opener: HTMLElement) => void;
+}) {
   return (
     <button
       type="button"
       onClick={(event) => onPick(event.currentTarget)}
       aria-pressed={picked}
+      title={destination ?? undefined}
       className={`grid w-full min-w-0 gap-0.5 rounded-[3px] border bg-white px-1 py-0.5 text-left text-[11px] leading-tight ${
         picked ? "border-orange" : "border-line hover:border-navy"
       }`}
     >
       <span className="flex min-w-0 items-center gap-1">
         <PlaceMark platform={post.platform} />
-        <span className="truncate font-semibold">{clockIn(post.scheduledFor, WEEK_ZONE)}</span>
+        <span className="shrink-0 font-semibold">{clockIn(post.scheduledFor, WEEK_ZONE)}</span>
+        {destination ? <span className="truncate font-medium text-soft">· {destination}</span> : null}
       </span>
       <span className="block truncate">{post.title ?? post.bodyText}</span>
       <span className="block">

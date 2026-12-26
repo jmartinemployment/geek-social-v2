@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { createManualPost, listMediaFiles, listSmartQueues, type CreateManualPostResult } from "@/app/(app)/planner/actions";
 import { MediaPickerField, type MediaPickerKind } from "@/components/planner/MediaPickerField";
 import { UtmParamsField } from "@/components/planner/UtmParamsField";
@@ -47,7 +47,7 @@ const QUICK_MEDIA_TYPES: readonly {
   hint: string;
   preferredPlatforms: readonly ManualPlatform[];
 }[] = [
-  { type: "authority_post", label: "Text", hint: "No file", preferredPlatforms: ["linkedin", "facebook"] },
+  { type: "authority_post", label: "Text", hint: ".txt or type", preferredPlatforms: ["linkedin", "facebook"] },
   { type: "graphic", label: "Image", hint: ".jpg .png .webp .gif", preferredPlatforms: ["linkedin", "facebook", "instagram", "google_business"] },
   { type: "carousel_images", label: "Carousel", hint: "2-10 images", preferredPlatforms: ["instagram", "linkedin", "facebook"] },
   { type: "carousel_pdf", label: "PDF", hint: ".pdf", preferredPlatforms: ["linkedin"] },
@@ -215,7 +215,10 @@ export function PostComposer({
 }: PostComposerProps) {
   const idPrefix = useId();
   const toast = useToast();
-  const [pending, startTransition] = useTransition();
+  const [transitionPending, startTransition] = useTransition();
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const pending = submitting || transitionPending;
   const [refreshingMedia, setRefreshingMedia] = useState(false);
   const [allQueues, setAllQueues] = useState<SmartQueue[]>(smartQueues);
   const [loadedQueues, setLoadedQueues] = useState(smartQueues.length > 0);
@@ -459,11 +462,44 @@ export function PostComposer({
   const effectiveInstagramCaption = selectedPlatforms.includes("instagram") ? effectiveCaptionFor("instagram") : "";
   const instagramHasUrl = selectedPlatforms.includes("instagram") && hasUrl(effectiveInstagramCaption);
 
+  const txtInputRef = useRef<HTMLInputElement | null>(null);
+
   const stripLinksForInstagram = () => {
     const cleaned = stripUrls(effectiveInstagramCaption);
     setPlatformCaptions((current) => ({ ...current, instagram: cleaned }));
     setActiveCaptionTab("instagram");
     toast.success("Removed links from your Instagram caption.");
+  };
+
+  const handleImportTxtFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".txt") && file.type && file.type !== "text/plain") {
+      setProblem("Choose a .txt plain text file.");
+      return;
+    }
+    if (file.size > 512 * 1024) {
+      setProblem("That .txt file is larger than 512 KB. Choose a smaller text file.");
+      return;
+    }
+    try {
+      const content = (await file.text()).replace(/\r\n/g, "\n").trim();
+      if (!content) {
+        setProblem(`"${file.name}" is empty.`);
+        return;
+      }
+      setProblem(null);
+      setActiveCaptionValue(content);
+      if (!title.trim()) {
+        const derivedTitle = file.name.replace(/\.txt$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 255);
+        if (derivedTitle) setTitle(derivedTitle);
+      }
+      toast.success(`Loaded text from ${file.name}.`);
+    } catch {
+      setProblem(`Could not read "${file.name}".`);
+    }
   };
 
   const resetForm = () => {
@@ -483,6 +519,7 @@ export function PostComposer({
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submittingRef.current) return;
     setProblem(null);
 
     if (selectedPlatforms.length === 0) return setProblem("Choose at least one platform.");
@@ -547,83 +584,95 @@ export function PostComposer({
       }
     }
 
+    submittingRef.current = true;
+    setSubmitting(true);
+
     startTransition(async () => {
-      const succeeded: ManualPlatform[] = [];
-      const failures: string[] = [];
+      let keepLockedForClose = false;
+      try {
+        const succeeded: ManualPlatform[] = [];
+        const failures: string[] = [];
 
-      const normalizedUtm = linkUrl.trim() ? normalizeUtmParams(utmParams) : null;
+        const normalizedUtm = linkUrl.trim() ? normalizeUtmParams(utmParams) : null;
 
-      for (const platform of selectedPlatforms) {
-        const allowFirstComment = supportsFirstComment(platform);
-        const allowHashtags = platform === "linkedin";
-        const isYt = isYouTubeVideo(postType, platform);
-        const captionForPlatform = effectiveCaptionFor(platform);
-        const allowUtm = platform !== "instagram" && normalizedUtm !== null;
+        for (const platform of selectedPlatforms) {
+          const allowFirstComment = supportsFirstComment(platform);
+          const allowHashtags = platform === "linkedin";
+          const isYt = isYouTubeVideo(postType, platform);
+          const captionForPlatform = effectiveCaptionFor(platform);
+          const allowUtm = platform !== "instagram" && normalizedUtm !== null;
 
-        const result: CreateManualPostResult = await onCreate({
-          draft: {
-            platform,
-            postType,
-            title: title.trim() || null,
-            bodyText: captionForPlatform,
-            mediaId:
-              postType === "carousel_images"
-                ? slideMediaIds[0]
-                : NEEDS_SINGLE_MEDIA(postType)
-                  ? mediaId
-                  : null,
-            ...(postType === "carousel_images" ? { slideMediaIds } : {}),
-            hashtags: allowHashtags ? parseHashtags(hashtagsRaw) : null,
-            linkUrl: linkUrl.trim() || null,
-            firstCommentText: allowFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
-          },
-          ...(deliveryMode === "queue" ? { queueId: queueByPlatform[platform] } : {}),
-          ...(willPublishOrSchedule
-            ? {
-                schedule: {
-                  accountId: accountByPlatform[platform],
-                  ...(deliveryMode === "now" ? { publishNow: true } : { scheduledFor: scheduledForIso }),
-                  ...(isYt && youTubePrivacy && youTubeMadeForKids !== null && youTubeAlteredContent !== null
-                    ? {
-                        youTube: {
-                          privacy: youTubePrivacy,
-                          madeForKids: youTubeMadeForKids,
-                          alteredContent: youTubeAlteredContent,
-                        },
-                      }
-                    : {}),
-                  ...(allowFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
-                  ...(allowUtm ? { utmParams: normalizedUtm } : {}),
-                },
-              }
-            : {}),
-        });
+          const result: CreateManualPostResult = await onCreate({
+            draft: {
+              platform,
+              postType,
+              title: title.trim() || null,
+              bodyText: captionForPlatform,
+              mediaId:
+                postType === "carousel_images"
+                  ? slideMediaIds[0]
+                  : NEEDS_SINGLE_MEDIA(postType)
+                    ? mediaId
+                    : null,
+              ...(postType === "carousel_images" ? { slideMediaIds } : {}),
+              hashtags: allowHashtags ? parseHashtags(hashtagsRaw) : null,
+              linkUrl: linkUrl.trim() || null,
+              firstCommentText: allowFirstComment && firstCommentText.trim() ? firstCommentText.trim() : null,
+            },
+            ...(deliveryMode === "queue" ? { queueId: queueByPlatform[platform] } : {}),
+            ...(willPublishOrSchedule
+              ? {
+                  schedule: {
+                    accountId: accountByPlatform[platform],
+                    ...(deliveryMode === "now" ? { publishNow: true } : { scheduledFor: scheduledForIso }),
+                    ...(isYt && youTubePrivacy && youTubeMadeForKids !== null && youTubeAlteredContent !== null
+                      ? {
+                          youTube: {
+                            privacy: youTubePrivacy,
+                            madeForKids: youTubeMadeForKids,
+                            alteredContent: youTubeAlteredContent,
+                          },
+                        }
+                      : {}),
+                    ...(allowFirstComment && firstCommentText.trim() ? { firstCommentText: firstCommentText.trim() } : {}),
+                    ...(allowUtm ? { utmParams: normalizedUtm } : {}),
+                  },
+                }
+              : {}),
+          });
 
-        if (result.ok) succeeded.push(platform);
-        else failures.push(`${platformWords(platform)}: ${result.error}`);
-      }
-
-      if (failures.length === 0) {
-        const count = succeeded.length;
-        if (deliveryMode === "now") {
-          toast.success(count === 1 ? "Post published." : `Published ${count} posts.`);
-        } else if (deliveryMode === "schedule") {
-          toast.success(count === 1 ? "Post created and scheduled." : `Created and scheduled ${count} posts.`);
-        } else if (deliveryMode === "queue") {
-          toast.success(count === 1 ? "Added post to Smart Queue." : `Added ${count} posts to Smart Queues.`);
-        } else {
-          toast.success(count === 1 ? "Draft saved to Calendar." : `Saved ${count} drafts to Calendar.`);
+          if (result.ok) succeeded.push(platform);
+          else failures.push(`${platformWords(platform)}: ${result.error}`);
         }
-        if (mode === "inline") resetForm();
-        onSuccess?.();
-        return;
-      }
 
-      if (succeeded.length > 0) {
-        setSelectedPlatforms((current) => current.filter((p) => !succeeded.includes(p)));
-        toast.success(`Completed ${succeeded.map(platformWords).join(", ")}.`);
+        if (failures.length === 0) {
+          const count = succeeded.length;
+          if (deliveryMode === "now") {
+            toast.success(count === 1 ? "Post published." : `Published ${count} posts.`);
+          } else if (deliveryMode === "schedule") {
+            toast.success(count === 1 ? "Post created and scheduled." : `Created and scheduled ${count} posts.`);
+          } else if (deliveryMode === "queue") {
+            toast.success(count === 1 ? "Added post to Smart Queue." : `Added ${count} posts to Smart Queues.`);
+          } else {
+            toast.success(count === 1 ? "Draft saved to Calendar." : `Saved ${count} drafts to Calendar.`);
+          }
+          if (mode === "inline") resetForm();
+          else keepLockedForClose = true;
+          onSuccess?.();
+          return;
+        }
+
+        if (succeeded.length > 0) {
+          setSelectedPlatforms((current) => current.filter((p) => !succeeded.includes(p)));
+          toast.success(`Completed ${succeeded.map(platformWords).join(", ")}.`);
+        }
+        setProblem(failures.join(" | "));
+      } finally {
+        if (!keepLockedForClose) {
+          submittingRef.current = false;
+          setSubmitting(false);
+        }
       }
-      setProblem(failures.join(" | "));
     });
   };
 
@@ -755,13 +804,32 @@ export function PostComposer({
         </div>
 
         <div className="space-y-2">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label htmlFor={`${idPrefix}-body`} className={labelClass}>
               {activeCaptionTab === "default" ? "Post text" : `${platformWords(activeCaptionTab)} caption override`}
             </label>
-            <span className={`text-xs font-medium ${overLimit ? "text-red-700" : "text-soft"}`}>
-              {activeCaptionValue.length.toLocaleString()} / {activeLimit.toLocaleString()} characters
-            </span>
+            <div className="flex items-center gap-2.5">
+              <input
+                ref={txtInputRef}
+                type="file"
+                accept=".txt,text/plain"
+                aria-label="Import .txt file"
+                disabled={pending}
+                onChange={(e) => void handleImportTxtFile(e)}
+                className="sr-only"
+              />
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => txtInputRef.current?.click()}
+                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-navy transition-colors hover:border-navy/60 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Import .txt
+              </button>
+              <span className={`text-xs font-medium ${overLimit ? "text-red-700" : "text-soft"}`}>
+                {activeCaptionValue.length.toLocaleString()} / {activeLimit.toLocaleString()} characters
+              </span>
+            </div>
           </div>
 
           {selectedPlatforms.length > 1 ? (

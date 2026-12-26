@@ -419,3 +419,96 @@ test("NewPostDialog previews and submits standardized utmParams when a link URL 
   await waitFor(() => assert.equal(closed, true));
   assert.deepEqual(receivedUtm, { campaign: "q4-launch-2026" });
 });
+
+test("NewPostDialog ignores rapid double-submit while creation is in flight so posts are never duplicated", async () => {
+  const calls: string[] = [];
+  let releaseFirst!: () => void;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount, facebookAccount]}
+        mediaFiles={[sampleImage]}
+        onListMedia={async () => ({ ok: true, media: [sampleImage] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          calls.push(input.draft.platform);
+          if (calls.length === 1) {
+            await new Promise<void>((resolve) => {
+              releaseFirst = resolve;
+            });
+          }
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ platform: input.draft.platform }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(view.getByRole("checkbox", { name: /Facebook/ }));
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Match Purchase Orders Before Paying." } });
+
+  const form = view.container.querySelector("form")!;
+  // Fire two submit events back-to-back before React commits transition pending state.
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+
+  await waitFor(() => assert.equal(typeof releaseFirst, "function"));
+  releaseFirst();
+
+  await waitFor(() => assert.equal(closed, true));
+  assert.deepEqual(calls, ["linkedin", "facebook"]);
+});
+
+test("NewPostDialog imports a .txt file into Post text and derives Title when blank", async () => {
+  let received: { title: string | null; bodyText: string } | null = null;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount]}
+        mediaFiles={[]}
+        onListMedia={async () => ({ ok: true, media: [] })}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          received = { title: input.draft.title ?? null, bodyText: input.draft.bodyText };
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ title: input.draft.title ?? null, bodyText: input.draft.bodyText }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  const fileInput = view.getByLabelText("Import .txt file") as HTMLInputElement;
+  const txtFile = new File(["Match Purchase Orders Before Paying.\n\nThree-way match saves margin."], "match_purchase_orders.txt", {
+    type: "text/plain",
+  });
+  fireEvent.change(fileInput, { target: { files: [txtFile] } });
+
+  await waitFor(() =>
+    assert.equal(
+      (view.getByLabelText(/Post text/) as HTMLTextAreaElement).value,
+      "Match Purchase Orders Before Paying.\n\nThree-way match saves margin.",
+    ),
+  );
+  assert.equal((view.getByLabelText(/Title/) as HTMLInputElement).value, "match purchase orders");
+
+  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
+  await waitFor(() => assert.equal(closed, true));
+  assert.deepEqual(received, {
+    title: "match purchase orders",
+    bodyText: "Match Purchase Orders Before Paying.\n\nThree-way match saves margin.",
+  });
+});

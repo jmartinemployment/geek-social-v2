@@ -1144,3 +1144,89 @@ test("Calendar dialogs offer Delete post with confirmation for drafts and non-pu
   fireEvent.click(within(cell("2026-12-02@600")).getByRole("button", { name: /Already published post/ }));
   assert.equal(dialog().queryByRole("button", { name: "Delete post" }), null);
 });
+
+test("Calendar post cards display the destination account (Personal vs Page and location) in Week and Month views", () => {
+  const accounts = [
+    {
+      id: "acc-li-personal",
+      workspaceId: "ws-1",
+      platform: "linkedin_member",
+      platformAccountId: "urn:li:person:1",
+      displayName: "Jeff Martin",
+      canRenew: true,
+      accessExpiresAt: null,
+      refreshExpiresAt: null,
+      status: "connected",
+      statusReason: null,
+      connectedAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+      demo: false,
+    },
+    {
+      id: "acc-li-org",
+      workspaceId: "ws-1",
+      platform: "linkedin_organization",
+      platformAccountId: "urn:li:organization:1",
+      displayName: "Geek @ Your Spot LLC",
+      canRenew: true,
+      accessExpiresAt: null,
+      refreshExpiresAt: null,
+      status: "connected",
+      statusReason: null,
+      connectedAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+      demo: false,
+    },
+    {
+      id: "acc-gbp",
+      workspaceId: "ws-1",
+      platform: "google_business",
+      platformAccountId: "loc-1",
+      displayName: "Geek @ Your Spot LLC (Delray Beach)",
+      canRenew: true,
+      accessExpiresAt: null,
+      refreshExpiresAt: null,
+      status: "connected",
+      statusReason: null,
+      connectedAt: "2026-12-01T00:00:00Z",
+      updatedAt: "2026-12-01T00:00:00Z",
+      demo: false,
+    },
+  ];
+
+  const posts = [
+    post("p-li-personal", { scheduledFor: "2026-12-03T15:00:00Z", platform: "linkedin", accountId: "acc-li-personal", title: "Personal post" }),
+    post("p-li-org", { scheduledFor: "2026-12-03T15:00:00Z", platform: "linkedin", accountId: "acc-li-org", title: "Company post" }),
+    post("p-gbp", { scheduledFor: "2026-12-03T15:00:00Z", platform: "google_business", accountId: "acc-gbp", title: "Local post" }),
+  ];
+
+  render(
+    <ToastProvider>
+      <PlannerCalendar
+        posts={posts}
+        drafts={[]}
+        accounts={accounts}
+        accountsProblem={null}
+        runOfDraft={{}}
+        capped={false}
+        draftsCapped={false}
+        approve={never("approved") as (draftId: string) => Promise<ApproveResult>}
+        approveDays={never("approved") as (from: string, to: string) => Promise<ApproveDaysResult>}
+        reschedule={never("moved") as (draftId: string, plannedAt: string) => Promise<RescheduleResult>}
+        editWords={never("edited") as (draftId: string, words: DraftWords) => Promise<EditWordsResult>}
+        dailyPlan={DEFAULT_DAILY_PLAN}
+      />
+    </ToastProvider>,
+  );
+
+  const slot = within(cell("2026-12-03@600"));
+  slot.getByText(/Personal: Jeff Martin/);
+  slot.getByText(/Page: Geek @ Your Spot LLC/);
+  slot.getByText(/Geek @ Your Spot LLC \(Delray Beach\)/);
+
+  // Switch to Month view and confirm destinations still appear on Month cards.
+  fireEvent.click(screen.getByRole("button", { name: "Month" }));
+  screen.getByText("Personal: Jeff Martin");
+  screen.getByText("Page: Geek @ Your Spot LLC");
+  screen.getByText("Geek @ Your Spot LLC (Delray Beach)");
+});
