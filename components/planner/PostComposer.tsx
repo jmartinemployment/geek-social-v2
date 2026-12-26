@@ -33,13 +33,26 @@ const PLATFORM_TYPES: Record<ManualPlatform, ManualPostType[]> = {
 };
 
 const FORMAT_LABELS: Record<ManualPostType, string> = {
-  authority_post: "Text post",
-  graphic: "Image / graphic",
-  carousel_images: "Multi-image carousel (2 to 10 slides)",
-  carousel_pdf: "PDF carousel (LinkedIn)",
-  short_video: "Short video / Reel",
-  video_long_form: "Long-form YouTube video",
+  authority_post: "Text post (no media)",
+  graphic: "Image / graphic (.jpg, .png, .webp, .gif, .avif)",
+  carousel_images: "Multi-image carousel (2 to 10 images: .jpg, .png, .webp)",
+  carousel_pdf: "PDF carousel (.pdf for LinkedIn)",
+  short_video: "Short video / Reel (.mp4, .mov, .webm)",
+  video_long_form: "Long-form YouTube video (.mp4, .mov, .webm)",
 };
+
+const QUICK_MEDIA_TYPES: readonly {
+  type: ManualPostType;
+  label: string;
+  hint: string;
+  preferredPlatforms: readonly ManualPlatform[];
+}[] = [
+  { type: "authority_post", label: "Text", hint: "No file", preferredPlatforms: ["linkedin", "facebook"] },
+  { type: "graphic", label: "Image", hint: ".jpg .png .webp .gif", preferredPlatforms: ["linkedin", "facebook", "instagram", "google_business"] },
+  { type: "carousel_images", label: "Carousel", hint: "2-10 images", preferredPlatforms: ["instagram", "linkedin", "facebook"] },
+  { type: "carousel_pdf", label: "PDF", hint: ".pdf", preferredPlatforms: ["linkedin"] },
+  { type: "short_video", label: "Video / Reel", hint: ".mp4 .mov .webm", preferredPlatforms: ["instagram", "facebook", "linkedin", "youtube"] },
+];
 
 const CHAR_LIMITS: Record<ManualPlatform, number> = {
   linkedin: 3000,
@@ -389,13 +402,36 @@ export function PostComposer({
   };
 
   const handleFormatChange = (next: ManualPostType) => {
+    const prevKind = pickerKindFor(postType);
+    const nextKind = pickerKindFor(next);
     setPostType(next);
-    if (next === "authority_post") {
+    if (next === "authority_post" || (prevKind !== nextKind && !(prevKind === "image" && nextKind === "multi_image"))) {
       setMediaId("");
       setSlideMediaIds([]);
     }
     setProblem(null);
     ensureReelLeadTime(selectedPlatforms, next);
+  };
+
+  const handleQuickMediaType = (next: ManualPostType, preferred: readonly ManualPlatform[]) => {
+    const compatibleSelected = selectedPlatforms.filter((p) => PLATFORM_TYPES[p].includes(next));
+    let nextPlatforms = compatibleSelected;
+    if (nextPlatforms.length === 0) {
+      const connectedPreferred = preferred.find((p) => accountsByPlatform[p].length > 0);
+      nextPlatforms = [connectedPreferred ?? preferred[0]];
+      setSelectedPlatforms(nextPlatforms);
+    } else if (compatibleSelected.length !== selectedPlatforms.length) {
+      setSelectedPlatforms(compatibleSelected);
+    }
+    const prevKind = pickerKindFor(postType);
+    const nextKind = pickerKindFor(next);
+    setPostType(next);
+    if (next === "authority_post" || (prevKind !== nextKind && !(prevKind === "image" && nextKind === "multi_image"))) {
+      setMediaId("");
+      setSlideMediaIds([]);
+    }
+    setProblem(null);
+    ensureReelLeadTime(nextPlatforms, next);
   };
 
   const effectiveCaptionFor = (platform: ManualPlatform): string => {
@@ -619,6 +655,35 @@ export function PostComposer({
     <form onSubmit={handleSubmit} className="flex flex-col">
       <div className={mode === "modal" ? "space-y-4 p-5" : "space-y-5"}>
         {problem ? <ErrorNote message={problem} /> : null}
+
+        <fieldset className="space-y-2">
+          <legend className={labelClass}>Media type to post</legend>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_MEDIA_TYPES.map((item) => {
+              const active =
+                postType === item.type || (item.type === "short_video" && postType === "video_long_form");
+              return (
+                <button
+                  key={item.type}
+                  type="button"
+                  disabled={pending}
+                  aria-pressed={active}
+                  onClick={() => handleQuickMediaType(item.type, item.preferredPlatforms)}
+                  className={`inline-flex flex-col items-start rounded-lg border px-3 py-1.5 text-left transition-colors ${
+                    active
+                      ? "border-navy bg-navy text-white shadow-2xs"
+                      : "border-slate-300 bg-white text-navy hover:border-navy/60 hover:bg-slate-50"
+                  }`}
+                >
+                  <span className="text-xs font-semibold leading-tight">{item.label}</span>
+                  <span className={`text-[10px] leading-tight ${active ? "text-slate-200" : "text-soft"}`}>
+                    {item.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <fieldset className="space-y-2">
           <legend className={labelClass}>Platforms</legend>

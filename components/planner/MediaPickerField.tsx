@@ -25,23 +25,70 @@ export interface MediaPickerFieldProps {
 const MAX_CAROUSEL_SLIDES = 10;
 const MIN_CAROUSEL_SLIDES = 2;
 
+export const EXTENSIONS_BY_KIND: Record<MediaPickerKind, readonly string[]> = {
+  image: ["jpg", "png", "webp", "gif", "avif"],
+  multi_image: ["jpg", "png", "webp", "gif", "avif"],
+  video: ["mp4", "mov", "webm"],
+  pdf: ["pdf"],
+};
+
+const EXTENSION_LABELS: Record<string, string> = {
+  jpg: ".jpg / .jpeg",
+  png: ".png",
+  webp: ".webp",
+  gif: ".gif",
+  avif: ".avif",
+  mp4: ".mp4",
+  mov: ".mov",
+  webm: ".webm",
+  pdf: ".pdf",
+};
+
+const MIME_TO_EXT: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+  "image/gif": "gif",
+  "image/avif": "avif",
+  "video/mp4": "mp4",
+  "video/quicktime": "mov",
+  "video/webm": "webm",
+  "application/pdf": "pdf",
+};
+
+/** Returns the canonical lowercase extension (normalizing .jpeg to jpg) from MIME type or filename. */
+export function mediaExtensionOf(file: Pick<MediaItem, "name" | "contentType">): string {
+  const ct = file.contentType.toLowerCase().split(";")[0].trim();
+  if (MIME_TO_EXT[ct]) return MIME_TO_EXT[ct];
+  const dot = file.name.lastIndexOf(".");
+  if (dot >= 0 && dot < file.name.length - 1) {
+    const raw = file.name.slice(dot + 1).toLowerCase();
+    return raw === "jpeg" ? "jpg" : raw;
+  }
+  return "";
+}
+
 export function mediaPreviewUrl(mediaId: string): string {
   return `/api/media/${encodeURIComponent(mediaId)}/preview`;
 }
 
 function matchesKind(file: MediaItem, kind: MediaPickerKind): boolean {
   const ct = file.contentType.toLowerCase();
-  if (kind === "image" || kind === "multi_image") return ct.startsWith("image/");
+  if (kind === "image" || kind === "multi_image") {
+    // Exclude SVG logos: social platforms reject SVG as post media.
+    return ct.startsWith("image/") && ct !== "image/svg+xml";
+  }
   if (kind === "video") return ct.startsWith("video/");
   return ct === "application/pdf";
 }
 
 function acceptForKind(kind: MediaPickerKind): string {
   if (kind === "image" || kind === "multi_image") {
-    return "image/png,image/jpeg,image/webp,image/avif,image/gif";
+    return "image/png,image/jpeg,image/webp,image/avif,image/gif,.jpg,.jpeg,.png,.webp,.avif,.gif";
   }
-  if (kind === "video") return "video/*";
-  return "application/pdf";
+  if (kind === "video") return "video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm";
+  return "application/pdf,.pdf";
 }
 
 function fallbackContentType(kind: MediaPickerKind): string {
@@ -65,7 +112,7 @@ function uploadButtonLabel(kind: MediaPickerKind): string {
 }
 
 /**
- * Reusable searchable visual media picker with a universal browser file upload button
+ * Reusable searchable visual media picker with extension filtering and a universal browser file upload button
  * (works in Chrome, Safari, Firefox, and Edge via standard file input + signed upload ticket).
  * Supports single image, video, PDF, and ordered multi-image carousels (2 to 10 slides).
  */
@@ -88,12 +135,15 @@ export function MediaPickerField({
   const toast = useToast();
   const [search, setSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState<"source" | "all">("source");
+  const [extFilter, setExtFilter] = useState<string>("all");
   const [uploading, setUploading] = useState(false);
   const [uploadPercent, setUploadPercent] = useState<number | null>(null);
 
   const isMulti = kind === "multi_image";
   const isImageKind = kind === "image" || kind === "multi_image";
   const accept = acceptForKind(kind);
+  const kindExtensions = EXTENSIONS_BY_KIND[kind];
+  const effectiveExt = extFilter === "all" || kindExtensions.includes(extFilter) ? extFilter : "all";
 
   const matchingKind = useMemo(
     () =>
@@ -115,15 +165,26 @@ export function MediaPickerField({
 
   const effectiveFilter = sourceFilter === "source" && sourceCount === 0 ? "all" : sourceFilter;
 
+  const countsByExt = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const file of matchingKind) {
+      if (effectiveFilter === "source" && file.kind !== "source") continue;
+      const ext = mediaExtensionOf(file);
+      if (ext) counts.set(ext, (counts.get(ext) ?? 0) + 1);
+    }
+    return counts;
+  }, [matchingKind, effectiveFilter]);
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return matchingKind.filter((file) => {
       const keepSelected = isMulti ? selectedIds.includes(file.mediaId) : file.mediaId === value;
       if (effectiveFilter === "source" && file.kind !== "source" && !keepSelected) return false;
+      if (effectiveExt !== "all" && mediaExtensionOf(file) !== effectiveExt && !keepSelected) return false;
       if (query && !file.name.toLowerCase().includes(query) && !keepSelected) return false;
       return true;
     });
-  }, [matchingKind, effectiveFilter, search, value, selectedIds, isMulti]);
+  }, [matchingKind, effectiveFilter, effectiveExt, search, value, selectedIds, isMulti]);
 
   const uploadSingleFile = async (file: File): Promise<MediaItem | null> => {
     const contentType = file.type || fallbackContentType(kind);
@@ -438,8 +499,30 @@ export function MediaPickerField({
               disabled={busy}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Filter by filename..."
-              className={`${fieldClass} min-w-[160px] flex-1`}
+              className={`${fieldClass} min-w-[140px] flex-1`}
             />
+            {kindExtensions.length > 1 ? (
+              <select
+                aria-label="Filter by file extension"
+                value={effectiveExt}
+                disabled={busy}
+                onChange={(e) => setExtFilter(e.target.value)}
+                className={`${fieldClass} w-auto shrink-0`}
+              >
+                <option value="all">
+                  All {kind === "video" ? "video" : "image"} types
+                </option>
+                {kindExtensions.map((ext) => (
+                  <option key={ext} value={ext}>
+                    {EXTENSION_LABELS[ext] ?? `.${ext}`} ({countsByExt.get(ext) ?? 0})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-xs font-semibold text-navy">
+                .pdf
+              </span>
+            )}
             {sourceCount > 0 ? (
               <div
                 role="group"
@@ -483,11 +566,14 @@ export function MediaPickerField({
                   ? "No files match your filter"
                   : `Choose a file (${filtered.length} shown, newest first)`}
               </option>
-              {filtered.slice(0, 100).map((file) => (
-                <option key={file.mediaId} value={file.mediaId}>
-                  {file.name} ({file.createdAt.slice(0, 10)})
-                </option>
-              ))}
+              {filtered.slice(0, 100).map((file) => {
+                const ext = mediaExtensionOf(file);
+                return (
+                  <option key={file.mediaId} value={file.mediaId}>
+                    {ext ? `[${ext.toUpperCase()}] ` : ""}{file.name} ({file.createdAt.slice(0, 10)})
+                  </option>
+                );
+              })}
             </select>
           ) : null}
 
