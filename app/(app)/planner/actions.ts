@@ -316,6 +316,16 @@ export async function deletePost(postId: string): Promise<ActionResult> {
   return result;
 }
 
+/** Moves a scheduled, failed, or not-sent post to a new future date and time, re-arming its timer on GeekAPI. */
+export async function reschedulePost(postId: string, scheduledFor: string): Promise<ActionResult> {
+  const result = await act(async () => {
+    await actionApi.reschedulePost(postId, scheduledFor);
+    return "Post rescheduled.";
+  });
+  if (result.ok) refresh();
+  return result;
+}
+
 /**
  * Send now: sends a post now, through its account, before its time. GeekAPI claims the post before it sends, so one it does not take
  * says why in GeekAPI's words and sends nothing. The list is read again whatever GeekAPI answered, since a refusal means the post has

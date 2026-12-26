@@ -150,6 +150,17 @@ export function publishingApi(send: Send) {
     schedule: async (request: ScheduleRequest) => readChecked(await send(posts, json(request)), postSchema, "the scheduled post"),
     /** Deletes a scheduled post (unscheduling it) or a failed one; the draft stays. Refused (409) for one being sent or sent. */
     deletePost: async (postId: string) => readChecked(await send(`${posts}/${id(postId)}`, { method: "DELETE" }), postSchema, "the removed post"),
+    /** Moves a scheduled, failed, or not-sent post to a new future date/time. Refused (409) for one being sent or already published. */
+    reschedulePost: async (postId: string, scheduledFor: string) =>
+      readChecked(
+        await send(`${posts}/${id(postId)}/schedule`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ scheduledFor }),
+        }),
+        postSchema,
+        "the rescheduled post",
+      ),
     /**
      * Send now: sends a post now, through its account, before its time. GeekAPI claims the post first, so one it does not take
      * (being sent or sent, failed in a way whose cause must be fixed, or a Reel not yet prepared) answers 409 with its own

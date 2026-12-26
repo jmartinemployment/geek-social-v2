@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { deletePost, releasePost, schedulePost } from "@/app/(app)/planner/actions";
+import { deletePost, releasePost, reschedulePost, schedulePost } from "@/app/(app)/planner/actions";
 import { useToast } from "@/components/Toaster";
 import { Time } from "@/components/Time";
 import { Badge, ErrorNote, Notice, buttonClass, fieldClass, labelClass, type BadgeTone } from "@/components/ui";
@@ -90,33 +90,91 @@ export { MOVE_TO_RETRY };
 
 const isUnderWay = (post: Post) => (UNDER_WAY_POST_STATUSES as readonly string[]).includes(post.status);
 
+/** Action signature used by PostLine to reschedule a post (injectable in unit tests). */
+export type ReschedulePostFn = typeof reschedulePost;
+
+function formatLocalDateTime(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function defaultRescheduleInput(scheduledFor: string, reel: boolean): string {
+  const minLeadMs = (reel ? 35 : 5) * 60_000;
+  const parsed = new Date(scheduledFor);
+  if (!Number.isNaN(parsed.getTime()) && parsed.getTime() > Date.now() + minLeadMs) {
+    return formatLocalDateTime(parsed);
+  }
+  const fallback = new Date(Date.now() + Math.max(60 * 60_000, minLeadMs));
+  fallback.setSeconds(0, 0);
+  return formatLocalDateTime(fallback);
+}
+
 /**
  * One post of a draft: when a scheduled post goes out (GeekAPI sends it then, with nothing pressed) and through which account, with
- * Send now to send it before then (after one more click, since it cannot be taken back here) and unscheduling it (which deletes the
- * post and keeps the draft); that it is being sent, where a published post is, or why a post failed or was not sent (and removing
- * that record). A Reel is prepared by Meta 30 minutes before its time, so Send now opens only once it has been. A failed post whose
- * cause has passed (it missed its time, or the network was still processing) can be sent now, or given a new time through
- * `onPickTime`, which opens the draft's schedule form on its account.
+ * Send now to send it before then (after one more click, since it cannot be taken back here), Reschedule to move it to another date
+ * and/or time, and unscheduling it (which deletes the post and keeps the draft); that it is being sent, where a published post is, or
+ * why a post failed or was not sent (with Reschedule or Remove). A Reel is prepared by Meta 30 minutes before its time, so Send now
+ * opens only once it has been and rescheduling requires at least 30 minutes lead time.
  */
 export function PostLine({
   post,
   scheduling,
   onPickTime,
   movable = false,
+  onReschedulePost = reschedulePost,
 }: {
   post: Post;
   scheduling: Scheduling;
   onPickTime?: (accountId: string | null) => void;
   /** Its draft is a daily or campaign draft, moved on the calendar: a failed post says how to bring it back for approval. */
   movable?: boolean;
+  onReschedulePost?: ReschedulePostFn;
 }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, run] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const [releasing, startRelease] = useTransition();
+  const [reschedulingOpen, setReschedulingOpen] = useState(false);
+  const [rescheduleLocal, setRescheduleLocal] = useState("");
+  const [rescheduling, startReschedule] = useTransition();
   const toast = useToast();
   const account = scheduling.ok && post.accountId ? scheduling.accounts.find((a) => a.id === post.accountId) : undefined;
   const through = account ? account.displayName : "an account no longer connected";
+  const reel = isReel(post.postType, post.platform);
+  const canReschedule = !movable && (post.status === "scheduled" || post.status === "failed" || post.status === "not_sent");
+
+  const openReschedule = () => {
+    setProblem(null);
+    setConfirming(false);
+    setRescheduleLocal(defaultRescheduleInput(post.scheduledFor, reel));
+    setReschedulingOpen(true);
+  };
+
+  const submitReschedule = () => {
+    setProblem(null);
+    const timeProblem = scheduleProblem(rescheduleLocal, Date.now(), {
+      reel,
+      accessEndsAt: account ? accessEndsAt(account) : null,
+    });
+    if (timeProblem) {
+      setProblem(timeProblem);
+      return;
+    }
+    const at = instantOf(rescheduleLocal);
+    if (!at) {
+      setProblem("Choose a date and a time.");
+      return;
+    }
+    startReschedule(async () => {
+      const answer = await onReschedulePost(post.id, at.toISOString());
+      if (answer.ok) {
+        setReschedulingOpen(false);
+        toast.success(answer.message ?? "Post rescheduled.");
+      } else {
+        setProblem(answer.error);
+      }
+    });
+  };
 
   const remove = (done: string) =>
     run(async () => {
@@ -128,7 +186,7 @@ export function PostLine({
 
   const network = platformWords(post.platform);
   // Meta prepares a Reel half an hour before its time; until then there is nothing for Send now to send.
-  const unprepared = isReel(post.postType, post.platform) && post.preparedAt === null;
+  const unprepared = reel && post.preparedAt === null;
 
   const release = () =>
     startRelease(async () => {
@@ -163,10 +221,15 @@ export function PostLine({
     </>
   );
   const sendNow = (
-    <button type="button" className={buttonClass.primary} disabled={busy || releasing || unprepared} onClick={() => setConfirming(true)}>
+    <button type="button" className={buttonClass.primary} disabled={busy || releasing || rescheduling || unprepared} onClick={() => setConfirming(true)}>
       Send now
     </button>
   );
+  const rescheduleButton = canReschedule ? (
+    <button type="button" className={buttonClass.secondary} disabled={busy || releasing || rescheduling} onClick={openReschedule}>
+      Reschedule
+    </button>
+  ) : null;
 
   let line: React.ReactNode;
   if (post.status === "scheduled") {
@@ -181,7 +244,8 @@ export function PostLine({
           ) : (
             <>
               {sendNow}
-              <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => remove("Unscheduled. The draft stays.")}>
+              {!reschedulingOpen ? rescheduleButton : null}
+              <button type="button" className={buttonClass.secondary} disabled={busy || releasing || rescheduling} onClick={() => remove("Unscheduled. The draft stays.")}>
                 {busy ? "Unscheduling…" : "Unschedule"}
               </button>
             </>
@@ -210,9 +274,12 @@ export function PostLine({
         <p className="text-sm">
           {NOT_SENT_REASON} It was due <Time value={post.scheduledFor} /> through {through}.
         </p>
-        <button type="button" className={buttonClass.secondary} disabled={busy} onClick={() => remove("Removed the post that was not sent. The draft stays.")}>
-          {busy ? "Removing…" : "Remove"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {!reschedulingOpen ? rescheduleButton : null}
+          <button type="button" className={buttonClass.secondary} disabled={busy || rescheduling} onClick={() => remove("Removed the post that was not sent. The draft stays.")}>
+            {busy ? "Removing…" : "Remove"}
+          </button>
+        </div>
       </div>
     );
   } else if (post.status === "failed") {
@@ -235,12 +302,13 @@ export function PostLine({
           ) : (
             <>
               {tryAgain && !unprepared ? sendNow : null}
+              {!reschedulingOpen ? rescheduleButton : null}
               {tryAgain && onPickTime ? (
-                <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => onPickTime(post.accountId)}>
+                <button type="button" className={buttonClass.secondary} disabled={busy || releasing || rescheduling} onClick={() => onPickTime(post.accountId)}>
                   Pick a new time
                 </button>
               ) : null}
-              <button type="button" className={buttonClass.secondary} disabled={busy || releasing} onClick={() => remove("Removed the failed post. The draft stays.")}>
+              <button type="button" className={buttonClass.secondary} disabled={busy || releasing || rescheduling} onClick={() => remove("Removed the failed post. The draft stays.")}>
                 {busy ? "Removing…" : "Remove"}
               </button>
             </>
@@ -262,6 +330,32 @@ export function PostLine({
   return (
     <li className="space-y-2 border-t border-border pt-2 first:border-t-0 first:pt-0">
       {line}
+      {canReschedule && reschedulingOpen ? (
+        <div className="space-y-2 rounded-lg border border-line bg-slate-50/80 p-3">
+          <label htmlFor={`reschedule-${post.id}`} className={labelClass}>
+            New date and time (your time zone)
+          </label>
+          <input
+            id={`reschedule-${post.id}`}
+            type="datetime-local"
+            className={fieldClass}
+            value={rescheduleLocal}
+            onChange={(event) => setRescheduleLocal(event.target.value)}
+            disabled={rescheduling}
+          />
+          {reel ? (
+            <p className="text-xs text-muted-foreground">At least 30 minutes ahead: Meta prepares a Reel half an hour before it goes out.</p>
+          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={buttonClass.primary} disabled={rescheduling} onClick={submitReschedule}>
+              {rescheduling ? "Saving…" : "Save new time"}
+            </button>
+            <button type="button" className={buttonClass.secondary} disabled={rescheduling} onClick={() => { setReschedulingOpen(false); setProblem(null); }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       {post.firstCommentStatus || post.mediaPreflightJson ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {post.firstCommentStatus ? (
