@@ -39,19 +39,41 @@ export interface WorkspaceView {
   role?: WorkspaceRole | string;
 }
 
+export interface AgencyWorkspaceSummary {
+  workspace: Workspace;
+  role: WorkspaceRole | string;
+  connectedAccountsCount: number;
+  needsReconnectCount: number;
+  scheduledPostsCount: number;
+  failedPostsCount: number;
+  pendingReviewDraftsCount: number;
+}
+
+const workspaceSchema = z.object({
+  id: z.string().min(1),
+  ownerUserId: z.string().min(1),
+  name: z.string(),
+  storageQuotaBytes: z.number(),
+  createdAt: z.string().min(1),
+  demo: z.boolean(),
+  aiConsentAcceptedAt: z.string().nullable().optional(),
+});
+
 const workspaceViewSchema = z.object({
-  workspace: z.object({
-    id: z.string().min(1),
-    ownerUserId: z.string().min(1),
-    name: z.string(),
-    storageQuotaBytes: z.number(),
-    createdAt: z.string().min(1),
-    demo: z.boolean(),
-    aiConsentAcceptedAt: z.string().nullable().optional(),
-  }),
+  workspace: workspaceSchema,
   ragAccess: z.boolean(),
   role: z.string().min(1).optional(),
 }) satisfies z.ZodType<WorkspaceView>;
+
+const agencyWorkspaceSummarySchema = z.object({
+  workspace: workspaceSchema,
+  role: z.string().min(1),
+  connectedAccountsCount: z.number().int().nonnegative(),
+  needsReconnectCount: z.number().int().nonnegative(),
+  scheduledPostsCount: z.number().int().nonnegative(),
+  failedPostsCount: z.number().int().nonnegative(),
+  pendingReviewDraftsCount: z.number().int().nonnegative(),
+}) satisfies z.ZodType<AgencyWorkspaceSummary>;
 
 /** GeekAPI's api/workspace. The workspace is never named: GeekAPI finds it from the token's subject. */
 export function workspaceApi(send: Send) {
@@ -66,6 +88,12 @@ export function workspaceApi(send: Send) {
       ),
     workspaces: async () =>
       readChecked(await send("/api/workspace/all"), z.array(workspaceViewSchema), "your workspaces"),
+    agencySummary: async () =>
+      readChecked(
+        await send("/api/workspace/agency-summary"),
+        z.array(agencyWorkspaceSummarySchema),
+        "your client workspaces summary",
+      ),
     createWorkspace: async (name: string) => readChecked(await send("/api/workspace", json({ name }, "POST")), workspaceViewSchema, "your new workspace"),
     createClientWorkspace: async (name: string) =>
       readChecked(await send("/api/workspace/client", json({ name }, "POST")), workspaceViewSchema, "your new client workspace"),

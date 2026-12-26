@@ -53,6 +53,7 @@ export interface CreatedReviewLinkView {
   link: ClientReviewLink;
   token: string;
   reviewPath: string;
+  emailSent?: boolean;
 }
 
 export interface ScopedReviewDraft {

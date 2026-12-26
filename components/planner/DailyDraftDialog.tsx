@@ -169,7 +169,7 @@ export function DailyDraftDialog({
   loadComments?: (draftId: string) => Promise<CommentsResult>;
   addComment?: (draftId: string, body: string) => Promise<CommentResult>;
   resolveComment?: (draftId: string, commentId: string, resolved: boolean) => Promise<CommentResult>;
-  createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number) => Promise<ReviewLinkResult>;
+  createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number, recipientEmail?: string) => Promise<ReviewLinkResult>;
   role?: string;
   /** The post that publishes the draft, when it has one and it is read. */
   post?: Pick<Post, "status" | "firstCommentText" | "firstCommentStatus" | "utmParamsJson" | "mediaPreflightJson" | "errorMessage"> | null;
@@ -210,6 +210,7 @@ export function DailyDraftDialog({
   // Client review link inline form state
   const [linkOpen, setLinkOpen] = useState(false);
   const [recipientLabel, setRecipientLabel] = useState("Client reviewer");
+  const [recipientEmail, setRecipientEmail] = useState("");
   const [generatedLinkUrl, setGeneratedLinkUrl] = useState<string | null>(null);
   const [linkCopied, setLinkCopied] = useState(false);
 
@@ -464,7 +465,8 @@ export function DailyDraftDialog({
       setProblem(null);
       setLinkCopied(false);
       try {
-        const res = await createReviewLink([current.id], label, 7);
+        const email = recipientEmail.trim() || undefined;
+        const res = await createReviewLink([current.id], label, 7, email);
         if (!res.ok) {
           setProblem(res.error);
           return;
@@ -472,6 +474,9 @@ export function DailyDraftDialog({
         const origin = typeof window !== "undefined" ? window.location.origin : "";
         const fullUrl = `${origin}${res.created.reviewPath}`;
         setGeneratedLinkUrl(fullUrl);
+        if (res.created.emailSent && email) {
+          setReviewNotice(`Review link emailed to ${email}.`);
+        }
         if (typeof navigator !== "undefined" && navigator.clipboard) {
           try {
             await navigator.clipboard.writeText(fullUrl);
@@ -966,7 +971,7 @@ export function DailyDraftDialog({
         {linkOpen ? (
           <div className="border-t border-line bg-ground px-5 py-3.5 text-sm">
             <div className="flex flex-wrap items-end gap-2">
-              <div className="min-w-[14rem] flex-1">
+              <div className="min-w-[12rem] flex-1">
                 <label htmlFor={`${fieldId}-recipient`} className={labelClass}>
                   External reviewer label
                 </label>
@@ -980,8 +985,22 @@ export function DailyDraftDialog({
                   className={`${fieldClass} mt-1`}
                 />
               </div>
+              <div className="min-w-[13rem] flex-1">
+                <label htmlFor={`${fieldId}-recipient-email`} className={labelClass}>
+                  Client email (optional)
+                </label>
+                <input
+                  id={`${fieldId}-recipient-email`}
+                  type="email"
+                  value={recipientEmail}
+                  onChange={(e) => setRecipientEmail(e.currentTarget.value)}
+                  placeholder="client@company.com"
+                  maxLength={256}
+                  className={`${fieldClass} mt-1`}
+                />
+              </div>
               <button type="button" disabled={linkPending || !recipientLabel.trim()} onClick={onCreateReviewLink} className={buttonClass.secondary}>
-                {linkPending ? "Creating…" : "Create 7-day link"}
+                {linkPending ? "Creating…" : recipientEmail.trim() ? "Email 7-day link" : "Create 7-day link"}
               </button>
               <button type="button" onClick={() => setLinkOpen(false)} className={buttonClass.quiet}>
                 Cancel

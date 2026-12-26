@@ -9,7 +9,7 @@ const NAV_GROUPS = [
   { label: "Create & Publish", hrefs: ["/post", "/videos", "/planner", "/queues"] as readonly string[] },
   { label: "Engage & Insights", hrefs: ["/analytics", "/inbox", "/ideas"] as readonly string[] },
   { label: "Brand & Assets", hrefs: ["/brand", "/team", "/library", "/uploads", "/ctas"] as readonly string[] },
-  { label: "Connections", hrefs: ["/accounts"] as readonly string[] },
+  { label: "Connections", hrefs: ["/accounts", "/agency"] as readonly string[] },
 ] as const;
 
 /** The section a path belongs to: each holds everything under its own address (Post holds every earlier post, /post/<id>). */

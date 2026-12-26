@@ -189,8 +189,16 @@ export function publishingApi(send: Send) {
       readAnswer<DisconnectOutcome>(await send(`${accounts}/${id(accountId)}`, { method: "DELETE" })),
 
     /** External client review magic links scoped to explicit draft ids. */
-    createReviewLink: async (draftIds: string[], recipientLabel: string, expiresInDays = 7) =>
-      readAnswer<CreatedReviewLinkView>(await send("/api/publishing/review-links", json({ draftIds, recipientLabel, expiresInDays }))),
+    createReviewLink: async (
+      draftIds: string[],
+      recipientLabel: string,
+      expiresInDays = 7,
+      recipientEmail?: string,
+      appOrigin?: string,
+    ) =>
+      readAnswer<CreatedReviewLinkView>(
+        await send("/api/publishing/review-links", json({ draftIds, recipientLabel, expiresInDays, recipientEmail, appOrigin })),
+      ),
     reviewLinks: async () =>
       readAnswer<ClientReviewLink[]>(await send("/api/publishing/review-links")),
     revokeReviewLink: async (linkId: string) =>

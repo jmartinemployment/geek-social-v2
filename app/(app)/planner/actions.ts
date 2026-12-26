@@ -1,6 +1,7 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { headers } from "next/headers";
 import { ApiError } from "@/lib/api-error";
 import { act, actionApi, type ActionResult } from "@/lib/geekapi/server";
 import type { CreatedReviewLinkView, DraftComment } from "@/lib/geekapi/review-types";
@@ -380,17 +381,111 @@ export async function resolveDraftComment(draftId: string, commentId: string, re
   }
 }
 
-/** Creates an opaque SHA-256 hashed client review link scoped strictly to the given draft ids. */
+async function resolveRequestOrigin(): Promise<string | undefined> {
+  const hdrs = await headers();
+  const origin = hdrs.get("origin");
+  if (origin && /^https?:\/\//i.test(origin)) return origin;
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host");
+  if (!host) return undefined;
+  const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+/** Creates an opaque SHA-256 hashed client review link scoped strictly to the given draft ids, optionally emailing the client. */
 export async function createClientReviewLink(
   draftIds: string[],
   recipientLabel: string,
   expiresInDays = 7,
+  recipientEmail?: string,
 ): Promise<ReviewLinkResult> {
   try {
-    const created = await actionApi.createReviewLink(draftIds, recipientLabel, expiresInDays);
+    const trimmedEmail = recipientEmail?.trim() || undefined;
+    const origin = trimmedEmail ? await resolveRequestOrigin() : undefined;
+    const created = await actionApi.createReviewLink(draftIds, recipientLabel, expiresInDays, trimmedEmail, origin);
     return { ok: true, created };
   } catch (err) {
     if (!(err instanceof ApiError)) throw err;
     return { ok: false, error: err.message };
   }
+}
+
+export interface BulkImportRowInput {
+  rowNumber: number;
+  platform: string;
+  postType: string;
+  caption: string;
+  title?: string;
+  linkUrl?: string;
+  scheduledFor?: string;
+  firstComment?: string;
+  utmParams?: UtmParams;
+}
+
+export type BulkImportResult =
+  | { ok: true; createdCount: number; scheduledCount: number; failures: string[] }
+  | { ok: false; error: string };
+
+/** Imports up to 100 validated CSV rows into the workspace as drafts and optionally schedules rows with future timestamps. */
+export async function importBulkCsvPosts(rows: BulkImportRowInput[]): Promise<BulkImportResult> {
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return { ok: false, error: "Add at least one valid row to import." };
+  }
+  if (rows.length > 100) {
+    return { ok: false, error: "Import at most 100 rows per batch." };
+  }
+
+  let accountByPlatform = new Map<string, string>();
+  try {
+    const { accounts } = await actionApi.accounts();
+    for (const acc of accounts) {
+      if (acc.status === "connected" && !accountByPlatform.has(acc.platform.toLowerCase())) {
+        accountByPlatform.set(acc.platform.toLowerCase(), acc.id);
+      }
+    }
+  } catch {
+    accountByPlatform = new Map();
+  }
+
+  let createdCount = 0;
+  let scheduledCount = 0;
+  const failures: string[] = [];
+
+  for (const row of rows) {
+    try {
+      const draftReq: CreateDraftRequest = {
+        platform: row.platform,
+        postType: row.postType || "authority_post",
+        bodyText: row.caption.trim(),
+        title: row.title?.trim() || undefined,
+        linkUrl: row.linkUrl?.trim() || undefined,
+      };
+      const draft = await actionApi.createDraft(draftReq);
+      createdCount += 1;
+
+      const accountId = accountByPlatform.get(row.platform.toLowerCase());
+      if (row.scheduledFor && accountId) {
+        const ts = new Date(row.scheduledFor);
+        if (!Number.isNaN(ts.getTime()) && ts.getTime() > Date.now() + 60_000) {
+          const normalizedUtm = normalizeUtmParams(row.utmParams);
+          try {
+            await actionApi.schedule({
+              draftId: draft.id,
+              accountId,
+              scheduledFor: ts.toISOString(),
+              firstCommentText: row.firstComment?.trim() || undefined,
+              utmParams: normalizedUtm ?? undefined,
+            });
+            scheduledCount += 1;
+          } catch (schedErr) {
+            failures.push(`Row ${row.rowNumber} saved as draft but could not schedule (${schedErr instanceof Error ? schedErr.message : "refused"})`);
+          }
+        }
+      }
+    } catch (err) {
+      failures.push(`Row ${row.rowNumber}: ${err instanceof Error ? err.message : "import failed"}`);
+    }
+  }
+
+  refresh();
+  return { ok: true, createdCount, scheduledCount, failures };
 }

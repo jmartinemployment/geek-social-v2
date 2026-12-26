@@ -25,6 +25,7 @@ test("the dashboard lists every section of the app, in order, each a link to its
       ["Media Server", "/uploads"],
       ["CTA library", "/ctas"],
       ["Accounts", "/accounts"],
+      ["Clients", "/agency"],
     ],
   );
 });

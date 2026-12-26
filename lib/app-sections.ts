@@ -14,4 +14,5 @@ export const APP_SECTIONS = [
   { href: "/uploads", label: "Media Server", about: "Files waiting to be posted." },
   { href: "/ctas", label: "CTA library", about: "The calls to action a run may close an article on." },
   { href: "/accounts", label: "Accounts", about: "The networks your posts go to." },
+  { href: "/agency", label: "Clients", about: "Multi-client workspace health, reconnect alerts, failed posts, and one-click switching." },
 ] as const;

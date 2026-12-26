@@ -18,6 +18,7 @@ import { OrphanPost } from "@/app/(app)/planner/DraftCard";
 import { PlannerListBoard } from "@/app/(app)/planner/PlannerListBoard";
 import type { Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { LiveRefresh } from "@/components/LiveRefresh";
+import { BulkImportButton } from "@/components/planner/BulkImportDialog";
 import { NewPostButton } from "@/components/planner/NewPostDialog";
 import { PlannerCalendar } from "@/components/planner/PlannerCalendar";
 import { Notice, PageFrame, Panel, ReadFailed, Skeleton, buttonClass, counted } from "@/components/ui";
@@ -133,6 +134,7 @@ async function PlannerBody({ searchParams }: { searchParams: PageProps<"/planner
           <span className={`${buttonClass.primary} pointer-events-none`} aria-current="page">
             List
           </span>
+          <BulkImportButton accounts={accounts.ok ? accounts.value.accounts : null} className={buttonClass.onNavy} />
           <NewPostButton
             accounts={accounts.ok ? accounts.value.accounts : null}
             mediaFiles={mediaFiles}

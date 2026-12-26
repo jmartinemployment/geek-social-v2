@@ -43,6 +43,24 @@ export interface WorkspaceInvitePreview {
   status: "pending" | "expired" | "accepted" | "revoked" | string;
 }
 
+export interface AgencyWorkspaceSummary {
+  workspace: {
+    id: string;
+    ownerUserId: string;
+    name: string;
+    storageQuotaBytes: number;
+    createdAt: string;
+    demo: boolean;
+    aiConsentAcceptedAt?: string | null;
+  };
+  role: WorkspaceRole | string;
+  connectedAccountsCount: number;
+  needsReconnectCount: number;
+  scheduledPostsCount: number;
+  failedPostsCount: number;
+  pendingReviewDraftsCount: number;
+}
+
 export function memberDisplayLabel(member: Pick<WorkspaceMember, "displayName" | "email" | "userId">): string {
   if (member.displayName && member.displayName.trim()) return member.displayName.trim();
   if (member.email && member.email.trim()) return member.email.trim();

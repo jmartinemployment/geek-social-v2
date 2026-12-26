@@ -39,6 +39,7 @@ import type {
 import { PostLine, type Scheduling } from "@/app/(app)/planner/ScheduleControls";
 import { ApproveDaysDialog } from "@/components/planner/ApproveDaysDialog";
 import { DailyDraftDialog, REVIEW_TONE, graphicOf } from "@/components/planner/DailyDraftDialog";
+import { BulkImportButton } from "@/components/planner/BulkImportDialog";
 import { NewPostButton } from "@/components/planner/NewPostDialog";
 import { Badge, ErrorNote, Notice, buttonClass } from "@/components/ui";
 import {
@@ -320,7 +321,7 @@ export function PlannerCalendar({
   loadComments?: (draftId: string) => Promise<CommentsResult>;
   addComment?: (draftId: string, body: string) => Promise<CommentResult>;
   resolveComment?: (draftId: string, commentId: string, resolved: boolean) => Promise<CommentResult>;
-  createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number) => Promise<ReviewLinkResult>;
+  createReviewLink?: (draftIds: string[], recipientLabel: string, expiresInDays?: number, recipientEmail?: string) => Promise<ReviewLinkResult>;
   role?: string;
   /**
    * The hour a daily draft publishes at and its time zone, from the workspace's daily plan (7:00 AM in New York when it has none), or
@@ -639,6 +640,7 @@ export function PlannerCalendar({
             <Link href="/planner?view=list" className={buttonClass.onNavy}>
               List
             </Link>
+            <BulkImportButton accounts={accounts} className={buttonClass.onNavy} />
             <NewPostButton accounts={accounts} mediaFiles={mediaFiles} className={buttonClass.primary} label="New post" />
           </div>
         </div>

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
+import { OnboardingChecklist } from "@/app/(app)/dashboard/OnboardingChecklist";
 import { SectionIcon } from "@/components/NavIcons";
 import { PageFrame, buttonClass } from "@/components/ui";
 import { APP_SECTIONS } from "@/lib/app-sections";
@@ -14,11 +16,14 @@ export default function Dashboard() {
       intro="Create, schedule, respond, and analyze across every connected channel from one workspace."
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Link href="/planner" className={buttonClass.primary}>
-            Open Calendar
+          <Link href="/post" className={buttonClass.primary}>
+            Create Post
           </Link>
-          <Link href="/inbox" className={buttonClass.onNavy}>
-            Inbox
+          <Link href="/planner" className={buttonClass.onNavy}>
+            Calendar
+          </Link>
+          <Link href="/agency" className={buttonClass.onNavy}>
+            Clients
           </Link>
           <Link href="/uploads" className={buttonClass.onNavy}>
             Upload Media
@@ -26,6 +31,9 @@ export default function Dashboard() {
         </div>
       }
     >
+      <Suspense fallback={null}>
+        <OnboardingChecklist />
+      </Suspense>
       <ul className="m-0 grid list-none gap-4 p-0 sm:grid-cols-2 lg:grid-cols-3">
         {APP_SECTIONS.map((section) => (
           <li key={section.href}>
