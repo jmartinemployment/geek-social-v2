@@ -26,6 +26,14 @@ const linkedInAccount: SocialAccount = {
   demo: false,
 };
 
+const linkedInOrgAccount: SocialAccount = {
+  ...linkedInAccount,
+  id: "acc-li-org",
+  platform: "linkedin_organization",
+  platformAccountId: "urn:li:organization:2",
+  displayName: "Geek @ Your Spot LLC",
+};
+
 const facebookAccount: SocialAccount = {
   id: "acc-fb-1",
   workspaceId: "ws-1",
@@ -48,6 +56,22 @@ const instagramAccount: SocialAccount = {
   platform: "instagram",
   platformAccountId: "ig-biz-1",
   displayName: "geekatyourspot",
+  canRenew: true,
+  accessExpiresAt: null,
+  refreshExpiresAt: null,
+  status: "connected",
+  statusReason: null,
+  connectedAt: "2026-12-01T00:00:00Z",
+  updatedAt: "2026-12-01T00:00:00Z",
+  demo: false,
+};
+
+const threadsAccount: SocialAccount = {
+  id: "acc-th-1",
+  workspaceId: "ws-1",
+  platform: "threads",
+  platformAccountId: "th-user-1",
+  displayName: "@jmartinpersonal",
   canRenew: true,
   accessExpiresAt: null,
   refreshExpiresAt: null,
@@ -85,6 +109,24 @@ const sampleVideo: MediaItem = {
   createdAt: "2026-12-22T00:00:00Z",
 };
 
+const carouselPdfSixPages: MediaItem = {
+  mediaId: "44444444-4444-4444-4444-444444444444",
+  kind: "source",
+  contentType: "application/pdf",
+  bytes: 850_000,
+  name: "Stop Letting Prompts Guess Facts.pdf",
+  createdAt: "2026-12-24T00:00:00Z",
+};
+
+const longPdfFourteenPages: MediaItem = {
+  mediaId: "55555555-5555-5555-5555-555555555555",
+  kind: "source",
+  contentType: "application/pdf",
+  bytes: 2_100_000,
+  name: "Annual Operations Whitepaper.pdf",
+  createdAt: "2026-12-23T00:00:00Z",
+};
+
 function makeDraft(overrides: Partial<AgentRunDraft> = {}): AgentRunDraft {
   return {
     id: "draft-1",
@@ -105,7 +147,7 @@ function makeDraft(overrides: Partial<AgentRunDraft> = {}): AgentRunDraft {
   };
 }
 
-test("NewPostDialog creates and schedules a manual post to multiple checked platforms", async () => {
+test("NewPostDialog creates and schedules a manual post to multiple checked accounts across platforms", async () => {
   const received: Array<{
     draft: { platform: string; postType: string; title: string | null; bodyText: string; hashtags: string[] | null; firstCommentText: string | null };
     schedule?: { accountId: string; scheduledFor?: string; publishNow?: boolean; firstCommentText?: string };
@@ -155,9 +197,10 @@ test("NewPostDialog creates and schedules a manual post to multiple checked plat
     </ToastProvider>,
   );
 
-  fireEvent.click(view.getByLabelText("Facebook"));
+  fireEvent.click(view.getByLabelText(/Facebook Page: Geek @ Your Spot LLC/));
   fireEvent.change(view.getByLabelText(/^Title/), { target: { value: "Morning update" } });
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Shipping multi-platform scheduling today." } });
+  fireEvent.click(view.getByRole("button", { name: /Optional details/ }));
   fireEvent.change(view.getByLabelText(/Hashtags/), { target: { value: "ai, shipping" } });
   fireEvent.change(view.getByLabelText(/First comment/), { target: { value: "Details in the thread." } });
   fireEvent.click(view.getByRole("button", { name: "Schedule 2 posts" }));
@@ -172,7 +215,7 @@ test("NewPostDialog creates and schedules a manual post to multiple checked plat
   assert.equal(received[1].schedule?.accountId, "acc-fb-1");
 });
 
-test("NewPostDialog saves a draft without scheduling when Save draft mode is selected", async () => {
+test("NewPostDialog saves a draft without scheduling when Draft mode is selected", async () => {
   let received: unknown = null;
   let closed = false;
 
@@ -193,11 +236,9 @@ test("NewPostDialog saves a draft without scheduling when Save draft mode is sel
     </ToastProvider>,
   );
 
-  const deliveryButtons = view.getAllByRole("button", { name: "Save draft" });
-  fireEvent.click(deliveryButtons[0]);
+  fireEvent.click(view.getByRole("button", { name: "Draft" }));
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Saving for later review." } });
-  const saveButtons = view.getAllByRole("button", { name: "Save draft" });
-  fireEvent.click(saveButtons[saveButtons.length - 1]);
+  fireEvent.click(view.getByRole("button", { name: "Save draft" }));
 
   await waitFor(() => assert.equal(closed, true));
   assert.equal((received as { schedule?: unknown } | null)?.schedule, undefined);
@@ -238,7 +279,7 @@ test("NewPostDialog publishes immediately when Post now mode is selected", async
   assert.equal(receivedPublishNow, true);
 });
 
-test("NewPostDialog requires choosing a media file for graphic posts", async () => {
+test("NewPostDialog requires choosing an image file for Image posts", async () => {
   let called = false;
   const view = render(
     <ToastProvider>
@@ -255,7 +296,7 @@ test("NewPostDialog requires choosing a media file for graphic posts", async () 
     </ToastProvider>,
   );
 
-  fireEvent.change(view.getByLabelText("Format"), { target: { value: "graphic" } });
+  fireEvent.click(view.getByRole("button", { name: /^Image/ }));
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Check out this image." } });
   fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
 
@@ -330,13 +371,11 @@ test("NewPostDialog supports Instagram URL stripping override while keeping shar
     </ToastProvider>,
   );
 
-  // Add Instagram alongside LinkedIn (graphic is already selected via initialMedia).
-  fireEvent.click(view.getByLabelText("Instagram"));
+  fireEvent.click(view.getByLabelText(/Instagram account: geekatyourspot/));
   fireEvent.change(view.getByLabelText(/Post text/), {
     target: { value: "Read the full guide at https://geekatyourspot.com/guide today!" },
   });
 
-  // 1-click button strips URLs only for Instagram.
   fireEvent.click(view.getByRole("button", { name: "Remove links for Instagram" }));
   fireEvent.click(view.getByRole("button", { name: "Schedule 2 posts" }));
 
@@ -345,7 +384,86 @@ test("NewPostDialog supports Instagram URL stripping override while keeping shar
   assert.equal(captions.instagram, "Read the full guide at today!");
 });
 
-test("NewPostDialog submits ordered slideMediaIds for a multi-image Instagram carousel", async () => {
+test("NewPostDialog Carousel filters PDFs to 2-10 pages by default and auto-converts one PDF for LinkedIn, Instagram, and Threads", async () => {
+  const calls: Array<{ platform: string; postType: string; mediaId: string | null | undefined; slideMediaIds?: string[] | null }> = [];
+  let rasterizeCalls = 0;
+  let closed = false;
+
+  const view = render(
+    <ToastProvider>
+      <NewPostDialog
+        accounts={[linkedInAccount, instagramAccount, threadsAccount]}
+        mediaFiles={[carouselPdfSixPages, longPdfFourteenPages]}
+        onListMedia={async () => ({ ok: true, media: [carouselPdfSixPages, longPdfFourteenPages] })}
+        onInspectPdf={async (id) =>
+          id === carouselPdfSixPages.mediaId
+            ? { pageCount: 6, coverDataUrl: null }
+            : { pageCount: 14, coverDataUrl: null }
+        }
+        onRasterizePdfToSlideIds={async () => {
+          rasterizeCalls++;
+          return ["slide-1", "slide-2", "slide-3", "slide-4", "slide-5", "slide-6"];
+        }}
+        onClose={() => {
+          closed = true;
+        }}
+        onCreate={async (input) => {
+          calls.push({
+            platform: input.draft.platform,
+            postType: input.draft.postType,
+            mediaId: input.draft.mediaId,
+            slideMediaIds: input.draft.slideMediaIds,
+          });
+          return {
+            ok: true,
+            scheduled: true,
+            draft: makeDraft({ platform: input.draft.platform, postType: input.draft.postType }),
+          };
+        }}
+      />
+    </ToastProvider>,
+  );
+
+  fireEvent.click(view.getByRole("button", { name: /^Carousel/ }));
+
+  // Default 2-10 pages filter keeps the 6-page PDF and hides the 14-page whitepaper.
+  await waitFor(() => assert.ok(view.getByText("6p")));
+  assert.equal(view.queryByText("14p"), null);
+  assert.ok(view.getByRole("button", { name: /Show 1 other PDF/ }));
+
+  // Select the 6-page PDF and check all 3 accounts (LinkedIn + Instagram + Threads).
+  fireEvent.click(view.getByRole("button", { name: /Stop Letting Prompts Guess Facts\.pdf/ }));
+  fireEvent.click(view.getByRole("button", { name: "Select all (3)" }));
+  assert.ok(view.getByText(/PDF pages will automatically convert to crisp PNG slides/));
+
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "One PDF carousel across every network." } });
+  fireEvent.click(view.getByRole("button", { name: "Schedule 3 posts" }));
+
+  await waitFor(() => assert.equal(closed, true));
+  // PDF is rasterized only ONCE and reused for both Instagram and Threads.
+  assert.equal(rasterizeCalls, 1);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[0], {
+    platform: "linkedin",
+    postType: "carousel_pdf",
+    mediaId: carouselPdfSixPages.mediaId,
+    slideMediaIds: undefined,
+  });
+  assert.deepEqual(calls[1], {
+    platform: "instagram",
+    postType: "carousel_images",
+    mediaId: "slide-1",
+    slideMediaIds: ["slide-1", "slide-2", "slide-3", "slide-4", "slide-5", "slide-6"],
+  });
+  assert.deepEqual(calls[2], {
+    platform: "threads",
+    postType: "carousel_images",
+    mediaId: "slide-1",
+    slideMediaIds: ["slide-1", "slide-2", "slide-3", "slide-4", "slide-5", "slide-6"],
+  });
+});
+
+test("NewPostDialog Carousel Slide images tab supports dropdown selection, Add all shown, and multi-file upload trigger", async () => {
   let receivedSlides: string[] | null | undefined;
   let closed = false;
 
@@ -366,7 +484,7 @@ test("NewPostDialog submits ordered slideMediaIds for a multi-image Instagram ca
             draft: makeDraft({
               platform: "instagram",
               postType: "carousel_images",
-              mediaId: sampleImage.mediaId,
+              mediaId: input.draft.mediaId ?? null,
               slideMediaIds: input.draft.slideMediaIds,
             }),
           };
@@ -375,17 +493,29 @@ test("NewPostDialog submits ordered slideMediaIds for a multi-image Instagram ca
     </ToastProvider>,
   );
 
-  fireEvent.change(view.getByLabelText("Format"), { target: { value: "carousel_images" } });
-  fireEvent.click(view.getByRole("button", { name: /launch\.jpg/ }));
-  fireEvent.click(view.getByRole("button", { name: /slide-two\.jpg/ }));
-  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Swipe through both slides." } });
+  fireEvent.click(view.getByRole("button", { name: /^Carousel/ }));
+  fireEvent.click(view.getByRole("tab", { name: /Slide images/ }));
+
+  const fileInput = view.container.querySelector('input[type="file"][multiple]') as HTMLInputElement;
+  assert.ok(fileInput, "Expected a multi-file input for Carousel uploads");
+  assert.ok(view.getByRole("button", { name: "Upload images" }));
+
+  const slideDropdown = view.getByLabelText(/Carousel slide images/) as HTMLSelectElement;
+  fireEvent.change(slideDropdown, { target: { value: sampleImage.mediaId } });
+  assert.ok(view.getByText("Selected slides: 1 / 10"));
+
+  fireEvent.click(view.getByRole("button", { name: "Add all shown (1)" }));
+  assert.ok(view.getByText("Selected slides: 2 / 10"));
+  assert.ok(view.getByText("Ready for carousel"));
+
+  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Two slides from dropdown and button." } });
   fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
 
   await waitFor(() => assert.equal(closed, true));
   assert.deepEqual(receivedSlides, [sampleImage.mediaId, secondImage.mediaId]);
 });
 
-test("NewPostDialog previews and submits standardized utmParams when a link URL is entered", async () => {
+test("NewPostDialog previews and submits standardized utmParams inside Optional details", async () => {
   let receivedUtm: Record<string, string | null | undefined> | null | undefined;
   let closed = false;
 
@@ -411,6 +541,7 @@ test("NewPostDialog previews and submits standardized utmParams when a link URL 
   );
 
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Check our latest checklist." } });
+  fireEvent.click(view.getByRole("button", { name: /Optional details/ }));
   fireEvent.change(view.getByLabelText(/Link URL/), { target: { value: "https://geekatyourspot.com/checklist" } });
   fireEvent.change(view.getByLabelText(/UTM campaign/), { target: { value: "  Q4 Launch 2026  " } });
   assert.ok(view.getByText(/utm_campaign=q4-launch-2026/));
@@ -451,11 +582,10 @@ test("NewPostDialog ignores rapid double-submit while creation is in flight so p
     </ToastProvider>,
   );
 
-  fireEvent.click(view.getByRole("checkbox", { name: /Facebook/ }));
+  fireEvent.click(view.getByLabelText(/Facebook Page: Geek @ Your Spot LLC/));
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Match Purchase Orders Before Paying." } });
 
   const form = view.container.querySelector("form")!;
-  // Fire two submit events back-to-back before React commits transition pending state.
   fireEvent.submit(form);
   fireEvent.submit(form);
 
@@ -513,68 +643,7 @@ test("NewPostDialog imports a .txt file into Post text and derives Title when bl
   });
 });
 
-test("NewPostDialog Carousel supports selecting slides from dropdown, Add all shown, and multi-file upload trigger", async () => {
-  let receivedSlides: string[] | null | undefined;
-  let closed = false;
-
-  const view = render(
-    <ToastProvider>
-      <NewPostDialog
-        accounts={[instagramAccount]}
-        mediaFiles={[sampleImage, secondImage]}
-        onListMedia={async () => ({ ok: true, media: [sampleImage, secondImage] })}
-        onClose={() => {
-          closed = true;
-        }}
-        onCreate={async (input) => {
-          receivedSlides = input.draft.slideMediaIds;
-          return {
-            ok: true,
-            scheduled: true,
-            draft: makeDraft({
-              platform: "instagram",
-              postType: "carousel_images",
-              mediaId: input.draft.mediaId ?? null,
-              slideMediaIds: input.draft.slideMediaIds,
-            }),
-          };
-        }}
-      />
-    </ToastProvider>,
-  );
-
-  fireEvent.change(view.getByLabelText("Format"), { target: { value: "carousel_images" } });
-
-  // Multi-file upload input is present and wired to the Upload images button.
-  const fileInput = view.container.querySelector('input[type="file"][multiple]') as HTMLInputElement;
-  assert.ok(fileInput, "Expected a multi-file input for Carousel uploads");
-  assert.ok(view.getByRole("button", { name: "Upload images" }));
-
-  // Pick first slide from the Media Server dropdown.
-  const slideDropdown = view.getByLabelText(/Carousel slide images/) as HTMLSelectElement;
-  fireEvent.change(slideDropdown, { target: { value: sampleImage.mediaId } });
-  assert.ok(view.getByText("Selected slides: 1 / 10"));
-
-  // Use Add all shown to add the remaining slide in one click.
-  fireEvent.click(view.getByRole("button", { name: "Add all shown (1)" }));
-  assert.ok(view.getByText("Selected slides: 2 / 10"));
-  assert.ok(view.getByText("Ready for carousel"));
-
-  fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Two slides from dropdown and button." } });
-  fireEvent.click(view.getByRole("button", { name: "Schedule post" }));
-
-  await waitFor(() => assert.equal(closed, true));
-  assert.deepEqual(receivedSlides, [sampleImage.mediaId, secondImage.mediaId]);
-});
-
 test("NewPostDialog lets the user select multiple accounts on the same platform and schedules one post per account", async () => {
-  const linkedInOrgAccount: SocialAccount = {
-    ...linkedInAccount,
-    id: "acc-li-org",
-    platform: "linkedin_organization",
-    platformAccountId: "urn:li:organization:2",
-    displayName: "Geek @ Your Spot LLC",
-  };
   const scheduledAccountIds: string[] = [];
   let closed = false;
 
@@ -599,9 +668,8 @@ test("NewPostDialog lets the user select multiple accounts on the same platform 
     </ToastProvider>,
   );
 
-  // First LinkedIn account is checked by default; check the second one via Select all (2) or its checkbox.
   assert.ok(view.getByRole("button", { name: "Schedule post" }));
-  fireEvent.click(view.getByLabelText("LinkedIn Page: Geek @ Your Spot LLC"));
+  fireEvent.click(view.getByLabelText(/LinkedIn Page: Geek @ Your Spot LLC/));
   assert.ok(view.getByRole("button", { name: "Schedule 2 posts" }));
 
   fireEvent.change(view.getByLabelText(/Post text/), { target: { value: "Posting to both personal and company LinkedIn." } });

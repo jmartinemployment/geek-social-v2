@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Not part of the website: the VPS services and the desktop app are linted and tested on their own.
     "geek-social-vps/**",
     "electron/**",
+    // Vendored third-party PDF.js worker bundle.
+    "public/pdf.worker.min.mjs",
   ]),
 ]);
 

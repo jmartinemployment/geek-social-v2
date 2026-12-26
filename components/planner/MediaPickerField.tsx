@@ -111,6 +111,50 @@ function uploadButtonLabel(kind: MediaPickerKind): string {
   return "Upload PDF";
 }
 
+/** Uploads a single browser File to the Media Server using a signed upload ticket. */
+export async function uploadMediaFileToServer(
+  file: File,
+  contentType: string,
+  onProgress?: (percent: number) => void,
+): Promise<MediaItem> {
+  const reading = await askUploadTicket({
+    fileName: file.name,
+    contentType,
+    bytes: file.size,
+  });
+  if (!reading.ok) {
+    throw new Error(reading.error);
+  }
+
+  const { uploadUrl, token, mediaId } = reading.ticket;
+  await new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", uploadUrl, true);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable && evt.total > 0) {
+        onProgress?.(Math.min(100, Math.floor((evt.loaded / evt.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`Upload refused (${xhr.status}).`));
+    };
+    xhr.onerror = () => reject(new Error("Could not reach the media server."));
+    xhr.send(file);
+  });
+
+  return {
+    mediaId,
+    kind: "source",
+    contentType,
+    bytes: file.size,
+    name: file.name,
+    createdAt: new Date().toISOString(),
+  };
+}
+
 /**
  * Reusable searchable visual media picker with extension filtering and a universal browser file upload button
  * (works in Chrome, Safari, Firefox, and Edge via standard file input + signed upload ticket).
