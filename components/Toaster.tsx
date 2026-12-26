@@ -43,7 +43,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const push = useCallback(
     (tone: ToastTone, message: string) => {
       const id = nextId.current++;
-      setItems((current) => [...current, { id, tone, message }].slice(-MAX_VISIBLE));
+      setItems((current) => {
+        const existingIndex = current.findIndex((t) => t.tone === tone && t.message === message);
+        if (existingIndex >= 0) {
+          if (tone === "error") return current;
+          return [...current.filter((_, index) => index !== existingIndex), { id, tone, message }].slice(-MAX_VISIBLE);
+        }
+        return [...current, { id, tone, message }].slice(-MAX_VISIBLE);
+      });
       // A one-shot removal of a message that was shown, not a poll of anything.
       if (tone !== "error") setTimeout(() => dismiss(id), SUCCESS_VISIBLE_MS);
     },
