@@ -5,7 +5,7 @@
  */
 
 /** The kinds of account GeekAPI connects, in the order the accounts page offers them (SocialAccountPlatforms). */
-export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "youtube", "google_business"] as const;
+export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "threads", "youtube", "google_business"] as const;
 export type AccountPlatform = (typeof ACCOUNT_PLATFORMS)[number];
 
 export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
@@ -23,6 +23,7 @@ export function networkOf(platform: string): string | null {
       return "linkedin";
     case "facebook":
     case "instagram":
+    case "threads":
     case "youtube":
     case "google_business":
       return platform;
@@ -54,6 +55,12 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
     explains:
       "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Ads go out as posts, and Shorts as Reels.",
   },
+  threads: {
+    button: "Connect a Threads account",
+    host: "Threads",
+    explains:
+      "Sends you to Threads to sign in with your personal or business Threads account, then back here. Text posts, images, carousels and short videos go out to your Threads profile.",
+  },
   youtube: {
     button: "Connect a YouTube channel",
     host: "Google",
@@ -72,10 +79,11 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
  * return to each (GeekAPI's PublishingPlatformSettings.CallbackOf). They are the redirect addresses the first GeekSocial app registered
  * with each network's app, kept as they are, so GeekAPI sends the same ones. Facebook and Instagram share Meta's, and YouTube and
  * Google Business Profile share the Google OAuth client's: GeekAPI tells them apart by the platform in the state it signed when the
- * connection started.
+ * connection started. Threads returns to `/connect/threads/callback`.
  */
 export const CONNECT_CALLBACKS = {
   meta: ["facebook", "instagram"],
+  threads: ["threads"],
   linkedin: ["linkedin_organization"],
   "linkedin-profile": ["linkedin_member"],
   youtube: ["youtube", "google_business"],

@@ -231,6 +231,7 @@ function targetWords(target: string): string {
 const PLACE_MARKS: Record<string, string> = {
   facebook: "FB",
   instagram: "IG",
+  threads: "TH",
   linkedin: "LI",
   google_business: "GBP",
   youtube: "YT",

@@ -66,7 +66,7 @@ export const editsPicture = (draft: Pick<AgentRunDraft, "method" | "headline">):
   draft.method === "campaign_post" || typeof draft.headline === "string";
 
 /** The most characters a caption may be on each place, the closing lines included (GeekAPI's DailyPostCopyRules.MaxCaptionCharacters). */
-const CAPTION_LIMITS: Record<string, number> = { instagram: 2200, google_business: 1500, linkedin: 3000, facebook: 3000 };
+const CAPTION_LIMITS: Record<string, number> = { instagram: 2200, google_business: 1500, threads: 500, linkedin: 3000, facebook: 3000 };
 
 /** The limits of each word field: characters, and for the words on the picture, words (GeekAPI's DailyPostCopyRules). */
 export interface Limit {

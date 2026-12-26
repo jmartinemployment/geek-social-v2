@@ -1,7 +1,7 @@
 import type { UtmParams } from "@/lib/geekapi/publishing/types";
 import { normalizeUtmParams } from "@/lib/utm";
 
-export const BULK_PLATFORMS = ["linkedin", "facebook", "instagram", "youtube", "google_business"] as const;
+export const BULK_PLATFORMS = ["linkedin", "facebook", "instagram", "threads", "youtube", "google_business"] as const;
 export type BulkPlatform = (typeof BULK_PLATFORMS)[number];
 
 export const BULK_POST_TYPES = ["authority_post", "graphic", "short_video", "video_long_form", "carousel_pdf", "carousel_images"] as const;
@@ -38,6 +38,8 @@ const PLATFORM_ALIASES: Record<string, BulkPlatform> = {
   fb: "facebook",
   instagram: "instagram",
   ig: "instagram",
+  threads: "threads",
+  th: "threads",
   youtube: "youtube",
   yt: "youtube",
   google_business: "google_business",

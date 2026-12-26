@@ -165,6 +165,7 @@ export const platformWords = lookup(
     youtube: "YouTube",
     facebook: "Facebook",
     instagram: "Instagram",
+    threads: "Threads",
     meta_ads: "Meta ads",
     google_ads: "Google ads",
     google_business: "Google Business Profile",
@@ -219,6 +220,7 @@ export const placeWords = lookup(
     linkedin: "LinkedIn Page",
     facebook: "Facebook Page",
     instagram: "Instagram",
+    threads: "Threads",
     youtube: "YouTube",
     meta_ads: "Meta ads",
     google_ads: "Google ads",
@@ -244,6 +246,7 @@ export const accountPlatformWords = lookup(
   {
     facebook: "Facebook Page",
     instagram: "Instagram account",
+    threads: "Threads account",
     linkedin_organization: "LinkedIn Page",
     linkedin_member: "LinkedIn profile",
     youtube: "YouTube channel",

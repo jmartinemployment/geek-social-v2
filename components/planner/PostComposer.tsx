@@ -14,7 +14,7 @@ import type { MediaItem } from "@/lib/geekapi/runs/types";
 import { normalizeUtmParams } from "@/lib/utm";
 import { accountPlatformWords, platformWords } from "@/lib/words";
 
-export type ManualPlatform = "linkedin" | "facebook" | "instagram" | "google_business" | "youtube";
+export type ManualPlatform = "linkedin" | "facebook" | "instagram" | "threads" | "google_business" | "youtube";
 export type ManualPostType =
   | "authority_post"
   | "graphic"
@@ -28,6 +28,7 @@ const PLATFORM_TYPES: Record<ManualPlatform, ManualPostType[]> = {
   linkedin: ["authority_post", "graphic", "carousel_pdf", "short_video"],
   facebook: ["authority_post", "graphic", "carousel_images", "short_video"],
   instagram: ["graphic", "carousel_images", "short_video"],
+  threads: ["authority_post", "graphic", "carousel_images", "short_video"],
   google_business: ["graphic"],
   youtube: ["short_video", "video_long_form"],
 };
@@ -47,22 +48,23 @@ const QUICK_MEDIA_TYPES: readonly {
   hint: string;
   preferredPlatforms: readonly ManualPlatform[];
 }[] = [
-  { type: "authority_post", label: "Text", hint: ".txt or type", preferredPlatforms: ["linkedin", "facebook"] },
-  { type: "graphic", label: "Image", hint: ".jpg .png .webp .gif", preferredPlatforms: ["linkedin", "facebook", "instagram", "google_business"] },
-  { type: "carousel_images", label: "Carousel", hint: "2-10 images", preferredPlatforms: ["instagram", "linkedin", "facebook"] },
+  { type: "authority_post", label: "Text", hint: ".txt or type", preferredPlatforms: ["linkedin", "facebook", "threads"] },
+  { type: "graphic", label: "Image", hint: ".jpg .png .webp .gif", preferredPlatforms: ["linkedin", "facebook", "instagram", "threads", "google_business"] },
+  { type: "carousel_images", label: "Carousel", hint: "2-10 images", preferredPlatforms: ["instagram", "threads", "facebook"] },
   { type: "carousel_pdf", label: "PDF", hint: ".pdf", preferredPlatforms: ["linkedin"] },
-  { type: "short_video", label: "Video / Reel", hint: ".mp4 .mov .webm", preferredPlatforms: ["instagram", "facebook", "linkedin", "youtube"] },
+  { type: "short_video", label: "Video / Reel", hint: ".mp4 .mov .webm", preferredPlatforms: ["instagram", "facebook", "threads", "linkedin", "youtube"] },
 ];
 
 const CHAR_LIMITS: Record<ManualPlatform, number> = {
   linkedin: 3000,
   instagram: 2200,
+  threads: 500,
   facebook: 63206,
   google_business: 1500,
   youtube: 5000,
 };
 
-const PLATFORMS: ManualPlatform[] = ["linkedin", "facebook", "instagram", "google_business", "youtube"];
+const PLATFORMS: ManualPlatform[] = ["linkedin", "facebook", "instagram", "threads", "google_business", "youtube"];
 const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>()]+/gi;
 
 const NEEDS_SINGLE_MEDIA = (postType: ManualPostType) =>
@@ -234,6 +236,7 @@ export function PostComposer({
       linkedin: [],
       facebook: [],
       instagram: [],
+      threads: [],
       google_business: [],
       youtube: [],
     };
@@ -251,6 +254,7 @@ export function PostComposer({
       linkedin: [],
       facebook: [],
       instagram: [],
+      threads: [],
       google_business: [],
       youtube: [],
     };
@@ -286,6 +290,7 @@ export function PostComposer({
     linkedin: accountsByPlatform.linkedin[0]?.id ?? "",
     facebook: accountsByPlatform.facebook[0]?.id ?? "",
     instagram: accountsByPlatform.instagram[0]?.id ?? "",
+    threads: accountsByPlatform.threads[0]?.id ?? "",
     google_business: accountsByPlatform.google_business[0]?.id ?? "",
     youtube: accountsByPlatform.youtube[0]?.id ?? "",
   }));
@@ -294,6 +299,7 @@ export function PostComposer({
     linkedin: queuesByPlatform.linkedin[0]?.id ?? "",
     facebook: queuesByPlatform.facebook[0]?.id ?? "",
     instagram: queuesByPlatform.instagram[0]?.id ?? "",
+    threads: queuesByPlatform.threads[0]?.id ?? "",
     google_business: queuesByPlatform.google_business[0]?.id ?? "",
     youtube: queuesByPlatform.youtube[0]?.id ?? "",
   }));
