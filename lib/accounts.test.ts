@@ -19,25 +19,28 @@ import {
 
 const NOW = new Date("2026-12-14T09:00:00").getTime();
 
-test("each kind of account posts to its network, both LinkedIn kinds to LinkedIn, and an unknown kind to none", () => {
+test("each kind of account posts to its network, both LinkedIn kinds to LinkedIn, both Instagram kinds to Instagram, and an unknown kind to none", () => {
   assert.equal(networkOf("linkedin_organization"), "linkedin");
   assert.equal(networkOf("linkedin_member"), "linkedin");
   assert.equal(networkOf("instagram"), "instagram");
+  assert.equal(networkOf("instagram_direct"), "instagram");
   assert.equal(networkOf("threads"), "threads");
   assert.equal(networkOf("youtube"), "youtube");
   assert.equal(networkOf("google_business"), "google_business");
   assert.equal(networkOf("tiktok"), null);
   assert.equal(isAccountPlatform("facebook"), true);
+  assert.equal(isAccountPlatform("instagram_direct"), true);
   assert.equal(isAccountPlatform("threads"), true);
   assert.equal(isAccountPlatform("google_business"), true);
   assert.equal(isAccountPlatform("linkedin"), false);
 });
 
-test("every kind of account returns to exactly one callback, Facebook and Instagram to Meta's, YouTube and Google Business Profile to Google's, and Threads to its own", () => {
+test("every kind of account returns to exactly one callback, Facebook and Instagram to Meta's, YouTube and Google Business Profile to Google's, and Threads and Instagram Direct to their own", () => {
   const returning = Object.values(CONNECT_CALLBACKS).flat();
   assert.deepEqual([...returning].sort(), [...ACCOUNT_PLATFORMS].sort());
-  assert.deepEqual(Object.keys(CONNECT_CALLBACKS).sort(), ["linkedin", "linkedin-profile", "meta", "threads", "youtube"]);
+  assert.deepEqual(Object.keys(CONNECT_CALLBACKS).sort(), ["instagram", "linkedin", "linkedin-profile", "meta", "threads", "youtube"]);
   assert.deepEqual(CONNECT_CALLBACKS.meta, ["facebook", "instagram"]);
+  assert.deepEqual(CONNECT_CALLBACKS.instagram, ["instagram_direct"]);
   assert.deepEqual(CONNECT_CALLBACKS.threads, ["threads"]);
   assert.deepEqual(CONNECT_CALLBACKS.linkedin, ["linkedin_organization"]);
   assert.deepEqual(CONNECT_CALLBACKS["linkedin-profile"], ["linkedin_member"]);

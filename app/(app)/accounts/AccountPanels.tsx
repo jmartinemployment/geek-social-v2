@@ -14,6 +14,7 @@ const SHOWN_ORDER = [
   "youtube",
   "facebook",
   "instagram",
+  "instagram_direct",
   "threads",
   "google_business",
 ] as const satisfies readonly AccountPlatform[];
@@ -21,6 +22,7 @@ const SHOWN_ORDER = [
 const DM_CAPABILITY_NOTE: Record<AccountPlatform, string> = {
   facebook: "Inbox: Comments + Direct Messages supported (24-hour Meta reply window; requires pages_messaging permission).",
   instagram: "Inbox: Comments + Direct Messages supported (24-hour Meta reply window; requires instagram_manage_messages permission).",
+  instagram_direct: "Publish-ready for standalone Instagram Creator and Business accounts without a Facebook Page (images, carousels, and Reels; 60-day auto-renewing token).",
   threads: "Publish-ready for personal and business Threads accounts (text, images, carousels, and short videos; 60-day auto-renewing token).",
   linkedin_organization: "Inbox: Comments supported. LinkedIn does not offer a public Company Page DM API.",
   linkedin_member: "Inbox: Publish-only. LinkedIn does not offer public comment or DM APIs for personal profiles.",

@@ -246,6 +246,7 @@ export const accountPlatformWords = lookup(
   {
     facebook: "Facebook Page",
     instagram: "Instagram account",
+    instagram_direct: "Instagram Creator / Business (direct)",
     threads: "Threads account",
     linkedin_organization: "LinkedIn Page",
     linkedin_member: "LinkedIn profile",

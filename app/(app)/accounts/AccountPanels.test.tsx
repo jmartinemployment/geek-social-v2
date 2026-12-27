@@ -26,7 +26,7 @@ const account = (change: Partial<SocialAccount>): SocialAccount => ({
   ...change,
 });
 
-const PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "threads", "youtube", "google_business"].map((platform) => ({
+const PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "instagram_direct", "threads", "youtube", "google_business"].map((platform) => ({
   platform,
   configured: true,
   problem: null,
@@ -46,6 +46,7 @@ test("outside the demo, each kind of account offers its network's sign-in and no
   shown({ accounts: [account({})], platforms: PLATFORMS }, false);
   screen.getByRole("button", { name: "Connect a LinkedIn Page" });
   screen.getByRole("button", { name: "Connect a YouTube channel" });
+  screen.getByRole("button", { name: "Connect Instagram (no Facebook Page)" });
   screen.getByRole("button", { name: "Connect a Threads account" });
   assert.equal(screen.queryByRole("button", { name: "Add a demo connection" }), null);
   within(panel("LinkedIn Page")).getByText("Connected");
@@ -76,7 +77,7 @@ test("Google Business Profile has its own panel, last, with its Google sign-in, 
 
 test("in the demo, each kind of account offers a demo connection by name and no network sign-in", () => {
   shown({ accounts: [], platforms: PLATFORMS }, true);
-  assert.equal(screen.getAllByRole("button", { name: "Add a demo connection" }).length, 7);
+  assert.equal(screen.getAllByRole("button", { name: "Add a demo connection" }).length, 8);
   assert.equal(screen.queryByRole("button", { name: /^Connect / }), null);
   const youTube = within(panel("YouTube channel"));
   youTube.getByRole("textbox", { name: "Name of the demo YouTube channel" });

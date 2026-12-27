@@ -5,7 +5,7 @@
  */
 
 /** The kinds of account GeekAPI connects, in the order the accounts page offers them (SocialAccountPlatforms). */
-export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "threads", "youtube", "google_business"] as const;
+export const ACCOUNT_PLATFORMS = ["linkedin_organization", "linkedin_member", "facebook", "instagram", "instagram_direct", "threads", "youtube", "google_business"] as const;
 export type AccountPlatform = (typeof ACCOUNT_PLATFORMS)[number];
 
 export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
@@ -13,16 +13,18 @@ export const isAccountPlatform = (value: unknown): value is AccountPlatform =>
 
 /**
  * The network a draft and its post name for an account of this kind (SocialAccountPlatforms.Network): both LinkedIn kinds post to
- * LinkedIn, and a Google Business Profile location to Google Business Profile. Null for a kind this app does not know, so such an
- * account is never offered for a post.
+ * LinkedIn, both Instagram kinds post to Instagram, and a Google Business Profile location to Google Business Profile. Null for a
+ * kind this app does not know, so such an account is never offered for a post.
  */
 export function networkOf(platform: string): string | null {
   switch (platform) {
     case "linkedin_organization":
     case "linkedin_member":
       return "linkedin";
-    case "facebook":
     case "instagram":
+    case "instagram_direct":
+      return "instagram";
+    case "facebook":
     case "threads":
     case "youtube":
     case "google_business":
@@ -55,6 +57,12 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
     explains:
       "Sends you to Facebook, which manages the Instagram professional accounts linked to your Pages. Ads go out as posts, and Shorts as Reels.",
   },
+  instagram_direct: {
+    button: "Connect Instagram (no Facebook Page)",
+    host: "Instagram",
+    explains:
+      "Sends you straight to Instagram to sign in with an Instagram Creator or Business account without linking a Facebook Page. Photos, carousels and Reels go out directly to your profile.",
+  },
   threads: {
     button: "Connect a Threads account",
     host: "Threads",
@@ -79,10 +87,11 @@ export const CONNECT_WORDS: Record<AccountPlatform, { button: string; host: stri
  * return to each (GeekAPI's PublishingPlatformSettings.CallbackOf). They are the redirect addresses the first GeekSocial app registered
  * with each network's app, kept as they are, so GeekAPI sends the same ones. Facebook and Instagram share Meta's, and YouTube and
  * Google Business Profile share the Google OAuth client's: GeekAPI tells them apart by the platform in the state it signed when the
- * connection started. Threads returns to `/connect/threads/callback`.
+ * connection started. Threads returns to `/connect/threads/callback`, and direct Instagram Login returns to `/connect/instagram/callback`.
  */
 export const CONNECT_CALLBACKS = {
   meta: ["facebook", "instagram"],
+  instagram: ["instagram_direct"],
   threads: ["threads"],
   linkedin: ["linkedin_organization"],
   "linkedin-profile": ["linkedin_member"],
